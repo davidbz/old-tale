@@ -18,7 +18,7 @@ add_executable(compile_fail_ignores_result EXCLUDE_FROM_ALL compile_fail/ignores
 ot_set_warnings(compile_fail_ignores_result)
 target_link_libraries(compile_fail_ignores_result PRIVATE ot_core)
 add_test(NAME ot_must_use_rejects_ignored_result
-  COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target compile_fail_ignores_result
+  COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target compile_fail_ignores_result
 )
 set_tests_properties(ot_must_use_rejects_ignored_result PROPERTIES
   PASS_REGULAR_EXPRESSION "Werror[=,](-W)?unused-result"
