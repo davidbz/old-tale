@@ -1,0 +1,21 @@
+# Protected paths: changes need the project owner's review.
+# See docs/BRIEF.md section 14 (Guardrails).
+
+/.github/                  @davidbz
+/.claude/                  @davidbz
+/CLAUDE.md                 @davidbz
+/AGENTS.md                 @davidbz
+/docs/BRIEF.md             @davidbz
+
+/.clang-tidy               @davidbz
+/.clang-format             @davidbz
+/.cppcheck                 @davidbz
+/ruff.toml                 @davidbz
+/mypy.ini                  @davidbz
+/tools/lint/               @davidbz
+
+/tests/golden/             @davidbz
+/tests/e2e/golden/         @davidbz
+/tests/fuzz/corpus/        @davidbz
+
+/data/*.tbl                @davidbz

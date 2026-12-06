@@ -1,0 +1,14 @@
+@AGENTS.md
+
+# Claude Code: how to work in this repo
+
+- `AGENTS.md` (imported above) holds the project rules, and `docs/BRIEF.md` the full design. Read the brief in full at the start of every milestone, and the matching section whenever a task touches an area you haven't read about yet.
+- Rules scoped to certain files live in `.claude/rules/` and load when you touch matching files: C style, the simulation, tests, tools, and CI. Follow them as strictly as `AGENTS.md`.
+- **Plan before code.** For a milestone design note, or any change that touches more than one module, write out the plan first and stop for approval.
+- **GitHub:** use the `gh` CLI. Open stacked PRs with `gh pr create --base <branch below>`. When a lower PR merges, rebase the stack and update each PR's base. Never push to `main`. To update your own stacked branches after a rebase, use `git push --force-with-lease`; plain `--force` is blocked.
+- **Before opening or updating a PR,** run the full local gate: build, `lint`, and `ctest`, plus the E2E smoke suite once it exists. Don't open a PR that you know is red.
+- **Independent review:** before asking the owner to review, have a fresh subagent review the diff against `AGENTS.md`, `.claude/rules/`, and the relevant sections of the brief, without seeing your reasoning. Fix what it finds, and put a summary of its findings in the PR description.
+- **You never merge PRs, approve them, or add or remove labels.** You run as the owner's GitHub user, so these rules are what separate your actions from theirs. The owner's merge is the approval.
+- **Protected paths** (CI, lint configs, golden images, fuzz corpora, balance tables, agent rules, the brief) are set to ask before you edit them (`.claude/settings.json`). If you are asked, say why in one line. Never work around the prompt.
+- **When stuck** after two attempts at the same failure, stop and report what you tried. Don't keep changing things at random.
+- Keep `docs/retros/` and the milestone stats honest. They are the record of how this experiment went.

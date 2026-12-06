@@ -1,0 +1,38 @@
+---
+paths:
+  - ".github/**"
+  - ".clang-tidy"
+  - ".clang-format"
+  - ".cppcheck"
+  - "ruff.toml"
+  - "mypy.ini"
+  - "tools/lint/**"
+  - "data/*.tbl"
+  - "CMakeLists.txt"
+  - "cmake/**"
+---
+
+# CI and guardrails
+
+These paths (plus `.claude/`, `CLAUDE.md`, `AGENTS.md`, golden images, and fuzz corpora) are **protected**. They are listed in `CODEOWNERS`, and every change needs the owner's review before merge. Any change that weakens a check also needs the `approved-exception` label.
+
+## Never, without an approved exception
+- Disable or loosen a compiler warning, a `clang-tidy` check, `cppcheck`, a sanitizer, or a linter.
+- Remove a CI job, mark one `continue-on-error`, or narrow its operating-system matrix.
+- Lower a performance threshold, a fuzz duration, or an E2E timeout.
+- Change balance values in `data/*.tbl` without bot-vs-bot numbers in the PR.
+
+## Workflow security
+- Pin every action to a full commit SHA, with the version in a comment.
+- Default to `permissions: contents: read`; each job asks only for what it needs.
+- No secrets in PR workflows, and never use `pull_request_target`.
+- CI builds artifacts once. Later jobs (E2E, bot-vs-bot, release smoke tests) download them and never rebuild.
+
+## Required jobs (grow with milestones)
+- Build on Linux (GCC and Clang), Windows, and macOS, with warnings as errors.
+- `clang-tidy`, `cppcheck`, `scan-build`, format check, banned-function check, guardrail check.
+- Unit, scenario, and determinism tests; ASan and UBSan.
+- Assets, golden images, and gallery; performance benchmark.
+- E2E smoke tests; fuzzing (short on every PR, long nightly).
+- Bot-vs-bot, from M8.
+- Loopback multiplayer, from M10.
