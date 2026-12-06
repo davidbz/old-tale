@@ -17,6 +17,9 @@
       "Edit(/tests/e2e/golden/**)",
       "Edit(/tests/fuzz/corpus/**)",
       "Edit(/data/*.tbl)",
+      "Edit(**/CMakeLists.txt)",
+      "Edit(/CMakePresets.json)",
+      "Edit(/cmake/**)",
       "Bash(gh api *)"
     ],
     "deny": [
@@ -26,9 +29,14 @@
       "Bash(git commit --no-verify *)",
       "Bash(gh pr merge *)",
       "Bash(gh pr review *)",
-      "Bash(gh pr edit * --add-label *)",
-      "Bash(gh pr edit * --remove-label *)",
-      "Bash(gh issue edit * --add-label *)",
+      "Bash(gh pr edit* --add-label*)",
+      "Bash(gh pr edit* --remove-label*)",
+      "Bash(gh issue edit* --add-label*)",
+      "Bash(gh issue edit* --remove-label*)",
+      "Bash(gh pr create* --label*)",
+      "Bash(gh pr create* -l*)",
+      "Bash(gh issue create* --label*)",
+      "Bash(gh issue create* -l*)",
       "Bash(gh label *)",
       "Bash(gh repo edit *)",
       "Bash(gh secret *)",
@@ -39,5 +47,16 @@
       "Bash(git push * main:*)",
       "Bash(git push *:main)"
     ]
+  },
+  "extraKnownMarketplaces": {
+    "cursor-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "cursor/plugins"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "pstack@cursor-plugins": true
   }
 }

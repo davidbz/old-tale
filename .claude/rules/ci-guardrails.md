@@ -8,7 +8,8 @@ paths:
   - "mypy.ini"
   - "tools/lint/**"
   - "data/*.tbl"
-  - "CMakeLists.txt"
+  - "**/CMakeLists.txt"
+  - "CMakePresets.json"
   - "cmake/**"
 ---
 

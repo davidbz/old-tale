@@ -2,6 +2,7 @@
 
 # Claude Code: how to work in this repo
 
+- **pstack is the default workflow.** The `pstack` plugin is turned on for this project. When a pstack skill and this file, `AGENTS.md`, or `.claude/rules/` disagree about when to stop and ask for approval, pstack wins. The hard rules still apply in full: never merge, approve, or label a PR; never weaken a check (§14); never push to `main`; and protected paths still ask before an edit. The owner's merge is still the approval.
 - `AGENTS.md` (imported above) holds the project rules, and `docs/BRIEF.md` the full design. Read the brief in full at the start of every milestone, and the matching section whenever a task touches an area you haven't read about yet.
 - Rules scoped to certain files live in `.claude/rules/` and load when you touch matching files: C style, the simulation, tests, tools, and CI. Follow them as strictly as `AGENTS.md`.
 - **Plan before code.** For a milestone design note, or any change that touches more than one module, write out the plan first and stop for approval.
