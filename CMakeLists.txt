@@ -13,6 +13,7 @@ string(REGEX REPLACE "[-/]DNDEBUG" "" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FL
 
 include(cmake/warnings.cmake)
 include(cmake/testing.cmake)
+include(cmake/sdl3.cmake)
 
 enable_testing()
 add_subdirectory(src)

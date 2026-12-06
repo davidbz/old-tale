@@ -47,10 +47,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { preset: linux-gcc, os: ubuntu-24.04 }
-          - { preset: linux-clang, os: ubuntu-24.04 }
-          - { preset: windows-clang-cl, os: windows-2022 }
-          - { preset: macos-clang, os: macos-15 }
+          # ship: this entry's sandbox is the binary later jobs test.
+          - { preset: linux-gcc, os: ubuntu-24.04, ship: false }
+          - { preset: linux-clang, os: ubuntu-24.04, ship: true }
+          - { preset: windows-clang-cl, os: windows-2022, ship: true }
+          - { preset: macos-clang, os: macos-15, ship: true }
     env:
       PRESET: ${{ matrix.preset }}
     steps:
@@ -58,9 +59,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Ninja
+      # Ninja, plus the X11, Wayland, and audio headers SDL3 builds against.
+      - name: Install Ninja and SDL3 build dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
+            libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+            libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libdrm-dev \
+            libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev
 
       - name: Install Ninja
         if: runner.os == 'macOS'
@@ -96,3 +104,19 @@ jobs:
           call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           where clang-cl || exit /b 1
           ctest --preset %PRESET% || exit /b 1
+
+      # A .tar keeps the executable bit, which upload-artifact drops.
+      - name: Package the sandbox
+        if: matrix.ship
+        run: |
+          exe=old-tale-sandbox
+          if [[ "$RUNNER_OS" == "Windows" ]]; then exe=old-tale-sandbox.exe; fi
+          tar -cf "sandbox-$PRESET.tar" -C "build/$PRESET/src" "$exe"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.ship
+        with:
+          name: sandbox-${{ matrix.preset }}
+          path: sandbox-${{ matrix.preset }}.tar
+          if-no-files-found: error
+          retention-days: 14

@@ -10,6 +10,9 @@ ot_add_failing_test(test_harness_reports_failure
 ot_add_test(test_ot_err unit/test_ot_err.c)
 target_link_libraries(test_ot_err PRIVATE ot_core)
 
+ot_add_test(test_plat_args unit/test_plat_args.c)
+target_link_libraries(test_plat_args PRIVATE ot_platform_args)
+
 # OT_MUST_USE must turn an ignored ot_err into a build error. The test builds
 # a file that ignores one and passes only on the unused-result error, as an
 # error and not a warning: [-Werror=unused-result] on GCC,
