@@ -63,11 +63,9 @@ static OT_MUST_USE ot_err run_frames(SDL_Renderer *renderer, uint32_t max_frames
 	return OT_OK;
 }
 
+/* Runs the window until quit or max_frames. SDL must be initialized. */
 static OT_MUST_USE ot_err run_window(const plat_args *args)
 {
-	if (!SDL_Init(SDL_INIT_VIDEO)) {
-		return OT_ERR_PLATFORM;
-	}
 	SDL_Window *window = NULL;
 	SDL_Renderer *renderer = NULL;
 	ot_err err = OT_OK;
@@ -84,22 +82,26 @@ cleanup:
 	if (window != NULL) {
 		SDL_DestroyWindow(window);
 	}
-	SDL_Quit();
 	return err;
 }
 
 int main(int argc, char *argv[])
 {
 	plat_args args;
-	ot_err err = plat_args_parse(argc, (const char *const *)argv, &args);
-	if (err != OT_OK) {
-		(void)fprintf(stderr, "old-tale-sandbox: %s\nusage: old-tale-sandbox [--max-frames N]\n", ot_err_str(err));
+	const ot_err args_err = plat_args_parse(argc, (const char *const *)argv, &args);
+	if (args_err != OT_OK) {
+		(void)fprintf(stderr, "old-tale-sandbox: %s\nusage: old-tale-sandbox [--max-frames N]\n", ot_err_str(args_err));
 		return 2;
 	}
-	err = run_window(&args);
-	if (err != OT_OK) {
-		(void)fprintf(stderr, "old-tale-sandbox: %s: %s\n", ot_err_str(err), SDL_GetError());
+	if (!SDL_Init(SDL_INIT_VIDEO)) {
+		(void)fprintf(stderr, "old-tale-sandbox: %s: %s\n", ot_err_str(OT_ERR_PLATFORM), SDL_GetError());
 		return 1;
 	}
-	return 0;
+	const ot_err err = run_window(&args);
+	/* SDL_Quit() clears SDL_GetError(), so the error is printed first. */
+	if (err != OT_OK) {
+		(void)fprintf(stderr, "old-tale-sandbox: %s: %s\n", ot_err_str(err), SDL_GetError());
+	}
+	SDL_Quit();
+	return err == OT_OK ? 0 : 1;
 }

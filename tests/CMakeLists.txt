@@ -13,6 +13,24 @@ target_link_libraries(test_ot_err PRIVATE ot_core)
 ot_add_test(test_plat_args unit/test_plat_args.c)
 target_link_libraries(test_plat_args PRIVATE ot_platform_args)
 
+# The sandbox must exit non-zero with the SDL reason when SDL fails, both in
+# SDL_Init (an unknown video driver) and after it (an unknown render driver).
+foreach(case IN ITEMS "video;nosuchdriver;" "render;offscreen;nosuchdriver")
+  list(GET case 0 name)
+  list(GET case 1 video)
+  list(GET case 2 render)
+  add_test(NAME sandbox_reports_${name}_failure
+    COMMAND ${CMAKE_COMMAND}
+      -DEXE=$<TARGET_FILE:old-tale-sandbox>
+      "-DARGS=--max-frames 1"
+      "-DPATTERN=OT_ERR_PLATFORM: [^ \r\n]"
+      -P ${PROJECT_SOURCE_DIR}/cmake/expect_failure.cmake
+  )
+  set_tests_properties(sandbox_reports_${name}_failure PROPERTIES
+    ENVIRONMENT "SDL_VIDEO_DRIVER=${video};SDL_RENDER_DRIVER=${render}"
+  )
+endforeach()
+
 # OT_MUST_USE must turn an ignored ot_err into a build error. The test builds
 # a file that ignores one and passes only on the unused-result error, as an
 # error and not a warning: [-Werror=unused-result] on GCC,

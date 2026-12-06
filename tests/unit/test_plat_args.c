@@ -1,4 +1,6 @@
+#include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "core/ot_err.h"
 #include "ot_test.h"
@@ -20,6 +22,14 @@ static int test_no_flags_runs_until_quit(void)
 	const char *const argv[] = { "sandbox" };
 	plat_args args = { .max_frames = 7 };
 	OT_EXPECT_EQ_I64(plat_args_parse(ARGC(argv), argv, &args), OT_OK);
+	OT_EXPECT_EQ_I64(args.max_frames, 0);
+	return 0;
+}
+
+static int test_empty_argv_runs_until_quit(void)
+{
+	plat_args args = { .max_frames = 7 };
+	OT_EXPECT_EQ_I64(plat_args_parse(0, NULL, &args), OT_OK);
 	OT_EXPECT_EQ_I64(args.max_frames, 0);
 	return 0;
 }
@@ -77,6 +87,7 @@ static int test_bad_numbers_are_rejected(void)
 
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_no_flags_runs_until_quit),
+	OT_TEST_CASE(test_empty_argv_runs_until_quit),
 	OT_TEST_CASE(test_max_frames_is_parsed),
 	OT_TEST_CASE(test_max_frames_accepts_uint32_max),
 	OT_TEST_CASE(test_unknown_flag_is_rejected),

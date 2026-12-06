@@ -19,7 +19,9 @@ typedef struct plat_args {
 /* Parses argv[1..argc-1] into *out. Accepted flags:
  *	--max-frames N	N is a decimal integer from 1 to UINT32_MAX.
  * Returns OT_ERR_ARGS for an unknown flag, a missing value, a repeated flag,
- * or a value that is not a number in range. *out is written only on OT_OK. */
+ * or a value that is not a number in range. *out is written only on OT_OK.
+ * argv[0..argc-1] must be non-NULL, NUL-terminated strings, as C guarantees
+ * for the argv that main() receives. */
 OT_MUST_USE ot_err plat_args_parse(int argc, const char *const *argv, plat_args *out);
 
 #endif

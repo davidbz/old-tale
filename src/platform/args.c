@@ -1,7 +1,9 @@
 #include "platform/args.h"
 
+#include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 /* Parses a decimal integer from 1 to UINT32_MAX. No sign, no spaces, no
@@ -31,6 +33,7 @@ ot_err plat_args_parse(int argc, const char *const *argv, plat_args *out)
 	plat_args args = { .max_frames = 0 };
 	bool seen_max_frames = false;
 	for (int i = 1; i < argc; i++) {
+		assert(argv[i] != NULL);
 		if (strcmp(argv[i], "--max-frames") != 0) {
 			return OT_ERR_ARGS;
 		}
