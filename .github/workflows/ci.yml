@@ -120,3 +120,57 @@ jobs:
           path: sandbox-${{ matrix.preset }}.tar
           if-no-files-found: error
           retention-days: 14
+
+  # Opens the window from the binaries the build job shipped, on the real
+  # window system of each OS. It never rebuilds (docs/BRIEF.md §9.4).
+  window-smoke:
+    name: window-smoke (${{ matrix.name }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # video: the SDL video driver that must run, so a fallback fails the job.
+          - { name: linux, os: ubuntu-24.04, preset: linux-clang, exe: old-tale-sandbox, video: x11 }
+          - { name: windows, os: windows-2022, preset: windows-clang-cl, exe: old-tale-sandbox.exe, video: windows }
+          - { name: macos, os: macos-15, preset: macos-clang, exe: old-tale-sandbox, video: cocoa }
+    env:
+      EXE: ${{ matrix.exe }}
+      PRESET: ${{ matrix.preset }}
+      VIDEO: ${{ matrix.video }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sandbox-${{ matrix.preset }}
+
+      - name: Unpack
+        run: tar -xf "sandbox-$PRESET.tar"
+
+      # SDL3 loads X11 and GL at run time, so the runner needs their runtime
+      # libraries, plus a virtual X server.
+      - name: Install the X11 runtime and Xvfb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth \
+            libx11-6 libxext6 libxrandr2 libxcursor1 libxfixes3 libxi6 libxss1 \
+            libxkbcommon0 libgl1 libegl1 libgl1-mesa-dri
+
+      # The sandbox exits non-zero unless the window system exposed the window
+      # within the 120 frames, and prints the video driver it used.
+      - name: window-smoke (Xvfb)
+        if: runner.os == 'Linux'
+        timeout-minutes: 2
+        run: |
+          SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum -s "-screen 0 1280x720x24" \
+            "./$EXE" --max-frames 120 | tee smoke.log
+          grep -q "video=$VIDEO " smoke.log
+
+      - name: window-smoke (native)
+        if: runner.os != 'Linux'
+        timeout-minutes: 2
+        run: |
+          ./"$EXE" --max-frames 120 | tee smoke.log
+          grep -q "video=$VIDEO " smoke.log
