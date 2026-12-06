@@ -6,3 +6,20 @@ ot_add_failing_test(test_harness_reports_failure
   "expected 1 == 2, got 1 and 2.*FAIL test_fails_on_purpose"
   unit/test_harness_reports_failure.c
 )
+
+ot_add_test(test_ot_err unit/test_ot_err.c)
+target_link_libraries(test_ot_err PRIVATE ot_core)
+
+# OT_MUST_USE must turn an ignored ot_err into a build error. The test builds
+# a file that ignores one and passes only on the unused-result error, as an
+# error and not a warning: [-Werror=unused-result] on GCC,
+# [-Werror,-Wunused-result] on Clang and clang-cl.
+add_executable(compile_fail_ignores_result EXCLUDE_FROM_ALL compile_fail/ignores_result.c)
+ot_set_warnings(compile_fail_ignores_result)
+target_link_libraries(compile_fail_ignores_result PRIVATE ot_core)
+add_test(NAME ot_must_use_rejects_ignored_result
+  COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target compile_fail_ignores_result
+)
+set_tests_properties(ot_must_use_rejects_ignored_result PROPERTIES
+  PASS_REGULAR_EXPRESSION "Werror[=,](-W)?unused-result"
+)
