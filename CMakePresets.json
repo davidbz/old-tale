@@ -28,7 +28,7 @@
     {
       "name": "windows-clang-cl",
       "inherits": "base",
-      "cacheVariables": { "CMAKE_C_COMPILER": "clang-cl" }
+      "cacheVariables": { "CMAKE_C_COMPILER": "clang-cl", "CMAKE_CXX_COMPILER": "clang-cl" }
     },
     {
       "name": "macos-clang",
