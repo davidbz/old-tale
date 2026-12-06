@@ -121,7 +121,7 @@ Each job starts from `permissions: contents: read`. Every Action is pinned to a 
 
 **Window drivers.** `window-smoke` uses the real window system, because the `offscreen` driver never talks to one. The Windows and macOS jobs use the native driver. The Linux job uses the `x11` driver under Xvfb. The E2E suite in M2 switches to `offscreen` with the software renderer for identical screenshots (§9.4).
 
-**Required checks.** After PR 11 merges, add these jobs to the `protect-main` ruleset as required status checks: `hygiene`, the four `build` jobs, the three `window-smoke` jobs, `lint`, `sanitizers`, `fuzz-short`, and `guardrails`. Also turn on "Require branches to be up to date". The agent can't edit the ruleset.
+**Required checks.** After PR 11 merges, the agent adds these jobs to the `protect-main` ruleset as required status checks: `hygiene`, the four `build` jobs, the three `window-smoke` jobs, `lint`, `sanitizers`, `fuzz-short`, and `guardrails`. It also turns on "Require branches to be up to date". See "Decisions from review".
 
 ## Guardrail check
 
@@ -179,7 +179,7 @@ Branches are named `m0/NN-short-name`, such as `m0/03-cmake-skeleton`.
 
 The stack puts CI in PR 2, so every later PR runs under the checks that already exist. Each PR adds a check and the code that must pass it, and no PR depends on a check from a later PR. PR 7 formats and fixes the C code from PRs 3 to 6 in the same PR, so that it lands green.
 
-PR 1 is over 400 lines only because the CC BY 4.0 legal text must be verbatim. It holds nothing else.
+PR 1 holds only verbatim license text, which counts as generated for the size limit.
 
 `milestone_stats.py` reads step-level results from the Actions API. The `ctest` step has the same name in every job, so the script can report a "tests" failure rate apart from the "build" failure rate (§15).
 
@@ -218,12 +218,13 @@ You run Arch Linux. Your machine already has GCC 16, Clang 23 with `clang-tidy`,
 
 `cmake --build build --target lint` runs every linter that CI runs, so a local run matches CI.
 
-## Open questions
+## Decisions from review
 
-1. **The `--max-frames` flag.** The flag is the only way to prove "an empty window opens" in CI before the M2 scripted input source exists. It stays for the M3 benchmark. The alternative is to wait for M2 and run no window check in M0, which leaves the M0 "done when" item unproved. The recommendation is the flag.
-2. **The Windows compiler.** ADR 0003 picks `clang-cl` over MSVC. §9.5 mentions `/W4 /WX` for MSVC, so this choice needs your yes.
-3. **Protecting the build files.** `.claude/rules/ci-guardrails.md` treats `CMakeLists.txt` and `cmake/**` as protected. `.github/CODEOWNERS`, `.claude/settings.json`, and §14 don't list them. The guardrail check reads `cmake/warnings.cmake`, so a change there weakens a check. The recommendation is to protect both everywhere. The agent adds them to `CODEOWNERS` in PR 3. The `settings.json` ask rules and §14 are yours to change, or the agent proposes the edits and you approve each prompt.
-4. **More deny rules for labels.** `.claude/settings.json` denies `gh pr edit --add-label` and `gh label`. It doesn't deny `gh pr create --label` or `gh issue create --label`, so the agent could open a PR that already has `approved-exception`. The recommendation is to add `Bash(gh pr create * --label *)` and `Bash(gh issue create * --label *)` to the deny list. That file is protected, so the change is yours.
-5. **The size limit for verbatim text.** PR 1 exceeds 400 lines because of license text. The recommendation is to count verbatim license text as generated, like assets.
-6. **The required status checks.** Only you can add the job names to the `protect-main` ruleset. The list is in "CI jobs". Add them after PR 11 merges, when every job exists.
+The owner answered the open questions on PR #1.
 
+1. **The `--max-frames` flag.** Approved. CI uses it to prove that the window opens, and the M3 benchmark uses it later.
+2. **The Windows compiler.** `clang-cl` is approved. The costs are small. MSVC's own warnings don't run, and the build needs LLVM, which the Windows runner already has. The binaries are compatible with ordinary Windows libraries.
+3. **Protecting the build files.** `CMakeLists.txt` and `cmake/` are now protected in `.github/CODEOWNERS`, the `.claude/settings.json` ask rules, and BRIEF §14. PR #2 makes that change.
+4. **More deny rules for labels.** PR #2 denies `gh pr create` and `gh issue create` with a label flag.
+5. **The size limit for verbatim text.** Verbatim license text counts as generated, so PR 1 is within the limit.
+6. **The required status checks.** The agent adds them to the `protect-main` ruleset with `gh api` after PR 11 merges, and the owner approves that call. A required check that never runs blocks the merge, so adding the checks earlier would block every PR in the stack.
