@@ -44,10 +44,16 @@
     { "name": "macos-clang", "configurePreset": "macos-clang" }
   ],
   "testPresets": [
-    { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } },
-    { "name": "linux-gcc", "configurePreset": "linux-gcc", "output": { "outputOnFailure": true } },
-    { "name": "linux-clang", "configurePreset": "linux-clang", "output": { "outputOnFailure": true } },
-    { "name": "windows-clang-cl", "configurePreset": "windows-clang-cl", "output": { "outputOnFailure": true } },
-    { "name": "macos-clang", "configurePreset": "macos-clang", "output": { "outputOnFailure": true } }
+    {
+      "name": "base",
+      "hidden": true,
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error", "timeout": 60 }
+    },
+    { "name": "dev", "inherits": "base", "configurePreset": "dev" },
+    { "name": "linux-gcc", "inherits": "base", "configurePreset": "linux-gcc" },
+    { "name": "linux-clang", "inherits": "base", "configurePreset": "linux-clang" },
+    { "name": "windows-clang-cl", "inherits": "base", "configurePreset": "windows-clang-cl" },
+    { "name": "macos-clang", "inherits": "base", "configurePreset": "macos-clang" }
   ]
 }

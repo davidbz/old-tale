@@ -1,3 +1,5 @@
+#include <stdint.h>
+
 #include "ot_test.h"
 
 static int test_expect_passes_on_true(void)

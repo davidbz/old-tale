@@ -12,7 +12,7 @@
 
 Windows builds use `clang-cl` from the MSVC developer environment. `cmake/warnings.cmake` stops the configure step with an error if the compiler is MSVC.
 
-`clang-cl` reads `-Wall` as `/Wall`, which means `-Weverything`. Its branch in `cmake/warnings.cmake` uses `/W4 /WX` for the `-Wall -Wextra` baseline and errors, plus the other §9.5 flags in their `-W` form.
+`clang-cl` reads `-Wall` as `/Wall`, which means `-Weverything`. Its branch in `cmake/warnings.cmake` uses `/W4 /WX` for the `-Wall -Wextra` baseline and errors, plus the other §9.5 flags in their `-W` form. `clang-cl` reads `-Wvla` as the cl option `/Wv` and drops it without a message, so that one flag is passed as `/clang:-Wvla`. A `clang-cl -###` run confirms that every flag in the set reaches the compiler.
 
 ## Consequences
 
