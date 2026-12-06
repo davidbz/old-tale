@@ -15,5 +15,5 @@ Generated assets are built in CI and are never committed. CI caches them by a ha
 ## Consequences
 
 - The repository stays small, and its history has no binary churn.
-- The pipeline must be deterministic, so a cache hit and a fresh build give the same bytes. The golden-image test enforces this.
+- The pipeline must be deterministic, so a cache hit and a fresh build give the same bytes. The golden-image test catches nondeterminism in the sprites it renders. A byte comparison of a fresh build against the cache proves it fully.
 - A fresh clone has to run `cmake --build build --target assets` before the sandbox shows any sprites.

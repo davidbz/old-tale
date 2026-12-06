@@ -10,11 +10,11 @@ The owner develops on Arch Linux, which ships current tool versions, such as LLV
 
 ## Decision
 
-CI installs one pinned version of every lint tool. Each version matches the version on the owner's machine when the pin is set, and a PR moves each pin.
+CI installs one pinned version of every lint tool. Each version matches the version that Arch Linux ships when the pin is set, so the owner gets the same version from `pacman`. A PR moves each pin.
 
 | Tool | Version | Installed by |
 |---|---|---|
-| `shellcheck` | 0.12.0 | `.github/scripts/install-hygiene-tools.sh`, SHA-256 checked |
+| `shellcheck` | 0.11.0 | `.github/scripts/install-hygiene-tools.sh`, SHA-256 checked |
 | `actionlint` | 1.7.12 | the same script |
 | `editorconfig-checker` | 4.0.2 | the same script |
 

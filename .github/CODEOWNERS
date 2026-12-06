@@ -7,6 +7,7 @@
 /AGENTS.md                 @davidbz
 /docs/BRIEF.md             @davidbz
 
+/.editorconfig             @davidbz
 /.clang-tidy               @davidbz
 /.clang-format             @davidbz
 /.cppcheck                 @davidbz

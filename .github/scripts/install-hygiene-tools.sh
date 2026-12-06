@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the pinned hygiene tools for CI into the directory given as $1.
-# Versions and checksums are recorded in docs/decisions/0004-pinned-lint-tools.md.
-# A checksum mismatch stops the script with a non-zero exit code.
+# Each version matches Arch Linux, as docs/decisions/0004-pinned-lint-tools.md says.
+# The checksums live here only. A mismatch stops the script with a non-zero exit code.
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
@@ -20,10 +20,10 @@ fetch() {
   echo "$sha  $work/$out" | sha256sum --check --strict --quiet -
 }
 
-fetch "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.gz" \
-  "11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e" shellcheck.tar.gz
+fetch "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.gz" \
+  "b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6" shellcheck.tar.gz
 tar -xzf "$work/shellcheck.tar.gz" -C "$work"
-install -m 0755 "$work/shellcheck-v0.12.0/shellcheck" "$dest/shellcheck"
+install -m 0755 "$work/shellcheck-v0.11.0/shellcheck" "$dest/shellcheck"
 
 fetch "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz" \
   "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8" actionlint.tar.gz

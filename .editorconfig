@@ -6,7 +6,11 @@ charset = utf-8
 end_of_line = lf
 insert_final_newline = true
 trim_trailing_whitespace = true
+# Markdown hard line breaks use a trailing backslash, not two spaces.
 
+# Tabs indent C, including continuation lines. PR 7's .clang-format must
+# match: UseTab: ForContinuationAndIndentation, AlignAfterOpenBracket:
+# DontAlign, and ContinuationIndentWidth equal to TabWidth (4).
 [*.{c,h}]
 indent_style = tab
 indent_size = 4
