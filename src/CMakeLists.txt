@@ -28,6 +28,8 @@ add_custom_command(
   DEPENDS
     ${PROJECT_SOURCE_DIR}/cmake/third_party_notices.cmake
     ${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md
+    # The folder itself, so deleting a license file also rebuilds the notices.
+    ${PROJECT_SOURCE_DIR}/third_party/licenses
     ${OT_LICENSE_TEXTS}
   VERBATIM
 )

@@ -1,6 +1,8 @@
 SDL3 3.4.22: the license of SDL3 and the notices of the code it bundles.
-Copied once from the SDL3 3.4.22 release archive (third_party/VERSIONS.md).
+Copied once from the SDL3 3.4.22 release archive (third_party/VERSIONS.md), and
+the MIT text of wayland-protocols from its COPYING file.
 Update this file in the PR that bumps the SDL3 version.
+
 ==== SDL3 (zlib) ====
 
 Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
@@ -426,9 +428,36 @@ is preserved.
 
 This protocol file is part of wayland-protocols
 (https://gitlab.freedesktop.org/wayland/wayland-protocols) and carries no
-copyright block of its own. wayland-protocols is distributed under the MIT
-license.
+copyright block of its own. wayland-protocols is under the MIT license, from
+its COPYING file:
 
+Copyright © 2008-2013 Kristian Høgsberg
+Copyright © 2010-2013 Intel Corporation
+Copyright © 2013      Rafael Antognolli
+Copyright © 2013      Jasper St. Pierre
+Copyright © 2014      Jonas Ådahl
+Copyright © 2014      Jason Ekstrand
+Copyright © 2014-2015 Collabora, Ltd.
+Copyright © 2015      Red Hat Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next
+paragraph) shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ==== SDL3: Wayland protocol pointer-warp-v1.xml ====
 
