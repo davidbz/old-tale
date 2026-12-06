@@ -7,6 +7,10 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# assert() guards invariants (docs/BRIEF.md §9.1), so it stays on in
+# RelWithDebInfo, the build type that CI tests and ships.
+string(REGEX REPLACE "[-/]DNDEBUG" "" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
+
 include(cmake/warnings.cmake)
 include(cmake/testing.cmake)
 

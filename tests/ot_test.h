@@ -46,8 +46,10 @@ typedef struct ot_test_case {
 
 #define OT_EXPECT_EQ_I64(actual, expected) \
 	do { \
-		const int64_t ot_actual_ = (int64_t)(actual); \
-		const int64_t ot_expected_ = (int64_t)(expected); \
+		/* No casts: -Wconversion and -Wsign-conversion then reject a float \
+		 * or a uint64_t argument at the call site. */ \
+		const int64_t ot_actual_ = (actual); \
+		const int64_t ot_expected_ = (expected); \
 		if (ot_actual_ != ot_expected_) { \
 			(void)fprintf(stderr, "%s:%d: expected %s == %s, got %" PRId64 " and %" PRId64 "\n", \
 				__FILE__, __LINE__, #actual, #expected, ot_actual_, ot_expected_); \

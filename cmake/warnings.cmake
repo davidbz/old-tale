@@ -24,9 +24,13 @@ endif()
 
 function(ot_set_warnings target)
   # clang-cl reads -Wall as /Wall, which means -Weverything. /W4 gives the
-  # -Wall -Wextra baseline there, and the common list adds the rest.
+  # -Wall -Wextra baseline there, and the common list adds the rest. clang-cl
+  # also reads -Wvla as the cl option /Wv and drops it without a message, so
+  # that flag goes through /clang: to reach the compiler.
   if(CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-    target_compile_options(${target} PRIVATE /W4 /WX ${OT_WARNINGS_COMMON})
+    set(flags ${OT_WARNINGS_COMMON})
+    list(TRANSFORM flags REPLACE "^-Wvla$" "/clang:-Wvla")
+    target_compile_options(${target} PRIVATE /W4 /WX ${flags})
     return()
   endif()
   target_compile_options(${target} PRIVATE -Wall ${OT_WARNINGS_COMMON} -Werror)

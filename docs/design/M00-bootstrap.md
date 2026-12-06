@@ -89,7 +89,9 @@ The binary is named `old-tale-sandbox` from the start, because §7 names the san
 
 ## Test harness
 
-`tests/ot_test.h` is our own harness, about 100 lines. It has no third-party code, which §4.1 prefers. It provides `OT_TEST(name)`, `OT_EXPECT(cond)`, and `OT_EXPECT_EQ_I64(a, b)`. Each test file builds one executable that returns non-zero on the first failed expectation and prints the file, line, and expression. The CMake function `ot_add_test()` registers the executable with `ctest`.
+Every build type that CI tests keeps `assert()` on. `CMakeLists.txt` removes `NDEBUG` from `RelWithDebInfo`. Every test preset fails when it finds no tests, and it stops a test after 60 seconds.
+
+`tests/ot_test.h` is our own harness, about 100 lines. It has no third-party code, which §4.1 prefers. It provides `OT_EXPECT(cond)`, `OT_EXPECT_EQ_I64(a, b)`, and `ot_test_run()`, which runs a table of cases built with `OT_TEST_CASE(fn)`. A test that is never added to the table fails the build through `-Wunused-function`. Each test file builds one executable that returns non-zero on the first failed expectation and prints the file, line, and expression. The CMake function `ot_add_test()` registers the executable with `ctest`.
 
 The Python lint scripts have `unittest` tests that `ctest` runs too, so `ctest` is the one command for every test.
 
