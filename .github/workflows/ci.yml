@@ -38,3 +38,57 @@ jobs:
 
       - name: actionlint
         run: actionlint
+
+  build:
+    name: build (${{ matrix.preset }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { preset: linux-gcc, os: ubuntu-24.04 }
+          - { preset: linux-clang, os: ubuntu-24.04 }
+          - { preset: windows-clang-cl, os: windows-2022 }
+          - { preset: macos-clang, os: macos-15 }
+    env:
+      PRESET: ${{ matrix.preset }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Ninja
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+
+      - name: Install Ninja
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: build
+        if: runner.os != 'Windows'
+        run: cmake --preset "$PRESET" && cmake --build --preset "$PRESET"
+
+      - name: ctest
+        if: runner.os != 'Windows'
+        run: ctest --preset "$PRESET"
+
+      # clang-cl needs the MSVC developer environment for the Windows SDK and
+      # the linker (docs/decisions/0003-windows-compiler-clang-cl.md).
+      - name: build
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VSINSTALL=%%i"
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cmake --preset %PRESET% || exit /b 1
+          cmake --build --preset %PRESET% || exit /b 1
+
+      - name: ctest
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VSINSTALL=%%i"
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          ctest --preset %PRESET% || exit /b 1
