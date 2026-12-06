@@ -9,7 +9,12 @@
  *		return err;
  *	}
  *
- * A value is added in the PR that first returns it.
+ * A value is added in the PR that first returns it, with its case in
+ * ot_err_str(). -Wswitch-enum fails the build if the case is missing.
+ *
+ * Known gap: Clang accepts `(void)f();` on an OT_MUST_USE function without
+ * a warning; GCC still rejects it. The GCC CI job catches it, and the C
+ * rules lint (M0 PR 8) rejects a (void) cast on a call.
  */
 #ifndef OT_ERR_H
 #define OT_ERR_H
@@ -22,11 +27,12 @@
 
 typedef enum ot_err {
 	OT_OK = 0,
-	OT_ERR_COUNT
 } ot_err;
 
+_Static_assert(OT_OK == 0, "OT_OK must be 0 so that `if (err)` means failure");
+
 /* Returns a static, human-readable name for err, such as "OT_OK".
- * err must be a valid ot_err value. */
+ * err must be a valid ot_err value; anything else aborts. */
 const char *ot_err_str(ot_err err);
 
 #endif
