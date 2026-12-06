@@ -1,6 +1,6 @@
 # Third-party versions
 
-Every piece of third-party code, pinned to one exact version with its checksum (`docs/BRIEF.md` §9.5). Change a version only in its own PR. That PR updates this table and the pin in the same commit.
+Every piece of third-party code, pinned to one exact version with its checksum (`docs/BRIEF.md` §9.5). Change a version only in its own PR. That PR updates this table, the pin, and the library's license text in `third_party/licenses/`, in the same commit.
 
 | Name | Version | Source | SHA-256 | Pinned in |
 |---|---|---|---|---|

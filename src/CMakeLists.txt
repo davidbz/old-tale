@@ -13,28 +13,22 @@ add_executable(old-tale-sandbox platform/main.c)
 ot_set_warnings(old-tale-sandbox)
 target_link_libraries(old-tale-sandbox PRIVATE ot_platform_args SDL3::SDL3)
 
-# The notices that ship next to the sandbox, generated from the pinned SDL3
-# source (cmake/third_party_notices.cmake).
+# The notices that ship next to the sandbox: THIRD_PARTY_NOTICES.md plus the
+# committed license texts in third_party/licenses/
+# (cmake/third_party_notices.cmake).
 set(OT_NOTICES ${CMAKE_CURRENT_BINARY_DIR}/THIRD_PARTY_NOTICES.txt)
-file(GLOB OT_WAYLAND_PROTOCOLS ${sdl3_SOURCE_DIR}/wayland-protocols/*.xml)
+file(GLOB OT_LICENSE_TEXTS CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/third_party/licenses/*.txt)
 add_custom_command(
   OUTPUT ${OT_NOTICES}
   COMMAND ${CMAKE_COMMAND}
     -DOUT=${OT_NOTICES}
     -DPROJECT_NOTICES=${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md
-    -DSDL_SRC=${sdl3_SOURCE_DIR}
+    -DLICENSES_DIR=${PROJECT_SOURCE_DIR}/third_party/licenses
     -P ${PROJECT_SOURCE_DIR}/cmake/third_party_notices.cmake
   DEPENDS
     ${PROJECT_SOURCE_DIR}/cmake/third_party_notices.cmake
     ${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md
-    ${sdl3_SOURCE_DIR}/LICENSE.txt
-    ${sdl3_SOURCE_DIR}/src/video/yuv2rgb/LICENSE
-    ${sdl3_SOURCE_DIR}/src/hidapi/LICENSE-bsd.txt
-    ${sdl3_SOURCE_DIR}/src/hidapi/linux/hid.c
-    ${sdl3_SOURCE_DIR}/src/events/imKStoUCS.c
-    ${sdl3_SOURCE_DIR}/src/video/x11/edid-parse.c
-    ${sdl3_SOURCE_DIR}/src/video/x11/xsettings-client.c
-    ${OT_WAYLAND_PROTOCOLS}
+    ${OT_LICENSE_TEXTS}
   VERBATIM
 )
 add_custom_target(third_party_notices ALL DEPENDS ${OT_NOTICES})
