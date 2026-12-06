@@ -132,12 +132,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux, os: ubuntu-24.04, preset: linux-clang, exe: old-tale-sandbox }
-          - { name: windows, os: windows-2022, preset: windows-clang-cl, exe: old-tale-sandbox.exe }
-          - { name: macos, os: macos-15, preset: macos-clang, exe: old-tale-sandbox }
+          # video: the SDL video driver that must run, so a fallback fails the job.
+          - { name: linux, os: ubuntu-24.04, preset: linux-clang, exe: old-tale-sandbox, video: x11 }
+          - { name: windows, os: windows-2022, preset: windows-clang-cl, exe: old-tale-sandbox.exe, video: windows }
+          - { name: macos, os: macos-15, preset: macos-clang, exe: old-tale-sandbox, video: cocoa }
     env:
       EXE: ${{ matrix.exe }}
       PRESET: ${{ matrix.preset }}
+      VIDEO: ${{ matrix.video }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -156,10 +158,19 @@ jobs:
             libx11-6 libxext6 libxrandr2 libxcursor1 libxfixes3 libxi6 libxss1 \
             libxkbcommon0 libgl1 libegl1 libgl1-mesa-dri
 
-      - name: window-smoke
+      # The sandbox exits non-zero unless the window system exposed the window
+      # within the 120 frames, and prints the video driver it used.
+      - name: window-smoke (Xvfb)
         if: runner.os == 'Linux'
-        run: SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum "./$EXE" --max-frames 120
+        timeout-minutes: 2
+        run: |
+          SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum -s "-screen 0 1280x720x24" \
+            "./$EXE" --max-frames 120 | tee smoke.log
+          grep -q "video=$VIDEO " smoke.log
 
-      - name: window-smoke
+      - name: window-smoke (native)
         if: runner.os != 'Linux'
-        run: ./"$EXE" --max-frames 120
+        timeout-minutes: 2
+        run: |
+          ./"$EXE" --max-frames 120 | tee smoke.log
+          grep -q "video=$VIDEO " smoke.log

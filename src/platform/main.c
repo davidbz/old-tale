@@ -21,17 +21,24 @@ enum {
 	FRAME_DELAY_MS = 16,
 };
 
-/* Drains the event queue. Returns true when the user asked to quit. */
-static bool quit_requested(void)
+/* What the event queue reported since the window opened. */
+typedef struct window_events {
+	bool quit;
+	/* The window system asked for the window to be drawn, so it is on screen. */
+	bool exposed;
+} window_events;
+
+static void poll_events(window_events *events)
 {
-	bool quit = false;
 	SDL_Event event;
 	while (SDL_PollEvent(&event)) {
 		if (event.type == SDL_EVENT_QUIT) {
-			quit = true;
+			events->quit = true;
+		}
+		if (event.type == SDL_EVENT_WINDOW_EXPOSED) {
+			events->exposed = true;
 		}
 	}
-	return quit;
 }
 
 static OT_MUST_USE ot_err draw_frame(SDL_Renderer *renderer)
@@ -48,10 +55,15 @@ static OT_MUST_USE ot_err draw_frame(SDL_Renderer *renderer)
 	return OT_OK;
 }
 
+/* Draws frames until quit, or for max_frames frames when it is not 0. A
+ * bounded run fails if the window system never exposed the window, so the
+ * CI window check can't pass without a window on screen. */
 static OT_MUST_USE ot_err run_frames(SDL_Renderer *renderer, uint32_t max_frames)
 {
+	window_events events = { .quit = false, .exposed = false };
 	for (uint32_t frame = 0; max_frames == 0 || frame < max_frames; frame++) {
-		if (quit_requested()) {
+		poll_events(&events);
+		if (events.quit) {
 			return OT_OK;
 		}
 		const ot_err err = draw_frame(renderer);
@@ -59,6 +71,10 @@ static OT_MUST_USE ot_err run_frames(SDL_Renderer *renderer, uint32_t max_frames
 			return err;
 		}
 		SDL_Delay(FRAME_DELAY_MS);
+	}
+	if (!events.exposed) {
+		(void)SDL_SetError("the window was not exposed within %u frames", (unsigned)max_frames);
+		return OT_ERR_PLATFORM;
 	}
 	return OT_OK;
 }
@@ -73,6 +89,12 @@ static OT_MUST_USE ot_err run_window(const plat_args *args)
 		err = OT_ERR_PLATFORM;
 		goto cleanup;
 	}
+	const char *renderer_name = SDL_GetRendererName(renderer);
+	if (renderer_name == NULL) {
+		err = OT_ERR_PLATFORM;
+		goto cleanup;
+	}
+	(void)printf("old-tale-sandbox: video=%s renderer=%s\n", SDL_GetCurrentVideoDriver(), renderer_name);
 	err = run_frames(renderer, args->max_frames);
 
 cleanup:
