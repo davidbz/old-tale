@@ -9,3 +9,12 @@ The PR that adds third-party code or an asset also adds its entry here. Vendored
 - **Version:** 3.4.22 (`third_party/VERSIONS.md`)
 - **Used for:** window, input, audio, and rendering. It is linked statically into `old-tale-sandbox`.
 - **License:** zlib. Copyright (C) 1997-2026 Sam Lantinga. The full text is `LICENSE.txt` in the SDL3 source archive, and at https://github.com/libsdl-org/SDL/blob/release-3.4.22/LICENSE.txt.
+- **Bundled code that SDL3 compiles into the sandbox:**
+  - `src/video/yuv2rgb` is under BSD-3-Clause.
+  - `src/hidapi` is under BSD-3-Clause, chosen from its three license options.
+  - `src/libm` carries the Sun Microsystems notice.
+  - The code that SDL3 generates from Wayland protocol files is under MIT, with one copyright notice per protocol.
+
+## The notices file that ships with the sandbox
+
+The build writes `THIRD_PARTY_NOTICES.txt` next to `old-tale-sandbox`. It holds this file, followed by the full license text of each item above, taken from the pinned SDL3 source (`cmake/third_party_notices.cmake`). Every CI artifact includes it. A license file missing from the source fails the build.
