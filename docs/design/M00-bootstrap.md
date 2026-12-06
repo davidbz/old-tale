@@ -1,0 +1,229 @@
+# M0: Bootstrap
+
+M0 is done when a CI-built binary opens an empty window on Linux, Windows, and macOS, and every check from `docs/BRIEF.md` §9.5 that can run before game code exists is running on every PR. This note defines the repository layout, the build, the CI jobs, the guardrail check, and the stack of PRs that delivers them. It also lists what you need to install locally, and the open questions that need your answer before code starts.
+
+## Goal and scope
+
+These items are in scope, from the M0 row of §11:
+
+- A CMake skeleton with the §9.5 warning set as errors on GCC, Clang, and the Windows compiler.
+- A CI matrix that builds on all three operating systems and uploads the sandbox binary.
+- Every lint from §9.5: `clang-format`, `clang-tidy`, `cppcheck`, `scan-build`, banned functions, module prefixes, `NOLINT` reasons, `ruff`, `mypy --strict`, `shellcheck`, `actionlint`, and `.editorconfig`.
+- The `ot_err` error module, and a test harness wired into `ctest`.
+- ASan and UBSan test runs on Linux.
+- A fuzz harness with one real target, a short run on every PR, and a long run every night.
+- The guardrail check, `tools/lint/guardrails.py` (§14).
+- A PR template, licenses, third-party notices, Dependabot, and every Action pinned to a SHA.
+- `docs/ENGINEERING.md`, and the commands section of `AGENTS.md` filled in.
+- The agent rules kept in sync. Each PR that adds a protected file or a new command updates `CLAUDE.md`, `AGENTS.md`, `.claude/rules/`, and `.github/CODEOWNERS` in the same PR. Those paths are protected, so each such edit asks you first.
+- `tools/stats/milestone_stats.py`, so the M0 retro has real numbers (§15).
+
+These items are out of scope, and the brief places each one later:
+
+- Arenas, pools, fixed-point math, logging, and the UTC time module come in M2, when the first caller needs them.
+- The E2E harness and smoke suite come in M2.
+- The performance benchmark comes in M3.
+- The asset pipeline, golden images, and the gallery come in M1. GitHub Pages is already turned on, and nothing deploys to it in M0.
+
+## Repository layout after M0
+
+```
+.github/
+	CODEOWNERS                 exists; gains the new protected paths
+	workflows/ci.yml           every PR and push check except the guardrails
+	workflows/guardrails.yml   pull_request only, also on labeled and unlabeled
+	workflows/nightly.yml      long fuzz run (bot-vs-bot joins in M8)
+	pull_request_template.md
+	dependabot.yml             GitHub Actions and the pinned Python lint tools
+CMakeLists.txt
+CMakePresets.json            dev, asan, fuzz, and one preset per CI matrix entry
+cmake/
+	warnings.cmake             ot_set_warnings(target), per compiler
+	sdl3.cmake                 pinned SDL3 fetch, see ADR 0002
+	fuzz.cmake                 ot_add_fuzz_target()
+	lint.cmake                 the lint target, which runs every linter
+src/
+	core/ot_err.h, ot_err.c    error enum, OT_MUST_USE, ot_err_str()
+	platform/args.h, args.c    command-line parser
+	platform/main.c            opens an SDL3 window and runs the event loop
+tests/
+	ot_test.h                  test harness, about 100 lines
+	unit/                      C unit tests
+	compile_fail/              files that must not compile
+	fuzz/args_fuzz.c           first fuzz target
+	fuzz/corpus/args/          its seed corpus
+tools/
+	requirements-lint.txt      pinned ruff and mypy, with hashes
+	lint/c_rules.py            banned functions, module prefixes, NOLINT reasons
+	lint/guardrails.py         §14 guardrail check
+	lint/test_*.py, fixtures/  tests for both scripts, run by ctest
+	stats/milestone_stats.py
+third_party/VERSIONS.md      SDL3 version and checksum
+docs/
+	ENGINEERING.md             build, test, lint, and the PR workflow
+	decisions/0001 … 0005      see "Decisions recorded as ADRs"
+LICENSE, LICENSE-ASSETS, THIRD_PARTY_NOTICES.md
+.editorconfig, .gitignore, .clang-format, .clang-tidy, .cppcheck, ruff.toml, mypy.ini
+```
+
+`CMakePresets.json` is the one place that names build configurations. CI, `docs/ENGINEERING.md`, and local builds all call the same presets, so a CI failure reproduces locally with `cmake --preset <name>`.
+
+## Data and module boundaries
+
+M0 has two modules, and both stay small.
+
+`core_` owns `ot_err`. It is an `enum` with `OT_OK == 0`. Each later value is added in the PR that first returns it. `OT_MUST_USE` expands to `__attribute__((warn_unused_result))` on every compiler in the matrix, because Windows uses `clang-cl` (ADR 0003). `ot_err_str()` returns a static string for each value. A `switch` with `-Wswitch-enum` makes the build fail if a value has no string.
+
+`plat_` owns `main()` and the argument parser. `plat_args_parse()` takes `argc` and `argv` and fills a `plat_args` struct. An unknown flag or a bad number returns `OT_ERR_ARGS`. `main()` initializes SDL3, opens a 1280×720 window, clears it to dark grey, and polls events until it gets a quit event. A failed SDL call returns `OT_ERR_PLATFORM`. `main()` logs the error once to stderr and exits non-zero.
+
+The optional `--max-frames N` flag makes the loop exit with code 0 after `N` frames. CI uses that flag to prove that the window opens. The M3 benchmark needs a fixed frame count too, so the flag stays after M0. It lives in the platform loop, not in game logic. The argument parser reads outside input, so it gets the first fuzz target (§9.5).
+
+The binary is named `old-tale-sandbox` from the start, because §7 names the sandbox as the binary that CI ships.
+
+## Build rules
+
+- `ot_set_warnings(target)` applies the warning set to our own targets only. It never touches `CMAKE_C_FLAGS`.
+- SDL3 comes in through `FetchContent` with `SYSTEM`. Its headers then count as system headers, so `-Wconversion` and `-Werror` don't fire inside SDL.
+- `cmake/warnings.cmake` has three branches: GCC, Clang, and `clang-cl`. `clang-cl` reads `-Wall` as `/Wall`, which means `-Weverything`. That branch spells the set as `/W4` plus the `-W` flags that `/W4` doesn't include.
+- The Windows job runs CMake and Ninja inside the MSVC developer environment. `clang-cl` needs that environment for the Windows SDK and linker.
+
+## Test harness
+
+`tests/ot_test.h` is our own harness, about 100 lines. It has no third-party code, which §4.1 prefers. It provides `OT_TEST(name)`, `OT_EXPECT(cond)`, and `OT_EXPECT_EQ_I64(a, b)`. Each test file builds one executable that returns non-zero on the first failed expectation and prints the file, line, and expression. The CMake function `ot_add_test()` registers the executable with `ctest`.
+
+The Python lint scripts have `unittest` tests that `ctest` runs too, so `ctest` is the one command for every test.
+
+A compile-fail test proves that `OT_MUST_USE` works. It is a `ctest` entry that compiles a file which ignores an `ot_err` result. The test passes only when the compiler output matches the unused-result diagnostic (`PASS_REGULAR_EXPRESSION`), so a typo in the file can't make it pass.
+
+## CI jobs
+
+Each job starts from `permissions: contents: read`. Every Action is pinned to a full SHA with its version in a comment. Every check exits non-zero when it finds a problem. `scan-build` runs with `--status-bugs`, `cppcheck` runs with `--error-exitcode=1`, and UBSan builds with `-fno-sanitize-recover=all`.
+
+| Job | Runs on | Checks | PR |
+|---|---|---|---|
+| `hygiene` | Ubuntu 24.04 | `editorconfig-checker`, `actionlint`, `shellcheck` | 2 |
+| `build (linux-gcc)` | Ubuntu 24.04 | GCC build with the warning set, then a step named `ctest` | 3 |
+| `build (linux-clang)` | Ubuntu 24.04 | Clang build with the warning set, then `ctest` | 3 |
+| `build (windows-clang-cl)` | Windows 2022 | `clang-cl` build with the warning set, then `ctest` | 3 |
+| `build (macos-clang)` | macOS 15 | Apple Clang build with the warning set, then `ctest` | 3 |
+| `window-smoke (linux, windows, macos)` | all three | runs the downloaded `old-tale-sandbox --max-frames 120` and expects exit code 0 | 6 |
+| `lint` | Ubuntu 24.04, pinned tools | `clang-format` check, `clang-tidy`, `cppcheck`, `scan-build` | 7 |
+| `lint` | same job | `c_rules.py`, `ruff`, `mypy --strict` | 8 |
+| `sanitizers` | Ubuntu 24.04 | Clang build with ASan and UBSan, then `ctest` | 9 |
+| `fuzz-short` | Ubuntu 24.04 | every fuzz target for 60 s | 10 |
+| `guardrails` | Ubuntu 24.04 | `guardrails.py` on the PR, from its own workflow | 11 |
+
+`ci.yml` runs on `pull_request` and on `push` to `main`. `guardrails.yml` runs on `pull_request` only, for the `opened`, `synchronize`, `reopened`, `labeled`, and `unlabeled` events. A push to `main` carries no labels, so a guardrail run there would fail on every merged exception. The nightly workflow runs each fuzz target for 30 minutes.
+
+`scan-build`, `clang-tidy`, and `cppcheck` skip the SDL3 sources in `build/_deps`.
+
+**Artifacts.** Each `build` job packs `old-tale-sandbox` into a `.tar` file and uploads it under its own name, such as `sandbox-linux-clang`. The `.tar` keeps the executable bit, which `upload-artifact` drops. Every build type is `RelWithDebInfo`. The shipped binaries are `linux-clang`, `windows-clang-cl`, and `macos-clang`. `window-smoke` downloads those three and never rebuilds them, which starts the "build once, test the artifact" rule from §9.4.
+
+**Window drivers.** `window-smoke` uses the real window system, because the `offscreen` driver never talks to one. The Windows and macOS jobs use the native driver. The Linux job uses the `x11` driver under Xvfb. The E2E suite in M2 switches to `offscreen` with the software renderer for identical screenshots (§9.4).
+
+**Required checks.** After PR 11 merges, add these jobs to the `protect-main` ruleset as required status checks: `hygiene`, the four `build` jobs, the three `window-smoke` jobs, `lint`, `sanitizers`, `fuzz-short`, and `guardrails`. Also turn on "Require branches to be up to date". The agent can't edit the ruleset.
+
+## Guardrail check
+
+`tools/lint/guardrails.py` is a pure function of three inputs: the base version of each changed file, the head version of each changed file, and the PR's label list. It reads no network and no GitHub API, so fixtures can test every rule. Whole files, not diff lines, let the check tell a removed `clang-tidy` check from a moved one.
+
+The workflow checks out the base branch and runs the base branch's copy of `guardrails.py` and `CODEOWNERS`. A PR therefore can't weaken the check that judges it. A PR that changes `guardrails.py` is judged by the old version, and the protected-path annotation flags the change for you. The job fetches full history to compare against the base.
+
+The check fails the PR, unless the PR has the `approved-exception` label, when it does any of these:
+
+- **Suppressions.** It adds `NOLINT`, `cppcheck-suppress`, `# noqa`, `# type: ignore`, `# shellcheck disable`, or a `#pragma GCC diagnostic` or `#pragma clang diagnostic` line.
+- **Tests.** It deletes a file under `tests/`. It removes an `ot_add_test()`, `ot_add_fuzz_target()`, or `add_test()` call. It adds `DISABLED`, `WILL_FAIL`, or `SKIP_RETURN_CODE` to a test property.
+- **Timeouts and durations.** It lowers a `timeout` in a `tests/e2e/*.scn` file, a `ctest` timeout, a workflow `timeout-minutes`, or a fuzz duration.
+- **Warnings and sanitizers.** It removes a flag from `cmake/warnings.cmake`, adds a `-Wno-` flag in any CMake file, or removes a `-fsanitize=` value.
+- **Lint configs.** It removes a check from `.clang-tidy`, adds a `-check` exclusion, or removes a `WarningsAsErrors` entry. It adds an ignore or a per-file ignore in `ruff.toml`, or loosens a setting in `mypy.ini`.
+- **CI.** It removes a job, adds `continue-on-error`, or removes an entry from an OS matrix.
+- **Performance.** It lowers a value in a performance threshold file. The rule is ready in M0, and the file arrives in M3.
+
+The check never fails on a change to a protected path alone. It writes a warning annotation for each protected path in the PR, using `CODEOWNERS`.
+
+The label stays on a PR after later pushes. So the check annotates every weakening it finds, even when the label is present. You then see each one, including any that arrived after you applied the label.
+
+## Decisions recorded as ADRs in this milestone
+
+Each ADR is written in the first PR that relies on it.
+
+- **ADR 0001.** Generated assets are built in CI, not committed, and cached by an input hash. §13 already settles this, and §10 asks for the record in `docs/decisions/`.
+- **ADR 0002.** SDL3 is fetched by CMake `FetchContent` from the release tarball of one pinned 3.4.x version, checked against a SHA-256 hash, and built as a static library on all three operating systems. The version and hash go into `third_party/VERSIONS.md`. Ubuntu 24.04 has no SDL3 package, and one source on every OS means one SDL version. The system `sdl3` package on your machine is not used.
+- **ADR 0003.** Windows builds use `clang-cl`, not MSVC. MSVC's C17 mode has no `warn_unused_result` attribute, so `OT_MUST_USE` would do nothing there, and §9.2 needs ignored results to fail the build. §4.1 allows `clang-cl`.
+- **ADR 0004.** CI pins every lint tool version. LLVM comes from `apt.llvm.org` at one major version. `ruff` and `mypy` come from `tools/requirements-lint.txt` with hashes. `shellcheck`, `actionlint`, and `editorconfig-checker` come from release binaries with checksums. Ubuntu 24.04 ships LLVM 18, and your machine has LLVM 23. Two versions format code differently, so a local format pass could fail in CI. The pins match the versions on your machine today.
+- **ADR 0005.** The linters that `clang-tidy` can't express live in `tools/lint/c_rules.py`. The script covers banned functions everywhere. It covers `malloc`, `free`, `float`, and `double` inside `src/sim/`. It covers `NOLINT` without a check name and a reason. It also covers module prefixes. `readability-identifier-naming` checks case style, but it can't pick a prefix by directory. The script maps each directory to its prefix, such as `src/sim/` to `sim_`, and checks every public symbol in that directory's headers.
+
+## Planned stack
+
+Each PR targets the branch below it. Sizes are changed lines, estimated before any code exists. Each PR is green on its own.
+
+| # | Title | Scope | Size | Adds CI |
+|---|---|---|---|---|
+| 0 | `docs(design): M0 bootstrap design note` | this file | ~250 | none |
+| 1 | `chore(repo): add MIT and CC BY 4.0 licenses` | `LICENSE`, `LICENSE-ASSETS`, `THIRD_PARTY_NOTICES.md`, all verbatim license text | ~450, verbatim | none |
+| 2 | `chore(repo): editorconfig, PR template, Dependabot, hygiene CI` | `.editorconfig`, `.gitignore`, PR template, `dependabot.yml`, first `ci.yml`, ADR 0001, ADR 0004 for the hygiene tools | ~250 | `hygiene` |
+| 3 | `build: CMake skeleton, warning set, and test harness` | `CMakeLists.txt`, `CMakePresets.json`, `cmake/warnings.cmake`, `tests/ot_test.h` with a self-test, build matrix, ADR 0003 | ~350 | four `build` jobs with `ctest` |
+| 4 | `feat(core): ot_err module` | `src/core/ot_err.*`, its unit test, the compile-fail test | ~200 | none, tests run in `build` |
+| 5 | `feat(platform): SDL3 window and argument parser` | `cmake/sdl3.cmake`, `src/platform/`, `OT_ERR_ARGS`, `OT_ERR_PLATFORM`, parser tests, artifact upload, `third_party/VERSIONS.md`, ADR 0002 | ~350 | artifact upload |
+| 6 | `ci: open the window from the CI-built binaries` | `window-smoke` job | ~100 | `window-smoke` on three operating systems |
+| 7 | `chore(lint): clang-format, clang-tidy, cppcheck, scan-build` | `.clang-format`, `.clang-tidy` with a reason for each exclusion, `.cppcheck`, `cmake/lint.cmake`, LLVM pin in ADR 0004 | ~250 | `lint` |
+| 8 | `chore(lint): C rules script, ruff, and mypy` | `tools/lint/c_rules.py` and its tests, `ruff.toml`, `mypy.ini`, `tools/requirements-lint.txt`, ADR 0005 | ~350 | three steps in `lint` |
+| 9 | `test: ASan and UBSan run on Linux` | `asan` preset and its CI job | ~80 | `sanitizers` |
+| 10 | `test(fuzz): libFuzzer harness and the argument parser target` | `cmake/fuzz.cmake`, `fuzz` preset, `tests/fuzz/args_fuzz.c`, seed corpus, `nightly.yml` | ~200 | `fuzz-short`, nightly fuzz |
+| 11 | `chore(ci): guardrail check, engine and suppression rules` | `guardrails.py` file loading, label handling, annotations, the suppressions and tests rules, `guardrails.yml` | ~350 | `guardrails` |
+| 12 | `chore(ci): guardrail rules for timeouts, warnings, configs, and CI` | the other rule groups and their fixtures | ~350 | none, it extends `guardrails` |
+| 13 | `docs: ENGINEERING.md and AGENTS.md commands` | `docs/ENGINEERING.md`, the commands section of `AGENTS.md` with `cmake --preset` | ~200 | none |
+| 14 | `chore(tools): milestone stats script` | `tools/stats/milestone_stats.py` and its tests | ~300 | none, covered by `lint` and `ctest` |
+
+Branches are named `m0/NN-short-name`, such as `m0/03-cmake-skeleton`.
+
+The stack puts CI in PR 2, so every later PR runs under the checks that already exist. Each PR adds a check and the code that must pass it, and no PR depends on a check from a later PR. PR 7 formats and fixes the C code from PRs 3 to 6 in the same PR, so that it lands green.
+
+PR 1 is over 400 lines only because the CC BY 4.0 legal text must be verbatim. It holds nothing else.
+
+`milestone_stats.py` reads step-level results from the Actions API. The `ctest` step has the same name in every job, so the script can report a "tests" failure rate apart from the "build" failure rate (§15).
+
+After the stack merges, the M0 retro goes in `docs/retros/M00.md` in its own PR.
+
+## Test plan
+
+- `ot_err`: one test checks that every value has a string. A second test checks that `OT_OK` is 0. The compile-fail test proves `OT_MUST_USE`, as described in "Test harness".
+- `plat_args_parse()`: unit tests for each flag, for an unknown flag, and for a bad number, each expecting the specific `ot_err`. The fuzz target runs it on random `argv` arrays.
+- `c_rules.py` and `guardrails.py`: one passing fixture and one failing fixture for each rule. The guardrail check also has a fixture with the `approved-exception` label, and one that checks the annotation is still written under that label.
+- The window: `window-smoke` on all three operating systems, using the artifacts from the `build` jobs.
+- The warning set: PR 3 shows in its description that a file with an unused variable fails every matrix entry. The PR does not commit that file.
+
+## Stacking tool
+
+The stack uses plain git branches, the default in §10. A tool such as `git-spice` saves time on rebases after a merge. It also adds a dependency that the rules in `CLAUDE.md` don't cover. Plain git can be replaced later without changing anything else.
+
+## Local tools to install
+
+You run Arch Linux. Your machine already has GCC 16, Clang 23 with `clang-tidy`, `clang-format`, and `scan-build`, `compiler-rt` for the sanitizers and libFuzzer, CMake 4.5, Ninja, Python 3.14, `ffmpeg`, and `gh`.
+
+1. Install the system tools that are missing:
+
+	```sh
+	sudo pacman -S --needed cppcheck shellcheck actionlint editorconfig-checker wayland-protocols xorg-server-xvfb
+	```
+
+2. After PR 8 merges, install `ruff` and `mypy` at the versions CI pins, in a virtual environment in the repo:
+
+	```sh
+	python -m venv .venv
+	.venv/bin/pip install --require-hashes -r tools/requirements-lint.txt
+	```
+
+`wayland-protocols` is not on your machine yet, and SDL3 may need it to build its Wayland backend. `xorg-server-xvfb` lets you run the Linux `window-smoke` command locally. PR 5 lists any other package that the first configure step reports missing.
+
+`cmake --build build --target lint` runs every linter that CI runs, so a local run matches CI.
+
+## Open questions
+
+1. **The `--max-frames` flag.** The flag is the only way to prove "an empty window opens" in CI before the M2 scripted input source exists. It stays for the M3 benchmark. The alternative is to wait for M2 and run no window check in M0, which leaves the M0 "done when" item unproved. The recommendation is the flag.
+2. **The Windows compiler.** ADR 0003 picks `clang-cl` over MSVC. §9.5 mentions `/W4 /WX` for MSVC, so this choice needs your yes.
+3. **Protecting the build files.** `.claude/rules/ci-guardrails.md` treats `CMakeLists.txt` and `cmake/**` as protected. `.github/CODEOWNERS`, `.claude/settings.json`, and §14 don't list them. The guardrail check reads `cmake/warnings.cmake`, so a change there weakens a check. The recommendation is to protect both everywhere. The agent adds them to `CODEOWNERS` in PR 3. The `settings.json` ask rules and §14 are yours to change, or the agent proposes the edits and you approve each prompt.
+4. **More deny rules for labels.** `.claude/settings.json` denies `gh pr edit --add-label` and `gh label`. It doesn't deny `gh pr create --label` or `gh issue create --label`, so the agent could open a PR that already has `approved-exception`. The recommendation is to add `Bash(gh pr create * --label *)` and `Bash(gh issue create * --label *)` to the deny list. That file is protected, so the change is yours.
+5. **The size limit for verbatim text.** PR 1 exceeds 400 lines because of license text. The recommendation is to count verbatim license text as generated, like assets.
+6. **The required status checks.** Only you can add the job names to the `protect-main` ruleset. The list is in "CI jobs". Add them after PR 11 merges, when every job exists.
+
