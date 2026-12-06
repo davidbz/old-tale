@@ -1,11 +1,12 @@
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "ot_test.h"
 
 static int test_expect_passes_on_true(void)
 {
-	const uint8_t small = 200;
-	OT_EXPECT(small > 100);
+	const bool passes = true;
+	OT_EXPECT(passes);
 	return 0;
 }
 

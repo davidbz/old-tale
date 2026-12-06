@@ -34,7 +34,7 @@ Checks: >
   -readability-identifier-length
 
 WarningsAsErrors: '*'
-HeaderFilterRegex: '.*/(src|tests)/.*'
+HeaderFilterRegex: '.*/(src|tests|tools)/.*'
 SystemHeaders: false
 
 CheckOptions:

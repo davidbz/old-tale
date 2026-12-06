@@ -8,7 +8,7 @@ These items are in scope, from the M0 row of §11:
 
 - A CMake skeleton with the §9.5 warning set as errors on GCC, Clang, and the Windows compiler.
 - A CI matrix that builds on all three operating systems and uploads the sandbox binary.
-- Every lint from §9.5: `clang-format`, `clang-tidy`, `cppcheck`, `scan-build`, banned functions, module prefixes, `NOLINT` reasons, `ruff`, `mypy --strict`, `shellcheck`, `actionlint`, and `.editorconfig`.
+- Every lint from §9.5: `clang-format`, `clang-tidy`, `cppcheck`, the Clang static analyzer (`analyze-build`, ADR 0004), banned functions, module prefixes, `NOLINT` reasons, `ruff`, `mypy --strict`, `shellcheck`, `actionlint`, and `.editorconfig`.
 - The `ot_err` error module, and a test harness wired into `ctest`.
 - ASan and UBSan test runs on Linux.
 - A fuzz harness with one real target, a short run on every PR, and a long run every night.
@@ -99,7 +99,7 @@ A compile-fail test proves that `OT_MUST_USE` works. It is a `ctest` entry that 
 
 ## CI jobs
 
-Each job starts from `permissions: contents: read`. Every Action is pinned to a full SHA with its version in a comment. Every check exits non-zero when it finds a problem. `scan-build` runs with `--status-bugs`, `cppcheck` runs with `--error-exitcode=1`, and UBSan builds with `-fno-sanitize-recover=all`.
+Each job starts from `permissions: contents: read`. Every Action is pinned to a full SHA with its version in a comment. Every check exits non-zero when it finds a problem. `analyze-build` runs with `--status-bugs`, `cppcheck` runs with `--error-exitcode=1`, and UBSan builds with `-fno-sanitize-recover=all`.
 
 | Job | Runs on | Checks | PR |
 |---|---|---|---|
@@ -109,7 +109,7 @@ Each job starts from `permissions: contents: read`. Every Action is pinned to a 
 | `build (windows-clang-cl)` | Windows 2022 | `clang-cl` build with the warning set, then `ctest` | 3 |
 | `build (macos-clang)` | macOS 15 | Apple Clang build with the warning set, then `ctest` | 3 |
 | `window-smoke (linux, windows, macos)` | all three | runs the downloaded `old-tale-sandbox --max-frames 120` and expects exit code 0 | 6 |
-| `lint` | Ubuntu 24.04, pinned tools | `clang-format` check, `clang-tidy`, `cppcheck`, `scan-build` | 7 |
+| `lint` | Ubuntu 24.04, pinned tools | `clang-format` check, `clang-tidy`, `cppcheck`, `analyze-build` | 7 |
 | `lint` | same job | `c_rules.py`, `ruff`, `mypy --strict` | 8 |
 | `sanitizers` | Ubuntu 24.04 | Clang build with ASan and UBSan, then `ctest` | 9 |
 | `fuzz-short` | Ubuntu 24.04 | every fuzz target for 60 s | 10 |
@@ -117,7 +117,7 @@ Each job starts from `permissions: contents: read`. Every Action is pinned to a 
 
 `ci.yml` runs on `pull_request` and on `push` to `main`. `guardrails.yml` runs on `pull_request` only, for the `opened`, `synchronize`, `reopened`, `labeled`, and `unlabeled` events. A push to `main` carries no labels, so a guardrail run there would fail on every merged exception. The nightly workflow runs each fuzz target for 30 minutes.
 
-`scan-build`, `clang-tidy`, and `cppcheck` skip the SDL3 sources in `build/_deps`.
+`analyze-build`, `clang-tidy`, and `cppcheck` skip the SDL3 sources in `build/_deps`.
 
 **Artifacts.** Each `build` job packs `old-tale-sandbox` into a `.tar` file and uploads it under its own name, such as `sandbox-linux-clang`. The `.tar` keeps the executable bit, which `upload-artifact` drops. Every build type is `RelWithDebInfo`. The shipped binaries are `linux-clang`, `windows-clang-cl`, and `macos-clang`. `window-smoke` downloads those three and never rebuilds them, which starts the "build once, test the artifact" rule from §9.4.
 
@@ -168,7 +168,7 @@ Each PR targets the branch below it. Sizes are changed lines, estimated before a
 | 4 | `feat(core): ot_err module` | `src/core/ot_err.*`, its unit test, the compile-fail test | ~200 | none, tests run in `build` |
 | 5 | `feat(platform): SDL3 window and argument parser` | `cmake/sdl3.cmake`, `src/platform/`, `OT_ERR_ARGS`, `OT_ERR_PLATFORM`, parser tests, artifact upload, `third_party/VERSIONS.md`, ADR 0002 | ~350 | artifact upload |
 | 6 | `ci: open the window from the CI-built binaries` | `window-smoke` job | ~100 | `window-smoke` on three operating systems |
-| 7 | `chore(lint): clang-format, clang-tidy, cppcheck, scan-build` | `.clang-format`, `.clang-tidy` with a reason for each exclusion, `.cppcheck`, `cmake/lint.cmake`, LLVM pin in ADR 0004 | ~250 | `lint` |
+| 7 | `chore(lint): clang-format, clang-tidy, cppcheck, and the static analyzer` | `.clang-format`, `.clang-tidy` with a reason for each exclusion, `.cppcheck`, `cmake/lint.cmake`, LLVM pin in ADR 0004 | ~250 | `lint` |
 | 8 | `chore(lint): C rules script, ruff, and mypy` | `tools/lint/c_rules.py` and its tests, `ruff.toml`, `mypy.ini`, `tools/requirements-lint.txt`, ADR 0005 | ~350 | three steps in `lint` |
 | 9 | `test: ASan and UBSan run on Linux` | `asan` preset and its CI job | ~80 | `sanitizers` |
 | 10 | `test(fuzz): libFuzzer harness and the argument parser target` | `cmake/fuzz.cmake`, `fuzz` preset, `tests/fuzz/args_fuzz.c`, seed corpus, `nightly.yml` | ~200 | `fuzz-short`, nightly fuzz |
@@ -201,7 +201,7 @@ The stack uses plain git branches, the default in §10. A tool such as `git-spic
 
 ## Local tools to install
 
-You run Arch Linux. Your machine already has GCC 16, Clang 23 with `clang-tidy`, `clang-format`, and `scan-build`, `compiler-rt` for the sanitizers and libFuzzer, CMake 4.5, Ninja, Python 3.14, `ffmpeg`, and `gh`.
+You run Arch Linux. Your machine already has GCC 16, Clang 23 with `clang-tidy`, `clang-format`, and `analyze-build`, `compiler-rt` for the sanitizers and libFuzzer, CMake 4.5, Ninja, Python 3.14, `ffmpeg`, and `gh`.
 
 1. Install the system tools that are missing:
 

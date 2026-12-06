@@ -11,9 +11,28 @@ root="$(git rev-parse --show-toplevel)"
 cd "$root"
 build="build/lint"
 
+llvm_major=23
+cppcheck_version=2.22.0
+
+# A different tool version formats and warns differently, so a mismatch would
+# show up as confusing findings. Stop before running anything.
+require_version() {
+  local tool="$1" expected="$2" actual
+  actual="$("$tool" --version | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1)"
+  if [[ "$actual" != "$expected" && "$actual" != "$expected".* ]]; then
+    echo "$tool is $actual; this repo pins $expected (docs/decisions/0004-pinned-lint-tools.md)" >&2
+    exit 1
+  fi
+}
+require_version clang-format "$llvm_major"
+require_version clang-tidy "$llvm_major"
+require_version cppcheck "$cppcheck_version"
+
 mapfile -t format_files < <(git ls-files '*.c' '*.h')
-# tests/compile_fail/ holds files that must not compile, on purpose.
-mapfile -t source_files < <(git ls-files 'src/*.c' 'tests/*.c' | grep -v '^tests/compile_fail/')
+# Every C file in the repo is linted. tests/compile_fail/ holds files that
+# must not compile, on purpose. A C file missing from the compile database
+# fails the analyzer step below.
+mapfile -t source_files < <(git ls-files '*.c' | grep -v '^tests/compile_fail/')
 
 echo "== clang-format"
 clang-format --dry-run --Werror "${format_files[@]}"
@@ -26,7 +45,9 @@ clang-tidy -p "$build" --quiet "${source_files[@]}"
 
 echo "== cppcheck"
 mkdir -p "$build/cppcheck"
-cppcheck --project=.cppcheck --enable=all --inconclusive --error-exitcode=1 --quiet \
+# --force checks every preprocessor configuration, so code inside
+# #ifdef _WIN32 is checked on Linux too.
+cppcheck --project=.cppcheck --enable=all --inconclusive --force --error-exitcode=1 --quiet \
   --cppcheck-build-dir="$build/cppcheck"
 
 # The analyzer gets a compile database with our files only, so it never
