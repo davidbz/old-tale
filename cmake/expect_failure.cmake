@@ -1,11 +1,12 @@
-# cmake -DEXE=<path> -DPATTERN=<regex> -P expect_failure.cmake
+# cmake -DEXE=<path> -DPATTERN=<regex> [-DARGS="<arg> ..."] -P expect_failure.cmake
 #
-# Runs EXE and passes only when it exits non-zero and its combined output
-# matches PATTERN. It checks the harness from outside, so a harness that
-# reports a failure but exits 0 fails this test.
+# Runs EXE with the space-separated ARGS and passes only when it exits
+# non-zero and its combined output matches PATTERN. It checks from outside
+# the program, so a program that reports a failure but exits 0 fails this test.
 
+separate_arguments(args NATIVE_COMMAND "${ARGS}")
 execute_process(
-  COMMAND "${EXE}"
+  COMMAND "${EXE}" ${args}
   RESULT_VARIABLE result
   OUTPUT_VARIABLE out
   ERROR_VARIABLE out

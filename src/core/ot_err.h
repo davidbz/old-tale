@@ -27,6 +27,10 @@
 
 typedef enum ot_err {
 	OT_OK = 0,
+	/* A command-line argument is unknown, missing, repeated, or out of range. */
+	OT_ERR_ARGS,
+	/* An SDL call failed. SDL_GetError() has the detail. */
+	OT_ERR_PLATFORM,
 } ot_err;
 
 _Static_assert(OT_OK == 0, "OT_OK must be 0 so that `if (err)` means failure");
