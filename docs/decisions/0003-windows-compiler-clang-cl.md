@@ -17,6 +17,6 @@ Windows builds use `clang-cl` from the MSVC developer environment. `cmake/warnin
 ## Consequences
 
 - `OT_MUST_USE` and the rest of the warning set work the same on every compiler in the matrix.
-- MSVC's own warnings don't run. Its static analysis would add a fourth tool next to `clang-tidy`, `cppcheck`, and `scan-build`, and nothing in the brief needs it.
+- MSVC's own warnings don't run. Its static analysis would add a fourth tool next to `clang-tidy`, `cppcheck`, and the Clang static analyzer, and nothing in the brief needs it.
 - The Windows build needs LLVM. The GitHub Windows runner already has it, and a Windows developer installs the Visual Studio "C++ Clang tools" component.
 - `clang-cl` produces binaries with the MSVC ABI, so they link with ordinary Windows libraries, SDL3 included.

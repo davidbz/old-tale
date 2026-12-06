@@ -32,7 +32,7 @@ These paths (plus `.claude/`, `CLAUDE.md`, `AGENTS.md`, golden images, and fuzz 
 
 ## Required jobs (grow with milestones)
 - Build on Linux (GCC and Clang), Windows, and macOS, with warnings as errors.
-- `clang-tidy`, `cppcheck`, `scan-build`, format check, banned-function check, guardrail check.
+- `clang-tidy`, `cppcheck`, the Clang static analyzer (`analyze-build`), format check, banned-function check, guardrail check.
 - Unit, scenario, and determinism tests; ASan and UBSan.
 - Assets, golden images, and gallery; performance benchmark.
 - E2E smoke tests; fuzzing (short on every PR, long nightly).
