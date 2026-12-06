@@ -1,6 +1,30 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
+    "deny": [
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push origin main *)",
+      "Bash(git commit --no-verify *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh pr review *)",
+      "Bash(gh pr edit * --add-label *)",
+      "Bash(gh pr edit * --remove-label *)",
+      "Bash(gh issue edit * --add-label *)",
+      "Bash(gh pr create * --label *)",
+      "Bash(gh pr create * -l *)",
+      "Bash(gh issue create * --label *)",
+      "Bash(gh issue create * -l *)",
+      "Bash(gh label *)",
+      "Bash(gh repo edit *)",
+      "Bash(gh secret *)",
+      "Bash(gh variable *)",
+      "Bash(gh ruleset *)",
+      "Bash(gh repo delete *)",
+      "Bash(git push * main)",
+      "Bash(git push * main:*)",
+      "Bash(git push *:main)"
+    ],
     "ask": [
       "Edit(/.github/**)",
       "Edit(/.claude/**)",
@@ -13,31 +37,16 @@
       "Edit(/ruff.toml)",
       "Edit(/mypy.ini)",
       "Edit(/tools/lint/**)",
+      "Edit(/CMakeLists.txt)",
+      "Edit(/cmake/**)",
       "Edit(/tests/golden/**)",
       "Edit(/tests/e2e/golden/**)",
       "Edit(/tests/fuzz/corpus/**)",
       "Edit(/data/*.tbl)",
       "Bash(gh api *)"
-    ],
-    "deny": [
-      "Bash(git push --force *)",
-      "Bash(git push -f *)",
-      "Bash(git push origin main *)",
-      "Bash(git commit --no-verify *)",
-      "Bash(gh pr merge *)",
-      "Bash(gh pr review *)",
-      "Bash(gh pr edit * --add-label *)",
-      "Bash(gh pr edit * --remove-label *)",
-      "Bash(gh issue edit * --add-label *)",
-      "Bash(gh label *)",
-      "Bash(gh repo edit *)",
-      "Bash(gh secret *)",
-      "Bash(gh variable *)",
-      "Bash(gh ruleset *)",
-      "Bash(gh repo delete *)",
-      "Bash(git push * main)",
-      "Bash(git push * main:*)",
-      "Bash(git push *:main)"
     ]
+  },
+  "enabledPlugins": {
+    "pstack@cursor-plugins": true
   }
 }

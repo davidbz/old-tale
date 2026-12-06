@@ -13,6 +13,8 @@
 /ruff.toml                 @davidbz
 /mypy.ini                  @davidbz
 /tools/lint/               @davidbz
+/CMakeLists.txt            @davidbz
+/cmake/                    @davidbz
 
 /tests/golden/             @davidbz
 /tests/e2e/golden/         @davidbz
