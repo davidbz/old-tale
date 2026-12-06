@@ -120,3 +120,46 @@ jobs:
           path: sandbox-${{ matrix.preset }}.tar
           if-no-files-found: error
           retention-days: 14
+
+  # Opens the window from the binaries the build job shipped, on the real
+  # window system of each OS. It never rebuilds (docs/BRIEF.md §9.4).
+  window-smoke:
+    name: window-smoke (${{ matrix.name }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-24.04, preset: linux-clang, exe: old-tale-sandbox }
+          - { name: windows, os: windows-2022, preset: windows-clang-cl, exe: old-tale-sandbox.exe }
+          - { name: macos, os: macos-15, preset: macos-clang, exe: old-tale-sandbox }
+    env:
+      EXE: ${{ matrix.exe }}
+      PRESET: ${{ matrix.preset }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sandbox-${{ matrix.preset }}
+
+      - name: Unpack
+        run: tar -xf "sandbox-$PRESET.tar"
+
+      # SDL3 loads X11 and GL at run time, so the runner needs their runtime
+      # libraries, plus a virtual X server.
+      - name: Install the X11 runtime and Xvfb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth \
+            libx11-6 libxext6 libxrandr2 libxcursor1 libxfixes3 libxi6 libxss1 \
+            libxkbcommon0 libgl1 libegl1 libgl1-mesa-dri
+
+      - name: window-smoke
+        if: runner.os == 'Linux'
+        run: SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum "./$EXE" --max-frames 120
+
+      - name: window-smoke
+        if: runner.os != 'Linux'
+        run: ./"$EXE" --max-frames 120
