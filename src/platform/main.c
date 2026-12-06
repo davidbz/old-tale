@@ -5,8 +5,13 @@
  * Errors are returned up to main(), which logs them once and exits non-zero
  * (docs/BRIEF.md §9.2).
  */
-#include <SDL3/SDL.h>
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_init.h>
 #include <SDL3/SDL_main.h>
+#include <SDL3/SDL_render.h>
+#include <SDL3/SDL_timer.h>
+#include <SDL3/SDL_video.h>
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -19,6 +24,11 @@ enum {
 	WINDOW_WIDTH = 1280,
 	WINDOW_HEIGHT = 720,
 	FRAME_DELAY_MS = 16,
+	/* The empty window's colour: a dark grey, fully opaque. */
+	BACKGROUND_RED = 0x26,
+	BACKGROUND_GREEN = 0x28,
+	BACKGROUND_BLUE = 0x2a,
+	BACKGROUND_ALPHA = 0xff,
 };
 
 /* What the event queue reported since the window opened. */
@@ -43,7 +53,7 @@ static void poll_events(window_events *events)
 
 static OT_MUST_USE ot_err draw_frame(SDL_Renderer *renderer)
 {
-	if (!SDL_SetRenderDrawColor(renderer, 0x26, 0x28, 0x2a, 0xff)) {
+	if (!SDL_SetRenderDrawColor(renderer, BACKGROUND_RED, BACKGROUND_GREEN, BACKGROUND_BLUE, BACKGROUND_ALPHA)) {
 		return OT_ERR_PLATFORM;
 	}
 	if (!SDL_RenderClear(renderer)) {

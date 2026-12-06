@@ -39,6 +39,47 @@ jobs:
       - name: actionlint
         run: actionlint
 
+  # clang-format, clang-tidy, cppcheck, and the Clang static analyzer, through
+  # tools/lint/c_lint.sh, the same script developers run locally.
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Ninja and SDL3 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
+            libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+            libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libdrm-dev \
+            libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev
+
+      # The key changes with the pinned version, so a version bump rebuilds it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/cppcheck
+          key: cppcheck-2.22.0-${{ runner.os }}-${{ hashFiles('.github/scripts/install-c-lint-tools.sh') }}
+
+      - name: Install pinned LLVM 23 and cppcheck
+        run: |
+          bash .github/scripts/install-c-lint-tools.sh "$RUNNER_TEMP/cppcheck"
+          echo "/usr/lib/llvm-23/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/cppcheck/bin" >> "$GITHUB_PATH"
+
+      - name: Tool versions
+        run: |
+          clang --version | head -1
+          clang-format --version
+          clang-tidy --version | grep -i version
+          cppcheck --version
+
+      - name: c_lint
+        run: tools/lint/c_lint.sh
+
   build:
     name: build (${{ matrix.preset }})
     runs-on: ${{ matrix.os }}

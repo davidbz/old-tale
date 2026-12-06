@@ -16,6 +16,12 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
+      "name": "lint",
+      "displayName": "Compile database for tools/lint/c_lint.sh (Clang, Debug)",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "CMAKE_C_COMPILER": "clang" }
+    },
+    {
       "name": "linux-gcc",
       "inherits": "base",
       "cacheVariables": { "CMAKE_C_COMPILER": "gcc" }

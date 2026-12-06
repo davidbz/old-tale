@@ -1,0 +1,36 @@
+# C formatting for Old Tale (docs/BRIEF.md §9.2). The CI lint job checks it
+# with clang-format 23 (docs/decisions/0004-pinned-lint-tools.md).
+#
+# Tabs indent everything, continuation lines included, and nothing is
+# aligned with spaces after a tab. .editorconfig checks the same rule.
+Language: Cpp
+BasedOnStyle: LLVM
+
+IndentWidth: 4
+TabWidth: 4
+UseTab: ForContinuationAndIndentation
+ContinuationIndentWidth: 4
+AlignAfterOpenBracket: DontAlign
+AlignOperands: DontAlign
+AlignTrailingComments: false
+AlignConsecutiveMacros: None
+AlignEscapedNewlines: DontAlign
+ColumnLimit: 120
+
+BreakBeforeBraces: Linux
+IndentCaseLabels: false
+PointerAlignment: Right
+# Braced initializers keep a space inside the braces: { .max_frames = 0 }.
+Cpp11BracedListStyle: false
+SpaceAfterCStyleCast: false
+
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+InsertBraces: true
+
+# Includes stay in the blocks they are written in, sorted inside each block.
+IncludeBlocks: Preserve
+SortIncludes: CaseSensitive

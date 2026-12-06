@@ -51,8 +51,8 @@ typedef struct ot_test_case {
 		const int64_t ot_actual_ = (actual); \
 		const int64_t ot_expected_ = (expected); \
 		if (ot_actual_ != ot_expected_) { \
-			(void)fprintf(stderr, "%s:%d: expected %s == %s, got %" PRId64 " and %" PRId64 "\n", \
-				__FILE__, __LINE__, #actual, #expected, ot_actual_, ot_expected_); \
+			(void)fprintf(stderr, "%s:%d: expected %s == %s, got %" PRId64 " and %" PRId64 "\n", __FILE__, __LINE__, \
+				#actual, #expected, ot_actual_, ot_expected_); \
 			return 1; \
 		} \
 	} while (0)

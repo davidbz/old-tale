@@ -6,12 +6,20 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "core/ot_err.h"
+
+enum {
+	DECIMAL_BASE = 10,
+	/* UINT32_MAX, 4294967295, has 10 digits. */
+	U32_MAX_DIGITS = 10,
+};
+
 /* Parses a decimal integer from 1 to UINT32_MAX. No sign, no spaces, no
  * leading zeros, and nothing after the digits. */
 static OT_MUST_USE ot_err parse_u32(const char *text, uint32_t *out)
 {
 	const size_t len = strlen(text);
-	if (len == 0 || len > 10 || text[0] == '0') {
+	if (len == 0 || len > U32_MAX_DIGITS || text[0] == '0') {
 		return OT_ERR_ARGS;
 	}
 	uint64_t value = 0;
@@ -19,7 +27,7 @@ static OT_MUST_USE ot_err parse_u32(const char *text, uint32_t *out)
 		if (text[i] < '0' || text[i] > '9') {
 			return OT_ERR_ARGS;
 		}
-		value = value * 10u + (uint64_t)(text[i] - '0');
+		value = (value * DECIMAL_BASE) + (uint64_t)(text[i] - '0');
 	}
 	if (value > UINT32_MAX) {
 		return OT_ERR_ARGS;

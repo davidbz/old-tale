@@ -1,0 +1,58 @@
+# clang-tidy for Old Tale (docs/BRIEF.md §9.5). Every warning is an error.
+# Each excluded check has its reason here. Removing a check or adding an
+# exclusion needs the owner's approved-exception label (§14).
+#
+# Exclusions:
+#   bugprone-easily-swappable-parameters
+#     Flags every function with two adjacent parameters of one type, such as
+#     (int32_t x, int32_t y). Fixed-width integer APIs have many; the check
+#     would push wrapper structs onto every call for no safety gain.
+#   clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling
+#     Asks for the C11 Annex K functions (memcpy_s and so on), which glibc
+#     and macOS don't provide. The banned-function lint covers the unsafe
+#     calls that matter (§9.5).
+#   readability-identifier-length
+#     Rejects short names such as `x`, `y`, `fn`, and `err`, which are the
+#     clearest names in math and error-handling code.
+#
+# Option, not an exclusion:
+#   misc-include-cleaner.IgnoreHeaders: SDL3/SDL_main.h
+#     The file that defines main() must include SDL_main.h, which supplies
+#     the real entry point on Windows through macros. include-cleaner sees no
+#     symbol used from it and would remove it.
+Checks: >
+  -*,
+  bugprone-*,
+  cert-*,
+  clang-analyzer-*,
+  misc-*,
+  performance-*,
+  portability-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -readability-identifier-length
+
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/(src|tests)/.*'
+SystemHeaders: false
+
+CheckOptions:
+  readability-function-size.LineThreshold: 60
+  readability-function-cognitive-complexity.Threshold: 15
+  readability-function-cognitive-complexity.DescribeBasicIncrements: false
+  readability-identifier-naming.FunctionCase: lower_case
+  readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.MemberCase: lower_case
+  readability-identifier-naming.TypedefCase: lower_case
+  readability-identifier-naming.StructCase: lower_case
+  readability-identifier-naming.EnumCase: lower_case
+  readability-identifier-naming.EnumConstantCase: UPPER_CASE
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+  readability-identifier-naming.GlobalConstantCase: lower_case
+  readability-identifier-naming.GlobalConstantPrefix: k_
+  readability-identifier-naming.StaticConstantCase: lower_case
+  readability-identifier-naming.StaticConstantPrefix: k_
+  bugprone-unused-return-value.CheckedReturnTypes: '^ot_err$'
+  misc-include-cleaner.IgnoreHeaders: 'SDL3/SDL_main\.h'
