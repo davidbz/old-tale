@@ -492,7 +492,7 @@ Zero warnings everywhere. A lint warning fails the build just like a compile err
   - `bugprone-unused-return-value` and `cert-err33-c` (never ignore an error).
   - `readability-braces-around-statements` (always use braces).
 - **Banned functions**, checked by a lint script: `strcpy`, `strcat`, `sprintf`, `gets`, `atoi`, `atof`, `rand`/`srand` (use the sim PRNG), `time`/`localtime`/`mktime` (use the UTC time module only), and `malloc`/`free` inside `src/sim/`.
-- **`cppcheck`** with all checks enabled, plus the Clang static analyzer (`scan-build`).
+- **`cppcheck`** with all checks enabled, plus the Clang static analyzer (`analyze-build`, on our own files only; see ADR 0004).
 - **`NOLINT` needs a reason** in the same comment, for example `// NOLINT(check-name): reason`. A bare `NOLINT` fails the lint step. Any *new* `NOLINT` also triggers the guardrail check (§14).
 - **Fuzzing** with `libFuzzer` (plus ASan and UBSan) for every parser that reads outside input: maps, replays, data tables, scenario scripts, and network packets. Each parser gets a fuzz target in `tests/fuzz/` and a committed seed corpus. A short run (about 60 seconds per target) on every PR, a long run every night. Every crash found becomes a regression test.
 - **CI supply chain:**

@@ -27,6 +27,7 @@ Old Tale is a skirmish-only, real-time tactics game: WW2 feel, ruined rural Euro
 - **UTC only** for every wall-clock time. The simulation never reads the clock; it counts ticks.
 - **The simulation is pure and deterministic.** No I/O, clock, SDL, floating point, or `malloc` in `src/sim/`. The simulation's random numbers come only from its seeded PRNG.
 - **No test-only branches in game logic.** If something is hard to test, change the design.
+- **Third-party code is a black box.** SDL3 and every other vendored or fetched library is built and linked, never scanned, analyzed, linted, or fixed. Lint and analysis tools exclude it, our warning set never applies to it, and its headers come in as system headers.
 - **Data-oriented design:** structure-of-arrays pools, entity handles, arenas, plain functions over arrays.
 - Every visible change must be viewable in the gallery or the sandbox. **If the owner can't see it, it isn't done.**
 - Prefer boring, explicit C over clever C.

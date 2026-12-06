@@ -20,14 +20,19 @@ cppcheck_sha256="d74945deb2d50393430e07596b766f8a779512c7f60dac2a30ea64e059ece57
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# LLVM: trust the apt.llvm.org key only if its fingerprint matches.
+# LLVM: apt trusts only the key with the pinned fingerprint. The downloaded
+# file goes into a throwaway keyring, and only that one key is exported, so
+# any other key in the file is never trusted.
 curl --fail --silent --show-error --location --output "$work/llvm.asc" https://apt.llvm.org/llvm-snapshot.gpg.key
-fingerprint="$(gpg --show-keys --with-colons "$work/llvm.asc" | awk -F: '$1 == "fpr" { print $10; exit }')"
-if [[ "$fingerprint" != "$llvm_key_fingerprint" ]]; then
-  echo "apt.llvm.org key fingerprint is $fingerprint, expected $llvm_key_fingerprint" >&2
+gnupg_home="$work/gnupg"
+mkdir -m 0700 "$gnupg_home"
+GNUPGHOME="$gnupg_home" gpg --batch --quiet --import "$work/llvm.asc"
+GNUPGHOME="$gnupg_home" gpg --batch --export "$llvm_key_fingerprint" >"$work/llvm.gpg"
+GNUPGHOME="$gnupg_home" gpgconf --kill all
+if [[ ! -s "$work/llvm.gpg" ]]; then
+  echo "apt.llvm.org key file has no key with fingerprint $llvm_key_fingerprint" >&2
   exit 1
 fi
-gpg --dearmor --output "$work/llvm.gpg" "$work/llvm.asc"
 sudo install -m 0644 "$work/llvm.gpg" /etc/apt/keyrings/llvm.gpg
 echo "deb [signed-by=/etc/apt/keyrings/llvm.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-${llvm_major} main" |
   sudo tee /etc/apt/sources.list.d/llvm.list >/dev/null

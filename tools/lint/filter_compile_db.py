@@ -20,8 +20,8 @@ def main(argv: list[str]) -> int:
     with open(source_db, encoding="utf-8") as source:
         entries: list[dict[str, str]] = json.load(source)
     kept = [entry for entry in entries if entry["file"] in wanted]
-    if len(kept) != len(wanted):
-        missing = sorted(wanted - {entry["file"] for entry in kept})
+    missing = sorted(wanted - {entry["file"] for entry in kept})
+    if missing:
         print(f"not in {source_db}: {', '.join(missing)}", file=sys.stderr)
         return 1
     with open(target_db, "w", encoding="utf-8") as target:
