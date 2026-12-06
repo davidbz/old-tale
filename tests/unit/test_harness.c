@@ -4,7 +4,8 @@
 
 static int test_expect_passes_on_true(void)
 {
-	OT_EXPECT(1 == 1);
+	const uint8_t small = 200;
+	OT_EXPECT(small > 100);
 	return 0;
 }
 

@@ -18,7 +18,14 @@ CI installs one pinned version of every lint tool. Each version matches the vers
 | `actionlint` | 1.7.12 | the same script |
 | `editorconfig-checker` | 4.0.2 | the same script |
 
-M0 PR 7 adds LLVM (`clang-format`, `clang-tidy`, `scan-build`) from `apt.llvm.org`. M0 PR 8 adds `ruff` and `mypy` from `tools/requirements-lint.txt`, with hashes.
+| LLVM: `clang-format`, `clang-tidy`, `analyze-build` | 23 | `apt.llvm.org`, through `.github/scripts/install-c-lint-tools.sh`, with the signing key's fingerprint checked |
+| `cppcheck` | 2.22.0 | built from its source archive by the same script, SHA-256 checked, and cached in CI |
+
+M0 PR 8 adds `ruff` and `mypy` from `tools/requirements-lint.txt`, with hashes.
+
+`apt.llvm.org` pins the LLVM major version only, and its patch release moves forward on its own. Formatting and lint output change between major versions, not between patch releases.
+
+The static analyzer runs as `analyze-build`, on a compile database that `tools/lint/filter_compile_db.py` reduces to our own files. `scan-build` would wrap the whole build and analyze all of SDL3, which takes many minutes and reports on code we don't own. Both run the same Clang static analyzer that §9.5 asks for.
 
 ## Consequences
 
