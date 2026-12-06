@@ -1,18 +1,3 @@
-Old Tale art and generated assets
-Copyright (c) 2026 David Ben-Zakai
-
-The code in this repository is licensed under the MIT License (see LICENSE).
-
-Our own art and the assets generated from it are licensed under the Creative
-Commons Attribution 4.0 International License (CC BY 4.0). That covers the
-asset models and procedural textures under tools/, the sprite sheets and
-gallery pages built from them, and any other original art in this repository.
-https://creativecommons.org/licenses/by/4.0/
-
-Third-party assets keep their own licenses, listed in THIRD_PARTY_NOTICES.md.
-
-The full text of CC BY 4.0 follows, unchanged.
-
 Attribution 4.0 International
 
 =======================================================================
@@ -408,3 +393,4 @@ the avoidance of doubt, this paragraph does not form part of the
 public licenses.
 
 Creative Commons may be contacted at creativecommons.org.
+
