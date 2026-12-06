@@ -7,6 +7,7 @@
       "Edit(/CLAUDE.md)",
       "Edit(/AGENTS.md)",
       "Edit(/docs/BRIEF.md)",
+      "Edit(/.editorconfig)",
       "Edit(/.clang-tidy)",
       "Edit(/.clang-format)",
       "Edit(/.cppcheck)",

@@ -1,6 +1,7 @@
 ---
 paths:
   - ".github/**"
+  - ".editorconfig"
   - ".clang-tidy"
   - ".clang-format"
   - ".cppcheck"

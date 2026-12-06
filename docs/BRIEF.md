@@ -600,7 +600,7 @@ These are settled. Follow them. If one turns out to be wrong in practice, propos
 The usual way an AI-built project goes bad: a test fails, and the fix is to change the test instead of the code. These rules prevent that.
 
 - **Protected paths** are listed in `CODEOWNERS`. The guardrail check reads that file, and PRs that touch these paths are flagged for the owner's attention before merging:
-  - `.github/`, `CODEOWNERS`, `.clang-tidy`, `.clang-format`, `.cppcheck`, `ruff.toml`, `mypy.ini`, `tools/lint/`, every `CMakeLists.txt`, `CMakePresets.json`, `cmake/`.
+  - `.github/`, `CODEOWNERS`, `.editorconfig`, `.clang-tidy`, `.clang-format`, `.cppcheck`, `ruff.toml`, `mypy.ini`, `tools/lint/`, every `CMakeLists.txt`, `CMakePresets.json`, `cmake/`.
   - `tests/golden/`, `tests/e2e/golden/`, `tests/fuzz/corpus/`.
   - `data/*.tbl` (balance values).
   - `CLAUDE.md`, `AGENTS.md`, `.claude/` (rules and settings), `docs/BRIEF.md`.

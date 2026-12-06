@@ -1,0 +1,17 @@
+# Build output
+/build/
+/out/
+CMakeUserPresets.json
+compile_commands.json
+
+# Editor and tool caches
+/.cache/
+/.vscode/
+/.idea/
+
+# Python
+/.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/

@@ -1,0 +1,27 @@
+# 0004: CI pins every lint tool version
+
+- **Status:** accepted
+- **Date (UTC):** 2026-12-06
+- **Source:** `docs/design/M00-bootstrap.md`
+
+## Context
+
+The owner develops on Arch Linux, which ships current tool versions, such as LLVM 23. The CI runner is Ubuntu 24.04, which ships older ones, such as LLVM 18. Two versions of a formatter or linter can disagree about the same file. Code that passes locally could then fail in CI, or the reverse.
+
+## Decision
+
+CI installs one pinned version of every lint tool. Each version matches the version that Arch Linux ships when the pin is set, so the owner gets the same version from `pacman`. A PR moves each pin.
+
+| Tool | Version | Installed by |
+|---|---|---|
+| `shellcheck` | 0.11.0 | `.github/scripts/install-hygiene-tools.sh`, SHA-256 checked |
+| `actionlint` | 1.7.12 | the same script |
+| `editorconfig-checker` | 4.0.2 | the same script |
+
+M0 PR 7 adds LLVM (`clang-format`, `clang-tidy`, `scan-build`) from `apt.llvm.org`. M0 PR 8 adds `ruff` and `mypy` from `tools/requirements-lint.txt`, with hashes.
+
+## Consequences
+
+- A local run and a CI run of the same tool give the same result.
+- Moving a pin is a small PR. That PR also fixes any new findings from the new version.
+- The install script downloads release binaries from GitHub. A checksum mismatch fails the job.
