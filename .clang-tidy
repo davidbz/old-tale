@@ -35,6 +35,9 @@ Checks: >
 
 WarningsAsErrors: '*'
 HeaderFilterRegex: '.*/(src|tests|tools)/.*'
+# Third-party headers fetched by CMake stay out, even when the checkout itself
+# sits under a folder named src or tools.
+ExcludeHeaderFilterRegex: '.*/_deps/.*'
 SystemHeaders: false
 
 CheckOptions:

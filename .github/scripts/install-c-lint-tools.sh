@@ -24,10 +24,11 @@ trap 'rm -rf "$work"' EXIT
 # file goes into a throwaway keyring, and only that one key is exported, so
 # any other key in the file is never trusted.
 curl --fail --silent --show-error --location --output "$work/llvm.asc" https://apt.llvm.org/llvm-snapshot.gpg.key
-export GNUPGHOME="$work/gnupg"
-mkdir -m 0700 "$GNUPGHOME"
-gpg --batch --quiet --import "$work/llvm.asc"
-gpg --batch --export "$llvm_key_fingerprint" >"$work/llvm.gpg"
+gnupg_home="$work/gnupg"
+mkdir -m 0700 "$gnupg_home"
+GNUPGHOME="$gnupg_home" gpg --batch --quiet --import "$work/llvm.asc"
+GNUPGHOME="$gnupg_home" gpg --batch --export "$llvm_key_fingerprint" >"$work/llvm.gpg"
+GNUPGHOME="$gnupg_home" gpgconf --kill all
 if [[ ! -s "$work/llvm.gpg" ]]; then
   echo "apt.llvm.org key file has no key with fingerprint $llvm_key_fingerprint" >&2
   exit 1
