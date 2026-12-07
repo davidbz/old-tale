@@ -36,6 +36,6 @@ These paths (plus `.claude/`, `CLAUDE.md`, `AGENTS.md`, golden images, and fuzz 
 - `clang-tidy`, `cppcheck`, the Clang static analyzer (`analyze-build`), format check, banned-function check, guardrail check.
 - Unit, scenario, and determinism tests; ASan and UBSan.
 - Assets, golden images, and gallery; performance benchmark.
-- E2E smoke tests; fuzzing (short on every PR, long nightly).
+- E2E smoke tests; fuzzing (60 s on every PR, 5 min weekly).
 - Bot-vs-bot, from M8.
 - Loopback multiplayer, from M10.

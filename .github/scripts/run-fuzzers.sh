@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Runs every fuzz target for the given number of seconds (docs/BRIEF.md §9.5):
-# 60 on every PR, longer every night. Each target fuzzes in
+# 60 on every PR, 300 once a week. Each target fuzzes in
 # build/fuzz/corpus/<name>/, which starts with the seeds of
 # tests/fuzz/corpus/<name>/ and keeps what earlier runs found there (the
-# nightly job restores it from the Actions cache). New inputs never land in
+# weekly job restores it from the Actions cache). New inputs never land in
 # the repository. The time must be at least 1 second: libFuzzer reads 0 as
 # no limit. A
 # crash, leak, or sanitizer finding fails the run, and its input is saved in

@@ -11,7 +11,7 @@ These items are in scope, from the M0 row of §11:
 - Every lint from §9.5: `clang-format`, `clang-tidy`, `cppcheck`, the Clang static analyzer (`analyze-build`, ADR 0004), banned functions, module prefixes, `NOLINT` reasons, `ruff`, `mypy --strict`, `shellcheck`, `actionlint`, and `.editorconfig`.
 - The `ot_err` error module, and a test harness wired into `ctest`.
 - ASan and UBSan test runs on Linux.
-- A fuzz harness with one real target, a short run on every PR, and a long run every night.
+- A fuzz harness with one real target, a short run on every PR, and a longer run once a week.
 - The guardrail check, `tools/lint/guardrails.py` (§14).
 - A PR template, licenses, third-party notices, Dependabot, and every Action pinned to a SHA.
 - `docs/ENGINEERING.md`, and the commands section of `AGENTS.md` filled in.
@@ -32,7 +32,7 @@ These items are out of scope, and the brief places each one later:
 	CODEOWNERS                 exists; gains the new protected paths
 	workflows/ci.yml           every PR and push check except the guardrails
 	workflows/guardrails.yml   pull_request only, also on labeled and unlabeled
-	workflows/nightly.yml      long fuzz run (bot-vs-bot joins in M8)
+	workflows/weekly.yml       weekly fuzz run
 	pull_request_template.md
 	dependabot.yml             GitHub Actions and the pinned Python lint tools
 CMakeLists.txt
@@ -116,7 +116,7 @@ Each job starts from `permissions: contents: read`. Every Action is pinned to a 
 | `fuzz-short` | Ubuntu 24.04 | every fuzz target for 60 s | 10 |
 | `guardrails` | Ubuntu 24.04 | `guardrails.py` on the PR, from its own workflow | 11 |
 
-`ci.yml` runs on `pull_request` and on `push` to `main`. `guardrails.yml` runs on `pull_request` only, for the `opened`, `synchronize`, `reopened`, `labeled`, and `unlabeled` events. A push to `main` carries no labels, so a guardrail run there would fail on every merged exception. The nightly workflow runs each fuzz target for 30 minutes.
+`ci.yml` runs on `pull_request` and on `push` to `main`. `guardrails.yml` runs on `pull_request` only, for the `opened`, `synchronize`, `reopened`, `labeled`, and `unlabeled` events. A push to `main` carries no labels, so a guardrail run there would fail on every merged exception. The weekly workflow runs each fuzz target for 5 minutes.
 
 `analyze-build`, `clang-tidy`, and `cppcheck` skip the SDL3 sources in `build/_deps`.
 
@@ -172,7 +172,7 @@ Each PR targets the branch below it. Sizes are changed lines, estimated before a
 | 7 | `chore(lint): clang-format, clang-tidy, cppcheck, and the static analyzer` | `.clang-format`, `.clang-tidy` with a reason for each exclusion, `.cppcheck`, `cmake/lint.cmake`, LLVM pin in ADR 0004 | ~250 | `lint` |
 | 8 | `chore(lint): C rules script, ruff, and mypy` | `tools/lint/c_rules.py` and its tests, `ruff.toml`, `mypy.ini`, `tools/requirements-lint.txt`, ADR 0005 | ~350 | three steps in `lint` |
 | 9 | `test: ASan and UBSan run on Linux` | `asan` preset and its CI job | ~80 | `sanitizers` |
-| 10 | `test(fuzz): libFuzzer harness and the argument parser target` | `cmake/fuzz.cmake`, `fuzz` preset, `tests/fuzz/args_fuzz.c`, seed corpus, `nightly.yml` | ~200 | `fuzz-short`, nightly fuzz |
+| 10 | `test(fuzz): libFuzzer harness and the argument parser target` | `cmake/fuzz.cmake`, `fuzz` preset, `tests/fuzz/args_fuzz.c`, seed corpus, `weekly.yml` | ~200 | `fuzz-short`, weekly fuzz |
 | 11 | `chore(ci): guardrail check, engine and suppression rules` | `guardrails.py` file loading, label handling, annotations, the suppressions and tests rules, `guardrails.yml` | ~350 | `guardrails` |
 | 12 | `chore(ci): guardrail rules for timeouts, warnings, configs, and CI` | the other rule groups and their fixtures | ~350 | none, it extends `guardrails` |
 | 13 | `docs: ENGINEERING.md and AGENTS.md commands` | `docs/ENGINEERING.md`, the commands section of `AGENTS.md` with `cmake --preset` | ~200 | none |

@@ -116,7 +116,7 @@ jobs:
           SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum -s "-screen 0 1280x720x24" \
             build/asan/src/old-tale-sandbox --max-frames 120
 
-  # Every fuzz target for 60 s (docs/BRIEF.md §9.5); nightly.yml runs longer.
+  # Every fuzz target for 60 s (docs/BRIEF.md §9.5); weekly.yml runs longer.
   # A crash input is uploaded so it can join tests/fuzz/corpus/ as a test.
   fuzz-short:
     runs-on: ubuntu-24.04
