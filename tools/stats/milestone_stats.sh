@@ -25,16 +25,21 @@ mkdir "$work/pulls" "$work/jobs"
 # on that day.
 # The list asks for few fields: commits and files for every PR at once
 # exceed GitHub's GraphQL node limit, so each PR's details come one by one.
-mapfile -t numbers < <(gh pr list --state merged --limit 1000 --json number,mergedAt |
-  jq -r --arg since "$since" --arg until "$until" \
-    '.[] | select(.mergedAt >= $since and .mergedAt < $until) | .number')
+limit=1000
+gh pr list --state merged --limit "$limit" --json number,mergedAt >"$work/merged.json"
+if [[ "$(jq length "$work/merged.json")" -ge "$limit" ]]; then
+  echo "$limit merged PRs or more: raise the limit, or the oldest are missed" >&2
+  exit 1
+fi
+mapfile -t numbers < <(jq -r --arg since "$since" --arg until "$until" \
+  '.[] | select(.mergedAt >= $since and .mergedAt < $until) | .number' "$work/merged.json")
 if [[ ${#numbers[@]} -eq 0 ]]; then
   echo "no PRs merged from $since to $until" >&2
   exit 1
 fi
 
 echo "fetching ${#numbers[@]} PRs and their CI runs" >&2
-fields=number,title,headRefName,createdAt,mergedAt,labels,comments,reviews,commits,files
+fields=number,title,headRefName,headRefOid,createdAt,mergedAt,labels,comments,reviews,files
 for number in "${numbers[@]}"; do
   gh pr view "$number" --json "$fields" >"$work/pr-$number.json"
   gh api "repos/{owner}/{repo}/pulls/$number" >"$work/pulls/$number.json"

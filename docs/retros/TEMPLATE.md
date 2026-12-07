@@ -4,7 +4,7 @@
 - **PRs:** #…, #…
 
 ## Numbers
-Fill these in from `tools/stats/milestone_stats.sh <since> <until>`, with the milestone's UTC dates.
+Fill these in from `tools/stats/milestone_stats.sh <since> <until>`, with the milestone's UTC dates. The script's docstring defines each row.
 
 | Metric | Value |
 |---|---|
@@ -14,8 +14,8 @@ Fill these in from `tools/stats/milestone_stats.sh <since> <until>`, with the mi
 | CI runs per PR (median) | |
 | CI failure rate by job (build / lint / tests / E2E / guardrails) | |
 | Review comments per PR (median) | |
-| Commits pushed after the first review (median) | |
-| Reverted PRs | |
+| Pushes after the first review (median) | |
+| Reverted PRs (revert PRs merged) | |
 | `approved-exception` labels requested / granted | |
 
 ## What went well
