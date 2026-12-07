@@ -61,7 +61,7 @@ jobs:
   # text can't, such as a registration inside if(FALSE) or a test made
   # DISABLED. Two jobs, so the PR's CMake code never runs where the
   # comparison happens: this one configures the head and uploads only its
-  # test list. Read-only token, unset before any of the PR's code runs.
+  # test list. No token is passed to it, and the job may only read contents.
   test-list-head:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
