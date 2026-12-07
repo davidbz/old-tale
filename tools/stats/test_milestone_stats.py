@@ -112,9 +112,12 @@ class ParseRunsTest(unittest.TestCase):
             [(r.attempt, r.jobs[0].conclusion) for r in runs], [(1, "failure"), (2, "success")]
         )
 
-    def test_a_run_without_jobs_is_an_error(self) -> None:
+    def test_a_finished_run_without_jobs_is_an_error(self) -> None:
         with self.assertRaises(StatsError):
-            parse_runs(self.run_json, [])
+            parse_runs(self.run_json | {"conclusion": "success"}, [])
+
+    def test_a_run_cancelled_before_its_jobs_is_not_counted(self) -> None:
+        self.assertEqual(parse_runs(self.run_json | {"conclusion": "cancelled"}, []), [])
 
 
 class ClassifyTest(unittest.TestCase):
