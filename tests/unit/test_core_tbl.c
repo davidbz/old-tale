@@ -15,6 +15,7 @@ enum {
 	UNTOUCHED = 7,
 	NO_FAILED_CASE = -1,
 	LIST = 3,
+	PAIR = 2,
 };
 
 typedef struct parsed {
@@ -100,6 +101,8 @@ static const number_case k_ints[] = {
 	{ "-42", OT_OK, -42 },
 	{ "9223372036854775807", OT_OK, INT64_MAX },
 	{ "9223372036854775808", OT_ERR_TBL_RANGE, 0 },
+	{ "-9223372036854775807", OT_OK, -INT64_MAX },
+	{ "-9223372036854775808", OT_ERR_TBL_RANGE, 0 },
 	{ "", OT_ERR_TBL_VALUE, 0 },
 	{ "-", OT_ERR_TBL_VALUE, 0 },
 	{ "-0", OT_ERR_TBL_VALUE, 0 },
@@ -118,6 +121,15 @@ static const number_case k_decimals[] = {
 	{ "0.50", OT_OK, 5000 },
 	{ "922337203685477", OT_OK, 9223372036854770000 },
 	{ "922337203685478", OT_ERR_TBL_RANGE, 0 },
+	{ "922337203685477.5807", OT_OK, INT64_MAX },
+	{ "922337203685477.5808", OT_ERR_TBL_RANGE, 0 },
+	{ "922337203685477.9999", OT_ERR_TBL_RANGE, 0 },
+	{ "-922337203685477.5807", OT_OK, -INT64_MAX },
+	{ "-922337203685477.5808", OT_ERR_TBL_RANGE, 0 },
+	{ "0.5", OT_OK, 5000 },
+	{ "00.5", OT_ERR_TBL_VALUE, 0 },
+	{ "-0.0000", OT_ERR_TBL_VALUE, 0 },
+	{ "", OT_ERR_TBL_VALUE, 0 },
 	{ "1.", OT_ERR_TBL_VALUE, 0 },
 	{ ".5", OT_ERR_TBL_VALUE, 0 },
 	{ "+1", OT_ERR_TBL_VALUE, 0 },
@@ -357,6 +369,23 @@ static int check_bad_list(const char *text)
 	return 0;
 }
 
+static int test_a_list_reports_an_item_out_of_range(void)
+{
+	int64_t numbers[PAIR] = { UNTOUCHED, UNTOUCHED };
+	OT_EXPECT_EQ_I64(core_tbl_ints(str("1 99999999999999999999"), numbers, PAIR), OT_ERR_TBL_RANGE);
+	OT_EXPECT_EQ_I64(numbers[0], UNTOUCHED);
+	return 0;
+}
+
+static int test_reads_a_list_of_one(void)
+{
+	int64_t number = UNTOUCHED;
+	OT_EXPECT_EQ_I64(core_tbl_ints(str("3"), &number, 1), OT_OK);
+	OT_EXPECT_EQ_I64(number, LIST);
+	OT_EXPECT_EQ_I64(core_tbl_ints(str(""), &number, 1), OT_ERR_TBL_VALUE);
+	return 0;
+}
+
 static int test_rejects_a_list_of_the_wrong_shape(void)
 {
 	for (size_t i = 0; i < OT_TEST_COUNT(k_bad_lists); i++) {
@@ -385,6 +414,8 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_reads_a_list_of_integers),
 	OT_TEST_CASE(test_reads_a_list_of_colors),
 	OT_TEST_CASE(test_rejects_a_list_of_the_wrong_shape),
+	OT_TEST_CASE(test_a_list_reports_an_item_out_of_range),
+	OT_TEST_CASE(test_reads_a_list_of_one),
 };
 
 int main(void)

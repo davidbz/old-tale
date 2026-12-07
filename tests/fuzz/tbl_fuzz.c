@@ -1,8 +1,10 @@
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "core/ot_err.h"
 #include "core/str.h"
@@ -16,6 +18,8 @@ enum {
 	FIRST_PRINTABLE = 0x20,
 	DELETE = 0x7f,
 	COLOR_MAX = 0xffffff,
+	INT_TEXT_SIZE = 24,
+	SENTINEL_VALUE = 0x5a5a5a5a,
 };
 
 static void fail(const char *check, ot_err err)
@@ -115,11 +119,34 @@ static void check_colors(core_str value, int32_t count)
 	}
 }
 
+static void check_int_and_decimal(core_str value)
+{
+	int64_t integer = SENTINEL_VALUE;
+	int64_t decimal = SENTINEL_VALUE;
+	const ot_err int_err = core_tbl_int(value, &integer);
+	const ot_err decimal_err = core_tbl_decimal(value, &decimal);
+	check_getter(int_err);
+	check_getter(decimal_err);
+	if ((int_err != OT_OK && integer != SENTINEL_VALUE) || (decimal_err != OT_OK && decimal != SENTINEL_VALUE)) {
+		fail("a failed getter leaves its output untouched", int_err);
+	}
+	if (int_err != OT_OK) {
+		return;
+	}
+	char printed[INT_TEXT_SIZE];
+	(void)snprintf(printed, sizeof(printed), "%" PRId64, integer);
+	if (strlen(printed) != (size_t)value.len || memcmp(printed, value.ptr, (size_t)value.len) != 0) {
+		fail("an integer reads back as exactly its text", int_err);
+	}
+	if (decimal_err == OT_OK && decimal / CORE_TBL_DECIMAL_SCALE != integer) {
+		fail("a whole decimal is the integer times the scale", decimal_err);
+	}
+}
+
 static void check_value(core_str value)
 {
 	int64_t numbers[CORE_TBL_MAX_ITEMS];
-	check_getter(core_tbl_int(value, &numbers[0]));
-	check_getter(core_tbl_decimal(value, &numbers[0]));
+	check_int_and_decimal(value);
 	for (int32_t count = 1; count <= CORE_TBL_MAX_ITEMS; count++) {
 		check_getter(core_tbl_ints(value, numbers, count));
 		check_getter(core_tbl_decimals(value, numbers, count));

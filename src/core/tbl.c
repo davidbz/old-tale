@@ -284,6 +284,9 @@ ot_err core_tbl_decimal(core_str value, int64_t *out)
 			return err;
 		}
 	}
+	if (whole > (INT64_MAX - fraction) / CORE_TBL_DECIMAL_SCALE) {
+		return OT_ERR_TBL_RANGE;
+	}
 	const int64_t magnitude = (whole * CORE_TBL_DECIMAL_SCALE) + fraction;
 	if (negative && magnitude == 0) {
 		return OT_ERR_TBL_VALUE;

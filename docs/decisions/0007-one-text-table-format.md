@@ -22,7 +22,7 @@ Every text file that our C code reads uses the §13 format, and one parser reads
   - a color: 6 lowercase hex digits;
   - a list of integers, decimals, or colors, separated by single spaces, with a count that must match exactly, from 1 to 32.
 
-  A value outside `int64_t` is `OT_ERR_TBL_RANGE`, and any other bad value is `OT_ERR_TBL_VALUE`. A getter writes its output only on `OT_OK`.
+  Integers and scaled decimals range from `-INT64_MAX` to `INT64_MAX`, so `INT64_MIN` is out of range. A value out of range is `OT_ERR_TBL_RANGE`, and any other bad value is `OT_ERR_TBL_VALUE`. A getter writes its output only on `OT_OK`. The count of a list comes from the code that reads it, never from the file, so a count outside 1 to 32 is a programming error and fails an `assert`.
 - **No allocation.** The parser fills two arrays the caller passes in, sections and fields. Every key and value is a view into the caller's text, a `core_str` from `src/core/str.h`. A full array is an error.
 - **All or nothing.** On any error the table holds no sections or fields, so a loader can't read part of a bad file.
 - **Every error is its own `ot_err`**, and a parse error gives its line number.
