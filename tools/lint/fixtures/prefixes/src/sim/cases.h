@@ -5,6 +5,8 @@
 
 #include <stdint.h>
 
+#include "../core/macros.h"
+
 #define SIM_MAX(a, b) ((a) > (b) ? (a) : (b))
 #define BAD_MACRO 1
 
@@ -46,5 +48,34 @@ static inline int32_t sim_one(void)
 {
 	return 1;
 }
+
+/* Names declared through, or right after, a macro from another header. */
+CORE_EXTERN int32_t bad_after_macro;
+extern int32_t bad_after_use;
+CORE_DECLARE(sim_good);
+CORE_DECLARE(bad_pasted);
+
+/* Names declared through a macro from this file. */
+#define SIM_EXTERN extern
+SIM_EXTERN int32_t bad_same_file_macro;
+
+#define BAD_FUNCTION_MACRO(x) ((x) + 1)
+
+union bad_union {
+	int32_t a;
+	float b;
+};
+enum bad_enum_tag { SIM_ENUM_A };
+static inline int32_t bad_inline(void)
+{
+	enum sim_local { LOCAL_CONSTANT_IN_BODY };
+	return LOCAL_CONSTANT_IN_BODY;
+}
+extern _Thread_local int32_t bad_thread_local;
+extern int32_t bad_array[4];
+struct bad_forward;
+typedef struct bad_same bad_same;
+extern const int32_t *k_bad_pointer_to_const;
+extern int32_t *const k_sim_const_pointer;
 
 #endif

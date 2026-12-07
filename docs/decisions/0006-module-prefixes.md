@@ -30,8 +30,12 @@
   A header in a path with no entry fails. A new module adds its folder and prefix to `PREFIXES` in the same PR.
 - **Golden test.** The fixture headers in `tools/lint/fixtures/prefixes/` hold good and bad names of every kind. `c_lint.sh` dumps them with the same Clang and requires exactly the findings in `expected.txt`. The test runs on Clang's real output, not on a model of it.
 
+  `map_` and `ast_` from `.claude/rules/c-style.md` join the table in the PR that adds their folder.
+- **Location tracking.** Clang prints a location's file and line only when they change. Inside a macro expansion it prints the spelling location, then the expansion location. The script applies them in that order, as Clang does, and places each name at its expansion site: the line in the header that declares it.
+- `prefixes.py flags` reads only our own entries of the compile database, so none of SDL3's private include paths or defines apply. A header that yields no macros at all, not even its include guard, is an error, so a header can't pass unchecked.
+
 ## Consequences
 
-- The prefix rule is exact for anything Clang can parse. The cost is two Clang runs per header in the lint job.
-- Clang prints a location's file and line only when they change, so the script carries both forward in print order. The golden test fails if that logic breaks.
-- A change to the fixtures or to the rule updates `expected.txt` in the same PR, and the diff shows the new findings.
+- The cost is two Clang runs per header in the lint job.
+- **The limits.** Clang sees one configuration, Linux with the lint preset's defines. A name inside an `#if` branch that isn't taken, such as `#ifdef _WIN32`, is not checked. Platform-specific declarations belong in `src/platform/`, where a review catches them.
+- **The golden test covers every kind of name**: plain, nested, and same-line declarations, declarations through a macro from the same header or another header, `##` pasting, function-like macros, unions, enum tags, `static inline`, `_Thread_local`, extern arrays, forward declarations, `k_` constants, and pointers to const. A change to the fixtures or to the rule updates `expected.txt` in the same PR, and the diff shows the new findings.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the C linters from docs/BRIEF.md §9.5, the same way CI does, and stops
-# at the first failure: clang-format, clang-tidy, cppcheck, and the Clang
-# static analyzer. Each tool must be the version that
+# at the first failure: clang-format, the C rules, module prefixes,
+# clang-tidy, cppcheck, and the Clang static analyzer. Each tool must be the version that
 # docs/decisions/0004-pinned-lint-tools.md pins.
 #
 # Usage: tools/lint/c_lint.sh   (from anywhere in the repository)
@@ -42,8 +42,8 @@ mapfile -t source_files < <(git ls-files '*.c' | grep -v '^tests/compile_fail/')
 echo "== clang-format"
 clang-format --dry-run --Werror "${format_files[@]}"
 
-# Banned functions, simulation rules, NOLINT reasons, module prefixes, and
-# discarded OT_MUST_USE results (docs/decisions/0005-c-rules-lint.md).
+# Banned functions, simulation rules, NOLINT reasons, and discarded
+# OT_MUST_USE results (docs/decisions/0005-c-rules-lint.md).
 echo "== C rules"
 mapfile -t rule_files < <(printf '%s\n' "${format_files[@]}" | grep -v '^tests/compile_fail/')
 python3 tools/lint/c_rules.py "${rule_files[@]}"
@@ -65,7 +65,11 @@ python3 tools/lint/filter_compile_db.py "$root" "$build/compile_commands.json" \
 echo "== module prefixes"
 dumps="$build/prefixes"
 rm -rf "$dumps"
-mapfile -t clang_flags < <(python3 tools/lint/prefixes.py flags "$build/compile_commands.json")
+mkdir -p "$dumps"
+# The include flags of our own files only, so none of SDL3's private paths or
+# defines leak in. Written to a file first, so a failure stops the run.
+python3 tools/lint/prefixes.py flags "$build/analyze/compile_commands.json" >"$dumps/flags.txt"
+mapfile -t clang_flags <"$dumps/flags.txt"
 dump_headers() {
   local header
   for header in "$@"; do

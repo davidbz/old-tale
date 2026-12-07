@@ -25,6 +25,7 @@ any, 2 on bad usage.
 import json
 import shlex
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,8 +49,6 @@ DECL_KINDS = frozenset(
 )
 # Tags and enum constants are file-scope names in C even when they are nested.
 NESTED_KINDS = frozenset({"RecordDecl", "EnumDecl", "EnumConstantDecl"})
-FLAG_WITH_VALUE = frozenset({"-I", "-isystem"})
-JOINED_FLAGS = ("-I", "-D", "-isystem")
 USAGE_ARGS = 2
 
 type Json = dict[str, object]
@@ -73,38 +72,70 @@ class Finding:
         return f"{self.path}:{self.line}: prefix: {self.message}"
 
 
+class CompileDbError(TypeError):
+    """A compile database entry has neither `command` nor `arguments`."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__(f"{path}: an entry has neither command nor arguments")
+
+
 def include_flags(compile_db: str) -> list[str]:
-    """Returns every -I, -isystem, and -D flag in the compile database, without repeats."""
-    entries: list[dict[str, str]] = json.loads(Path(compile_db).read_text(encoding="utf-8"))
+    """Returns every -I, -isystem, and -D flag in the compile database, without repeats.
+
+    Accepts `command` strings and `arguments` lists, separate and joined flag
+    values (-I dir, -Idir, -D X, -DX), and resolves relative include paths
+    against the entry's directory.
+    """
+    entries: list[dict[str, object]] = json.loads(Path(compile_db).read_text(encoding="utf-8"))
     flags: list[str] = []
-    seen: set[tuple[str, ...]] = set()
+    seen: set[tuple[str, str]] = set()
     for entry in entries:
-        args = shlex.split(entry["command"])
-        for i, arg in enumerate(args):
-            flag: tuple[str, ...] = ()
-            if arg in FLAG_WITH_VALUE and i + 1 < len(args):
-                flag = (arg, args[i + 1])
-            elif arg.startswith(JOINED_FLAGS) and arg not in FLAG_WITH_VALUE:
-                flag = (arg,)
-            if flag and flag not in seen:
-                seen.add(flag)
-                flags.extend(flag)
+        arguments = entry.get("arguments")
+        command = entry.get("command")
+        if isinstance(arguments, list):
+            args = [str(a) for a in arguments]
+        elif isinstance(command, str):
+            args = shlex.split(command)
+        else:
+            raise CompileDbError(compile_db)
+        directory = Path(str(entry.get("directory", ".")))
+        for i in range(len(args)):
+            flag = _flag_at(args, i)
+            if flag is None:
+                continue
+            name, value = flag
+            if name != "-D" and not Path(value).is_absolute():
+                value = str((directory / value).resolve())
+            if (name, value) not in seen:
+                seen.add((name, value))
+                flags.extend([name, value])
     return flags
 
 
-def _file_of(loc: Json) -> str | None:
-    for key in ("spellingLoc", "expansionLoc"):
-        inner = loc.get(key)
-        if isinstance(inner, dict) and isinstance(inner.get("file"), str):
-            return str(inner["file"])
-    value = loc.get("file")
-    return value if isinstance(value, str) else None
+def _flag_at(args: list[str], i: int) -> tuple[str, str] | None:
+    """Returns the (-I | -isystem | -D, value) flag that starts at args[i], if any."""
+    arg = args[i]
+    for name in ("-isystem", "-I", "-D"):
+        if arg == name:
+            return (name, args[i + 1]) if i + 1 < len(args) else None
+        if arg.startswith(name):
+            return name, arg[len(name) :]
+    return None
 
 
 def _is_const(node: Json) -> bool:
+    """True for a variable whose own type is const: `const int x`, `int *const p`.
+
+    A pointer to const (`const int *p`) can still change, so it isn't a constant.
+    """
     node_type = node.get("type")
     qual = node_type.get("qualType") if isinstance(node_type, dict) else None
-    return node.get("kind") == "VarDecl" and isinstance(qual, str) and qual.startswith("const ")
+    if node.get("kind") != "VarDecl" or not isinstance(qual, str):
+        return False
+    base = qual.split("[")[0].strip()
+    if "*" in base:
+        return base.endswith("const")
+    return base.startswith("const ") or " const" in base
 
 
 def _children(node: Json) -> list[Json]:
@@ -116,29 +147,35 @@ def ast_names(ast: Json, header: str) -> list[Name]:
     """Returns the file-scope names in clang's JSON AST whose location is in header.
 
     Clang prints a location's file and line only when they differ from the last
-    ones it printed, so the walk visits every location in print order and
-    carries the current file and line forward.
+    ones it printed. A location inside a macro expansion prints its spelling
+    location, then its expansion location, and each updates that state. So the
+    walk visits every location in print order, applies each part in turn, and
+    places a name at its expansion site: the line in header that declares it.
     """
     target = (ROOT / header).resolve()
     names: list[Name] = []
-    current: dict[str, object] = {"file": None, "line": None}
+    state: dict[str, object] = {"file": None, "line": None}
+
+    def apply(part: object) -> None:
+        if isinstance(part, dict):
+            if isinstance(part.get("file"), str):
+                state["file"] = part["file"]
+            if isinstance(part.get("line"), int):
+                state["line"] = part["line"]
 
     def update(loc: object) -> None:
         if not isinstance(loc, dict):
             return
-        spelling = loc.get("spellingLoc")
-        source = spelling if isinstance(spelling, dict) else loc
-        found = _file_of(loc)
-        if found is not None:
-            current["file"] = found
-        if isinstance(source.get("line"), int):
-            current["line"] = source["line"]
+        if "spellingLoc" in loc or "expansionLoc" in loc:
+            apply(loc.get("spellingLoc"))
+            apply(loc.get("expansionLoc"))
+            return
+        apply(loc)
 
     def visit(node: Json, depth: int) -> None:
         loc = node.get("loc")
         update(loc)
-        node_file = current["file"]
-        node_line = current["line"]
+        node_file, node_line = state["file"], state["line"]
         node_range = node.get("range")
         if isinstance(node_range, dict):
             update(node_range.get("begin"))
@@ -150,20 +187,35 @@ def ast_names(ast: Json, header: str) -> list[Name]:
             and not node.get("isImplicit")
             and (depth == 1 or kind in NESTED_KINDS)
         )
-        in_header = (
-            isinstance(loc, dict)
+        if (
+            is_name
+            and isinstance(loc, dict)
             and bool(loc)
             and isinstance(node_file, str)
             and isinstance(node_line, int)
             and (ROOT / node_file).resolve() == target
-        )
-        if is_name and in_header and isinstance(node_line, int):
+        ):
             names.append(Name(node_line, str(kind), str(node["name"]), _is_const(node)))
         for child in _children(node):
+            # Names declared in a function's parameters or body have block scope.
+            if kind == "FunctionDecl":
+                _skip(child, update)
+                continue
             visit(child, depth + 1)
 
     visit(ast, 0)
     return names
+
+
+def _skip(node: Json, update: Callable[[object], None]) -> None:
+    """Applies a subtree's locations to the walk's state without collecting names."""
+    update(node.get("loc"))
+    node_range = node.get("range")
+    if isinstance(node_range, dict):
+        update(node_range.get("begin"))
+        update(node_range.get("end"))
+    for child in _children(node):
+        _skip(child, update)
 
 
 def macro_names(defs: str, header: str) -> list[Name]:
@@ -172,13 +224,17 @@ def macro_names(defs: str, header: str) -> list[Name]:
     names: list[Name] = []
     current: Path | None = None
     line = 0
+    seen: set[str] = set()
     for text in defs.splitlines():
         if text.startswith("# ") and '"' in text:
             current = (ROOT / text.split('"')[1]).resolve()
             line = int(text.split()[1])
             continue
         if text.startswith("#define ") and current == target:
-            names.append(Name(line, "macro", text.split()[1].split("(")[0]))
+            name = text.split()[1].split("(")[0]
+            if name not in seen:
+                seen.add(name)
+                names.append(Name(line, "macro", name))
         line += 1
     return names
 
@@ -203,7 +259,12 @@ def check_dumps(dump_dir: str, headers: list[str], root: str = "") -> list[Findi
         ast: Json = json.loads(Path(dump_dir, f"{header}.ast.json").read_text(encoding="utf-8"))
         defs = Path(dump_dir, f"{header}.defs").read_text(encoding="utf-8")
         logical = Path(header).relative_to(root).as_posix() if root else header
-        findings += check(logical, ast_names(ast, header) + macro_names(defs, header))
+        names = ast_names(ast, header) + macro_names(defs, header)
+        if not any(name.kind == "macro" for name in names):
+            # Every header has an include guard, so finding no macro means the
+            # dump paths didn't match the header and nothing was checked.
+            findings.append(Finding(logical, 1, "no include guard found; was the header dumped?"))
+        findings += check(logical, names)
     return findings
 
 
@@ -212,7 +273,11 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     if argv[0] == "flags":
-        print("\n".join(include_flags(argv[1])))
+        try:
+            print("\n".join(include_flags(argv[1])))
+        except CompileDbError as error:
+            print(error, file=sys.stderr)
+            return 2
         return 0
     args = argv[1:]
     root = ""
