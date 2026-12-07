@@ -1,0 +1,48 @@
+[model]
+version = 1
+ground = -0.6
+
+[material paint]
+ramp = faction
+pattern = camo
+pattern_ramp = olive
+seed = 7
+mud = 0
+dust = 0.2
+rust = 0.1
+scorch = 0
+
+[material steel]
+ramp = grey
+pattern = solid
+seed = 3
+mud = 0
+dust = 0
+rust = 0.3
+scorch = 0
+
+[part turret]
+shape = cylinder
+size = 1.4 1.2 0.5
+transform = 1 0 0 0 0 1 0 0 0 0 1 0.25
+material = paint
+
+[part mantlet]
+shape = wedge
+size = 0.4 0.8 0.4
+transform = 1 0 0 0.8 0 1 0 0 0 0 1 0.25
+material = paint
+
+[part barrel]
+shape = cylinder
+size = 0.12 0.12 1.6
+transform = 0 0 1 1.2 0 1 0 0 -1 0 0 0.3
+material = steel
+
+[point muzzle]
+kind = muzzle
+at = 2 0 0.3
+
+[point smoke]
+kind = smoke
+at = -0.4 0 0.5

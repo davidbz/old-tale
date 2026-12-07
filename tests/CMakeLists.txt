@@ -48,6 +48,7 @@ target_link_libraries(test_tracer_golden PRIVATE ot_tracer SDL3::SDL3)
 target_compile_definitions(test_tracer_golden PRIVATE
   OT_PALETTE_PATH="${PROJECT_SOURCE_DIR}/data/palette.tbl"
   OT_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden/tracer"
+  OT_OUT_DIR="${CMAKE_CURRENT_BINARY_DIR}"
 )
 
 add_test(NAME tracer_cli_prints_its_usage
@@ -65,10 +66,10 @@ add_test(NAME tracer_cli_rejects_a_name_with_a_slash
     -P ${PROJECT_SOURCE_DIR}/cmake/expect_failure.cmake
 )
 
-# MODELS are files in cli/, joined with | because ; would split the argument.
+# MODELS are paths under tests/, joined with | because ; would split the argument.
 function(ot_add_tracer_cli_test name script)
   cmake_parse_arguments(PARSE_ARGV 2 arg "" "" "MODELS;ARGS")
-  list(TRANSFORM arg_MODELS PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/cli/)
+  list(TRANSFORM arg_MODELS PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
   string(JOIN "|" models ${arg_MODELS})
   add_test(NAME ${name}
     COMMAND ${CMAKE_COMMAND}
@@ -81,21 +82,25 @@ function(ot_add_tracer_cli_test name script)
   )
 endfunction()
 
-ot_add_tracer_cli_test(tracer_cli_writes_a_sheet_twice tracer_writes_a_sheet.cmake MODELS hull.model hull.model)
+ot_add_tracer_cli_test(tracer_cli_writes_a_sheet_twice tracer_writes_a_sheet.cmake MODELS cli/hull.model cli/hull.model)
+ot_add_tracer_cli_test(tracer_cli_writes_the_golden_sheet_twice tracer_writes_a_sheet.cmake
+  MODELS golden/tracer/sheet.00.model golden/tracer/sheet.01.model
+  ARGS -DCHECK=$<TARGET_FILE:test_tracer_golden>
+)
 ot_add_tracer_cli_test(tracer_cli_rejects_a_bad_model tracer_fails_cleanly.cmake
-  MODELS hull.model unknown_shape.model
+  MODELS cli/hull.model cli/unknown_shape.model
   ARGS "-DPATTERN=OT_ERR_MODEL_UNKNOWN_SHAPE: [^\r\n]*unknown_shape[.]model:15[\r\n]"
 )
 ot_add_tracer_cli_test(tracer_cli_rejects_frames_that_differ tracer_fails_cleanly.cmake
-  MODELS hull.model lowered_ground.model
+  MODELS cli/hull.model cli/lowered_ground.model
   ARGS "-DPATTERN=OT_ERR_SHEET_GROUND: [^\r\n]*lowered_ground[.]model: differs from [^\r\n]*hull[.]model[\r\n]"
 )
 ot_add_tracer_cli_test(tracer_cli_removes_its_files_when_a_rename_fails tracer_fails_cleanly.cmake
-  MODELS hull.model
+  MODELS cli/hull.model
   ARGS -DBLOCK=sheet.sheet "-DPATTERN=OT_ERR_FILE_RENAME: [^\r\n]*sheet[.]sheet: [^\r\n]"
 )
 ot_add_tracer_cli_test(tracer_cli_removes_its_files_when_a_save_fails tracer_fails_cleanly.cmake
-  MODELS hull.model
+  MODELS cli/hull.model
   ARGS -DBLOCK=sheet.sheet.part "-DPATTERN=OT_ERR_SHEET_SAVE: [^\r\n]*sheet[.]sheet[.]part: [^\r\n]"
 )
 
