@@ -16,6 +16,16 @@
 #define MUD "[ramp mud]\nshades = 171412 2e2822 453c32 5d4f42 746352 8c7761 a18a74 b19e8b\n"
 #define MUD_WITH_GREY "[ramp mud]\nshades = 171412 2e2822 453c32 5d4f42 746352 8c7761 a18a74 161718\n"
 #define TWO_RAMPS HEAD GREY MUD
+#define FACTION_RAMP "[ramp faction]\nfaction = west\n"
+#define WEST_SHADES "060a0e 0e1621 162233 1e2f45 263b58 2d486a 35547c 3d618f"
+#define WEST "[faction west]\nshades = " WEST_SHADES "\n"
+#define WEST_ALT "[faction west_alt]\nshades = 060609 0f1017 181925 202333 292c40 32364e 3b3f5c 44496a\n"
+#define PALETTE TWO_RAMPS FACTION_RAMP WEST
+#define CONTRACT HEAD GREY FACTION_RAMP WEST WEST_ALT
+#define MODEL_TAIL \
+	"seed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\n" \
+	"[part hull]\nshape = box\nsize = 1 1 1\ntransform = 1 0 0 0 0 1 0 0 0 0 1 0\nmaterial = paint\n"
+#define MODEL(ramps) "[model]\nversion = 1\nground = 0\n[material paint]\n" ramps MODEL_TAIL
 
 enum {
 	UNTOUCHED_LINE = -7,
@@ -30,8 +40,12 @@ enum {
 	GREY_SHADES_LINE = 4,
 	MUD_SHADES_LINE = 6,
 	AFTER_TWO_RAMPS_LINE = 7,
-	TWO_RAMP_COUNT = 2,
-	MUD_FIRST_COLOR = TRACER_FIRST_RAMP_COLOR + TRACER_SHADES,
+	FACTION_KEY_LINE = 8,
+	AFTER_PALETTE_LINE = 11,
+	PALETTE_RAMPS = 3,
+	CONTRACT_RAMPS = 2,
+	SECOND_RAMP_FIRST_COLOR = TRACER_FIRST_RAMP_COLOR + TRACER_SHADES,
+	THIRD_RAMP_FIRST_COLOR = SECOND_RAMP_FIRST_COLOR + TRACER_SHADES,
 };
 
 typedef struct load_case {
@@ -40,6 +54,12 @@ typedef struct load_case {
 	int32_t line;
 } load_case;
 
+typedef struct ramp_case {
+	const char *model;
+	ot_err err;
+	const char *unknown_ramp;
+} ramp_case;
+
 static const load_case k_errors[] = {
 	{ TWO_RAMPS "[colour red]\n", OT_ERR_PALETTE_UNKNOWN_SECTION, AFTER_TWO_RAMPS_LINE },
 	{ "[palette main]\nversion = 1\n", OT_ERR_PALETTE_SECTION_NAME, PALETTE_LINE },
@@ -47,7 +67,16 @@ static const load_case k_errors[] = {
 	{ HEAD "colour = red\n", OT_ERR_PALETTE_UNKNOWN_KEY, AFTER_HEAD_LINE },
 	{ HEAD "[ramp grey]\nshade = 161718\n", OT_ERR_PALETTE_UNKNOWN_KEY, GREY_SHADES_LINE },
 	{ "[palette]\n" GREY, OT_ERR_PALETTE_MISSING_KEY, PALETTE_LINE },
-	{ HEAD "[ramp grey]\n", OT_ERR_PALETTE_MISSING_KEY, AFTER_HEAD_LINE },
+	{ HEAD "[faction west]\n", OT_ERR_PALETTE_MISSING_KEY, AFTER_HEAD_LINE },
+	{ HEAD "[faction west]\nshade = " WEST_SHADES "\n", OT_ERR_PALETTE_UNKNOWN_KEY, AFTER_HEAD_LINE + 1 },
+	{ HEAD "[faction]\nshades = " WEST_SHADES "\n", OT_ERR_PALETTE_SECTION_NAME, AFTER_HEAD_LINE },
+	{ HEAD "[ramp grey]\n", OT_ERR_PALETTE_RAMP, AFTER_HEAD_LINE },
+	{ HEAD "[ramp faction]\nfaction = west\nshades = " WEST_SHADES "\n", OT_ERR_PALETTE_RAMP, AFTER_HEAD_LINE },
+	{ TWO_RAMPS WEST, OT_ERR_PALETTE_FACTION, WHOLE_FILE_LINE },
+	{ PALETTE "[ramp ally]\nfaction = west\n", OT_ERR_PALETTE_FACTION, AFTER_PALETTE_LINE + 1 },
+	{ TWO_RAMPS "[ramp faction]\nfaction = north\n" WEST, OT_ERR_PALETTE_UNKNOWN_FACTION, FACTION_KEY_LINE },
+	{ TWO_RAMPS "[ramp faction]\nfaction = West\n" WEST, OT_ERR_TBL_VALUE, FACTION_KEY_LINE },
+	{ PALETTE "[faction east]\nshades = " GREY_SHADES "\n", OT_ERR_PALETTE_COLOR, AFTER_PALETTE_LINE + 1 },
 	{ "[palette]\nversion = 2\n", OT_ERR_PALETTE_VERSION, VERSION_LINE },
 	{ "[palette]\nversion = one\n", OT_ERR_TBL_VALUE, VERSION_LINE },
 	{ GREY MUD, OT_ERR_PALETTE_NO_PALETTE_SECTION, WHOLE_FILE_LINE },
@@ -61,7 +90,15 @@ static const load_case k_errors[] = {
 };
 
 static const uint32_t k_grey[] = { 0x161718, 0x2d3033, 0x45484e, 0x5c6168, 0x747a83, 0x8e949b, 0xa9adb3, 0xc4c6ca };
+static const ramp_case k_ramps[] = {
+	{ MODEL("ramp = grey\npattern = solid\n"), OT_OK, "" },
+	{ MODEL("ramp = faction\npattern = camo\npattern_ramp = grey\n"), OT_OK, "" },
+	{ MODEL("ramp = olive\npattern = solid\n"), OT_ERR_MODEL_UNKNOWN_RAMP, "olive" },
+	{ MODEL("ramp = faction\npattern = camo\npattern_ramp = rust\n"), OT_ERR_MODEL_UNKNOWN_RAMP, "rust" },
+};
+
 static const uint32_t k_mud[] = { 0x171412, 0x2e2822, 0x453c32, 0x5d4f42, 0x746352, 0x8c7761, 0xa18a74, 0xb19e8b };
+static const uint32_t k_west[] = { 0x060a0e, 0x0e1621, 0x162233, 0x1e2f45, 0x263b58, 0x2d486a, 0x35547c, 0x3d618f };
 
 static ot_err load(const char *text, tracer_palette *palette, int32_t *line)
 {
@@ -101,12 +138,14 @@ static bool is_untouched(const void *object, size_t size)
 	return true;
 }
 
-static int write_ramps(char *text, int32_t ramps)
+static int write_palette(char *text, int32_t ramps, int32_t factions)
 {
-	int len = snprintf(text, FULL_TEXT, "%s", HEAD);
+	const int32_t plain_ramps = ramps - 1;
+	int len = snprintf(text, FULL_TEXT, "%s[ramp faction]\nfaction = s%d\n", HEAD, (int)plain_ramps);
 	uint32_t color = 1;
-	for (int32_t i = 0; i < ramps && len > 0 && len < FULL_TEXT; i++) {
-		len += snprintf(text + len, (size_t)(FULL_TEXT - len), "[ramp r%d]\nshades =", (int)i);
+	for (int32_t i = 0; i < plain_ramps + factions && len > 0 && len < FULL_TEXT; i++) {
+		const char *kind = i < plain_ramps ? "ramp" : "faction";
+		len += snprintf(text + len, (size_t)(FULL_TEXT - len), "[%s s%d]\nshades =", kind, (int)i);
 		for (int32_t s = 0; s < TRACER_SHADES && len > 0 && len < FULL_TEXT; s++) {
 			len += snprintf(text + len, (size_t)(FULL_TEXT - len), " %06x", (unsigned)color);
 			color++;
@@ -129,28 +168,47 @@ static int test_each_error_names_its_line(void)
 static int test_reads_the_ramps_in_file_order(void)
 {
 	tracer_palette palette;
-	OT_EXPECT_EQ_I64(load_ok(TWO_RAMPS, &palette), 0);
-	OT_EXPECT_EQ_I64(palette.ramp_count, TWO_RAMP_COUNT);
+	OT_EXPECT_EQ_I64(load_ok(PALETTE, &palette), 0);
+	OT_EXPECT_EQ_I64(palette.ramp_count, PALETTE_RAMPS);
 	OT_EXPECT(core_str_eq(palette.ramp_name[0], "grey"));
 	OT_EXPECT(core_str_eq(palette.ramp_name[1], "mud"));
+	OT_EXPECT(core_str_eq(palette.ramp_name[2], "faction"));
 	return 0;
 }
 
 static int test_master_is_transparent_then_every_ramp_s_shades(void)
 {
 	tracer_palette palette;
-	OT_EXPECT_EQ_I64(load_ok(TWO_RAMPS, &palette), 0);
-	OT_EXPECT_EQ_I64(palette.color_count, TRACER_FIRST_RAMP_COLOR + (TWO_RAMP_COUNT * TRACER_SHADES));
-	OT_EXPECT_EQ_I64(palette.color[TRACER_TRANSPARENT], 0);
+	OT_EXPECT_EQ_I64(load_ok(PALETTE, &palette), 0);
+	OT_EXPECT_EQ_I64(palette.color_count, TRACER_FIRST_RAMP_COLOR + (PALETTE_RAMPS * TRACER_SHADES));
 	OT_EXPECT(same_shades(&palette.color[TRACER_FIRST_RAMP_COLOR], k_grey));
-	OT_EXPECT(same_shades(&palette.color[MUD_FIRST_COLOR], k_mud));
+	OT_EXPECT(same_shades(&palette.color[SECOND_RAMP_FIRST_COLOR], k_mud));
+	OT_EXPECT(same_shades(&palette.color[THIRD_RAMP_FIRST_COLOR], k_west));
+	return 0;
+}
+
+static int test_loads_the_contract_example(void)
+{
+	tracer_palette palette;
+	OT_EXPECT_EQ_I64(load_ok(CONTRACT, &palette), 0);
+	OT_EXPECT_EQ_I64(palette.ramp_count, CONTRACT_RAMPS);
+	OT_EXPECT_EQ_I64(palette.color[TRACER_TRANSPARENT], 0);
+	OT_EXPECT(same_shades(&palette.color[SECOND_RAMP_FIRST_COLOR], k_west));
+	return 0;
+}
+
+static int test_reads_a_faction_written_before_its_ramp(void)
+{
+	tracer_palette palette;
+	OT_EXPECT_EQ_I64(load_ok(HEAD WEST GREY FACTION_RAMP, &palette), 0);
+	OT_EXPECT(same_shades(&palette.color[SECOND_RAMP_FIRST_COLOR], k_west));
 	return 0;
 }
 
 static int test_holds_31_ramps(void)
 {
 	char text[FULL_TEXT];
-	OT_EXPECT_EQ_I64(write_ramps(text, TRACER_MAX_RAMPS), 0);
+	OT_EXPECT_EQ_I64(write_palette(text, TRACER_MAX_RAMPS, 1), 0);
 	tracer_palette palette;
 	OT_EXPECT_EQ_I64(load_ok(text, &palette), 0);
 	OT_EXPECT_EQ_I64(palette.ramp_count, TRACER_MAX_RAMPS);
@@ -161,8 +219,24 @@ static int test_holds_31_ramps(void)
 static int test_rejects_a_32nd_ramp_past_256_colors(void)
 {
 	char text[FULL_TEXT];
-	OT_EXPECT_EQ_I64(write_ramps(text, TRACER_MAX_RAMPS + 1), 0);
+	OT_EXPECT_EQ_I64(write_palette(text, TRACER_MAX_RAMPS + 1, 1), 0);
 	const load_case past = { text, OT_ERR_PALETTE_FULL, 1 + (SECTION_LINES * (1 + TRACER_MAX_RAMPS)) };
+	return check_error(&past);
+}
+
+static int test_holds_8_factions(void)
+{
+	char text[FULL_TEXT];
+	OT_EXPECT_EQ_I64(write_palette(text, 1, TRACER_MAX_FACTIONS), 0);
+	tracer_palette palette;
+	return load_ok(text, &palette);
+}
+
+static int test_rejects_a_9th_faction(void)
+{
+	char text[FULL_TEXT];
+	OT_EXPECT_EQ_I64(write_palette(text, 1, TRACER_MAX_FACTIONS + 1), 0);
+	const load_case past = { text, OT_ERR_PALETTE_FULL, 1 + (SECTION_LINES * (1 + 1 + TRACER_MAX_FACTIONS)) };
 	return check_error(&past);
 }
 
@@ -176,13 +250,40 @@ static int test_an_error_leaves_the_palette_untouched(void)
 	return 0;
 }
 
+static int check_ramps(const tracer_palette *palette, const ramp_case *c)
+{
+	tracer_model model;
+	int32_t line = UNTOUCHED_LINE;
+	OT_EXPECT_EQ_I64(tracer_model_load(c->model, (int32_t)strlen(c->model), &model, &line), OT_OK);
+	core_str unknown_ramp = { .ptr = "", .len = 0 };
+	OT_EXPECT_EQ_I64(tracer_model_check_ramps(&model, palette, &unknown_ramp), c->err);
+	OT_EXPECT(core_str_eq(unknown_ramp, c->unknown_ramp));
+	return 0;
+}
+
+static int test_a_model_uses_only_the_palette_s_ramps(void)
+{
+	tracer_palette palette;
+	OT_EXPECT_EQ_I64(load_ok(CONTRACT, &palette), 0);
+	for (size_t i = 0; i < OT_TEST_COUNT(k_ramps); i++) {
+		const int64_t failed_case = check_ramps(&palette, &k_ramps[i]) == 0 ? NO_FAILED_CASE : (int64_t)i;
+		OT_EXPECT_EQ_I64(failed_case, NO_FAILED_CASE);
+	}
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_each_error_names_its_line),
 	OT_TEST_CASE(test_reads_the_ramps_in_file_order),
 	OT_TEST_CASE(test_master_is_transparent_then_every_ramp_s_shades),
+	OT_TEST_CASE(test_loads_the_contract_example),
+	OT_TEST_CASE(test_reads_a_faction_written_before_its_ramp),
 	OT_TEST_CASE(test_holds_31_ramps),
 	OT_TEST_CASE(test_rejects_a_32nd_ramp_past_256_colors),
+	OT_TEST_CASE(test_holds_8_factions),
+	OT_TEST_CASE(test_rejects_a_9th_faction),
 	OT_TEST_CASE(test_an_error_leaves_the_palette_untouched),
+	OT_TEST_CASE(test_a_model_uses_only_the_palette_s_ramps),
 };
 
 int main(void)

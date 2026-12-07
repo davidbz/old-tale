@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sprites import MAX_RAMPS, SHADES, TRANSPARENT, Problem, SpriteError, read_palette
+from sprites import MAX_FACTIONS, MAX_RAMPS, SHADES, TRANSPARENT, Problem, SpriteError, read_palette
 from tbl import Fault, TblError
 
 PALETTE = Path(__file__).resolve().parents[2] / "data" / "palette.tbl"
@@ -13,13 +13,13 @@ WEST_INDEX = 33
 NEW_SHADES = " ".join(f"0000{shade:02x}" for shade in range(1, SHADES + 1))
 
 
-def extra_ramp(ramp: int) -> str:
-    return (
-        f"[ramp extra{ramp}]\nshades = {' '.join(f'01{ramp:02x}{s:02x}' for s in range(SHADES))}\n"
-    )
+def extra(kind: str, number: int) -> str:
+    shades = " ".join(f"01{number:02x}{shade:02x}" for shade in range(SHADES))
+    return f"[{kind} extra{number}]\nshades = {shades}\n"
 
 
-EXTRA_RAMPS = "".join(extra_ramp(ramp) for ramp in range(MAX_RAMPS + 1 - len(RAMPS)))
+EXTRA_RAMPS = "".join(extra("ramp", number) for number in range(MAX_RAMPS + 1 - len(RAMPS)))
+EXTRA_FACTIONS = "".join(extra("faction", n) for n in range(MAX_FACTIONS + 1 - len(FACTIONS)))
 
 PALETTE_EDITS = [
     (Problem.VERSION, "version = 1", "version = 2"),
@@ -31,6 +31,7 @@ PALETTE_EDITS = [
     (Problem.FACTION, "[ramp snow]\n", "[ramp ally]\nfaction = east\n[ramp snow]\n"),
     (Problem.UNKNOWN, "faction = west", "faction = north"),
     (Problem.SIZE, "[ramp snow]\n", EXTRA_RAMPS + "[ramp snow]\n"),
+    (Problem.SIZE, "[faction west]\n", EXTRA_FACTIONS + "[faction west]\n"),
 ]
 
 

@@ -74,6 +74,10 @@ static bool is_parse_error(ot_err err)
 	case OT_ERR_PALETTE_NO_PALETTE_SECTION:
 	case OT_ERR_PALETTE_FULL:
 	case OT_ERR_PALETTE_COLOR:
+	case OT_ERR_PALETTE_RAMP:
+	case OT_ERR_PALETTE_FACTION:
+	case OT_ERR_PALETTE_UNKNOWN_FACTION:
+	case OT_ERR_MODEL_UNKNOWN_RAMP:
 		return false;
 	}
 	abort();
