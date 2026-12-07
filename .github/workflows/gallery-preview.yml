@@ -1,0 +1,131 @@
+name: gallery-preview
+
+# publish runs on workflow_run, from main's copy of this file, so a PR can't change
+# what handles its artifact; pull_request_target is banned (docs/BRIEF.md §9.5).
+# remove runs the PR's copy, like every pull_request job, and only for this
+# repository's branches, whose authors can already push a workflow.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  COMMENT_MARKER: "<!-- gallery-preview -->"
+
+jobs:
+  find-pr:
+    if: >-
+      github.event_name == 'workflow_run'
+      && github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+    steps:
+      - name: Find the open PR at this run's head
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          numbers="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+              -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" |
+            jq --arg sha "$HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" \
+              '.[] | select(.head.sha == $sha and .head.repo.full_name == $repo) | .number')"
+          if [[ -z "$numbers" ]]; then
+            echo "::notice::No open PR has $HEAD_SHA at its head, so there is nothing to preview."
+            exit 0
+          fi
+          [[ "$numbers" =~ ^[0-9]+$ ]] || { echo "::error::Expected one PR, got: $numbers"; exit 1; }
+          echo "number=$numbers" >>"$GITHUB_OUTPUT"
+
+  publish:
+    needs: find-pr
+    if: needs.find-pr.outputs.number
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    # Shared with remove, so a removal waits for a publish that's running.
+    concurrency:
+      group: gallery-preview-${{ needs.find-pr.outputs.number }}
+      cancel-in-progress: false
+    env:
+      PR: ${{ needs.find-pr.outputs.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assets
+          path: ${{ runner.temp }}/assets
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          tools/assets/publish_pages.sh publish "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "pr/$PR" "$RUNNER_TEMP/assets/gallery"
+
+      - name: Comment the link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          url="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/pr/$PR/"
+          body="$(printf '%s\nGallery preview for %s: %s\n' "$COMMENT_MARKER" "$HEAD_SHA" "$url")"
+          comments="repos/$GITHUB_REPOSITORY/issues/$PR/comments"
+          id="$(gh api --paginate "$comments" |
+            jq --slurp --arg marker "$COMMENT_MARKER" \
+              '[.[][] | select(.user.login == "github-actions[bot]" and (.body | startswith($marker))) | .id] | first // empty')"
+          if [[ -z "$id" ]]; then
+            gh api --method POST "$comments" -f body="$body" >/dev/null
+            exit 0
+          fi
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" >/dev/null
+
+  remove:
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: gallery-preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: remove
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh auth setup-git
+          tools/assets/publish_pages.sh remove "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "pr/$PR"

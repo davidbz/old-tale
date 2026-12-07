@@ -23,7 +23,7 @@ Settings → Actions → General:
 - [ ] Create the label `approved-exception`. Only you apply it; Claude Code is denied label commands locally (`.claude/settings.json`). The guardrail check (`tools/lint/guardrails.py`, written in M0) reads it.
 
 ## 4. Pages
-- [ ] Settings → Pages → Source: **GitHub Actions** (the gallery, balance reports, and golden-image diffs are published there)
+- [ ] Settings → Pages → Source: **Deploy from a branch**, branch **`gh-pages`**, folder **`/ (root)`**. The gallery is published there, `main`'s at the root and each PR's at `pr/<number>/` (`docs/ENGINEERING.md`), and later the balance reports. The branch appears after the first publish, so pick it once `pages.yml` has run on `main`.
 
 ## 5. Security
 - [ ] Turn on Dependabot alerts and Dependabot version updates (the agent adds `.github/dependabot.yml` for GitHub Actions in M0)
