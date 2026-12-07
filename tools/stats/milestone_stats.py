@@ -117,7 +117,7 @@ def _is_chat_review(comment: Json) -> bool:
     body = comment.get("body")
     if not isinstance(body, str):
         raise StatsError("body")
-    return body.startswith(CHAT_REVIEW_HEADING)
+    return body.lstrip().startswith(CHAT_REVIEW_HEADING)
 
 
 def parse_pr(data: Json, detail: Json) -> Pr:

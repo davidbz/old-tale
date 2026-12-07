@@ -96,6 +96,10 @@ class ParsePrTest(unittest.TestCase):
         del data["headRefName"]
         with self.assertRaises(StatsError):
             parse_pr(data, DETAIL)
+        for comment in ({"createdAt": stamp(9)}, {"body": "## Owner review (from chat)"}):
+            data = pr_json(1, "b", 9, 10, comments=[comment])
+            with self.assertRaises(StatsError):
+                parse_pr(data, DETAIL | {"comments": 1})
 
 
 class ParseRunsTest(unittest.TestCase):
