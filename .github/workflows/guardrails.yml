@@ -1,0 +1,50 @@
+name: guardrails
+
+# The guardrail check (docs/BRIEF.md §14). Pull requests only: a push to main
+# carries no labels, so it would fail on every merged exception. The labeled
+# and unlabeled events rerun it when the owner adds or removes
+# approved-exception.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: guardrails-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guardrails:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The script, guardrails.py, and CODEOWNERS all come from the merge base,
+      # so a PR can't weaken the check that judges it. A change to this file is
+      # itself a protected path that the owner reviews.
+      - name: guardrails
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          merge_base="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+          script="$RUNNER_TEMP/guardrails.sh"
+          if git cat-file -e "$merge_base:tools/lint/guardrails.sh" 2>/dev/null; then
+            git show "$merge_base:tools/lint/guardrails.sh" >"$script"
+          else
+            echo "::warning::tools/lint/guardrails.sh is new in this PR, so the PR's own copy runs"
+            cp tools/lint/guardrails.sh "$script"
+          fi
+          bash "$script" "$BASE_SHA" "$HEAD_SHA" "$LABELS"

@@ -57,6 +57,7 @@ tools/
 	lint/c_rules.py            banned functions, sim rules, NOLINT reasons
 	lint/prefixes.py           module prefixes, from Clang's syntax tree
 	lint/guardrails.py         §14 guardrail check
+	lint/guardrails.sh         gathers a PR's changes with git and runs it
 	lint/test_*.py             tests for the lint scripts, run by py_lint.sh
 	stats/milestone_stats.py
 third_party/VERSIONS.md      SDL3 version and checksum
