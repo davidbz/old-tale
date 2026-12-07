@@ -604,7 +604,7 @@ The usual way an AI-built project goes bad: a test fails, and the fix is to chan
   - `tests/golden/`, `tests/e2e/golden/`, `tests/fuzz/corpus/`.
   - `data/*.tbl` (balance values).
   - `CLAUDE.md`, `AGENTS.md`, `.claude/` (rules and settings), `docs/BRIEF.md`.
-- **Locally, Claude Code asks before editing** any protected path (`.claude/settings.json` ask rules), and it is blocked from force-pushing (other than `--force-with-lease` on its own branches), pushing to `main`, skipping hooks, and admin merges. CI and branch protection are still the real enforcement; the local rules only catch mistakes earlier.
+- **Locally, Claude Code is blocked** from force-pushing (other than `--force-with-lease` on its own branches), pushing to `main`, skipping hooks, admin merges, and label commands (`.claude/settings.json` deny rules). Edits to protected paths don't prompt locally, by the owner's choice. Each PR names the protected paths it changes in the PR template's "Protected paths changed" section, and the guardrail check below also flags them (from M0 PR 11). CI and branch protection are the real enforcement.
 - **Golden-image updates go in their own PR,** and only there. The PR shows the old and new images side by side (CI generates an HTML diff page) and explains why the change is intended.
 - **Guardrail check in CI** (`tools/lint/guardrails.py`). It fails a PR that does any of these:
   - adds a `NOLINT` or a `cppcheck-suppress`;

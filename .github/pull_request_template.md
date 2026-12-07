@@ -11,6 +11,9 @@
 ## Try it in the sandbox
 <!-- The steps to see the change. Write "None" when the change can't be seen. -->
 
+## Protected paths changed
+<!-- Each protected path this PR changes (.github/CODEOWNERS), and why. Write "None" when there are none. -->
+
 ## Bot-vs-bot numbers
 <!-- From M8 on: before and after numbers for any change to balance or unit behavior. -->
 

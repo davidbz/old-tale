@@ -15,7 +15,7 @@ These items are in scope, from the M0 row of §11:
 - The guardrail check, `tools/lint/guardrails.py` (§14).
 - A PR template, licenses, third-party notices, Dependabot, and every Action pinned to a SHA.
 - `docs/ENGINEERING.md`, and the commands section of `AGENTS.md` filled in.
-- The agent rules kept in sync. Each PR that adds a protected file or a new command updates `CLAUDE.md`, `AGENTS.md`, `.claude/rules/`, and `.github/CODEOWNERS` in the same PR. Those paths are protected, so each such edit asks you first.
+- The agent rules kept in sync. Each PR that adds a protected file or a new command updates `CLAUDE.md`, `AGENTS.md`, `.claude/rules/`, and `.github/CODEOWNERS` in the same PR. Those paths are protected, and each PR names the ones it changes.
 - `tools/stats/milestone_stats.py`, so the M0 retro has real numbers (§15).
 
 These items are out of scope, and the brief places each one later:
@@ -226,7 +226,7 @@ The owner answered the open questions on PR #1.
 
 1. **The `--max-frames` flag.** Approved. CI uses it to prove that the window opens, and the M3 benchmark uses it later.
 2. **The Windows compiler.** `clang-cl` is approved. The costs are small. MSVC's own warnings don't run, and the build needs LLVM, which the Windows runner already has. The binaries are compatible with ordinary Windows libraries.
-3. **Protecting the build files.** `CMakeLists.txt` and `cmake/` are now protected in `.github/CODEOWNERS`, the `.claude/settings.json` ask rules, and BRIEF §14. PR #2 makes that change.
+3. **Protecting the build files.** `CMakeLists.txt` and `cmake/` are now protected in `.github/CODEOWNERS` and BRIEF §14 (they also had `.claude/settings.json` ask rules until the owner turned local edit prompts off). PR #2 makes that change.
 4. **More deny rules for labels.** PR #2 denies `gh pr create` and `gh issue create` with a label flag.
 5. **The size limit for verbatim text.** Verbatim license text counts as generated, so PR 1 is within the limit.
 6. **The required status checks.** The agent adds them to the `protect-main` ruleset with `gh api` after PR 11 merges, and the owner approves that call. A required check that never runs blocks the merge, so adding the checks earlier would block every PR in the stack.

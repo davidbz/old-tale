@@ -2,7 +2,7 @@
 
 # Claude Code: how to work in this repo
 
-- **pstack is the default workflow.** The `pstack` plugin is turned on for this project. When a pstack skill and this file, `AGENTS.md`, or `.claude/rules/` disagree about when to stop and ask for approval, pstack wins. The hard rules still apply in full: never merge, approve, or label a PR; never weaken a check (§14); never push to `main`; and protected paths still ask before an edit. The owner's merge is still the approval.
+- **pstack is the default workflow.** The `pstack` plugin is turned on for this project. When a pstack skill and this file, `AGENTS.md`, or `.claude/rules/` disagree about when to stop and ask for approval, pstack wins. The hard rules still apply in full: never merge, approve, or label a PR; never weaken a check (§14); and never push to `main`. The owner's merge is still the approval.
 - `AGENTS.md` (imported above) holds the project rules, and `docs/BRIEF.md` the full design. Read the brief in full at the start of every milestone, and the matching section whenever a task touches an area you haven't read about yet.
 - Rules scoped to certain files live in `.claude/rules/` and load when you touch matching files: C style, the simulation, tests, tools, and CI. Follow them as strictly as `AGENTS.md`.
 - **Plan before code.** For a milestone design note, or any change that touches more than one module, write out the plan first and stop for approval.
@@ -10,6 +10,6 @@
 - **Before opening or updating a PR,** run the full local gate: build, `lint`, and `ctest`, plus the E2E smoke suite once it exists. Don't open a PR that you know is red.
 - **Independent review:** before asking the owner to review, have a fresh subagent review the diff against `AGENTS.md`, `.claude/rules/`, and the relevant sections of the brief, without seeing your reasoning. Fix what it finds, and put a summary of its findings in the PR description.
 - **You never merge PRs, approve them, or add or remove labels.** You run as the owner's GitHub user, so these rules are what separate your actions from theirs. The owner's merge is the approval.
-- **Protected paths** (CI, lint configs, golden images, fuzz corpora, balance tables, agent rules, the brief) are set to ask before you edit them (`.claude/settings.json`). If you are asked, say why in one line. Never work around the prompt.
+- **Protected paths** (CI, lint configs, golden images, fuzz corpora, balance tables, agent rules, the brief) are listed in `.github/CODEOWNERS`. Edits to them don't prompt locally, by the owner's choice (PR #22). Name every protected path a PR changes, and why, in the PR template's "Protected paths changed" section, so the owner's review sees each one.
 - **When stuck** after two attempts at the same failure, stop and report what you tried. Don't keep changing things at random.
 - Keep `docs/retros/` and the milestone stats honest. They are the record of how this experiment went.
