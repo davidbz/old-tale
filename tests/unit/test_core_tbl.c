@@ -12,6 +12,10 @@ enum {
 	SECTIONS = 4,
 	FIELDS = 8,
 	UNTOUCHED_LINE = 7,
+	UNTOUCHED = 7,
+	NO_FAILED_CASE = -1,
+	LIST = 3,
+	PAIR = 2,
 };
 
 typedef struct parsed {
@@ -27,6 +31,18 @@ typedef struct parse_case {
 	ot_err err;
 	int32_t line;
 } parse_case;
+
+typedef struct number_case {
+	const char *text;
+	ot_err err;
+	int64_t value;
+} number_case;
+
+typedef struct color_case {
+	const char *text;
+	ot_err err;
+	uint32_t value;
+} color_case;
 
 static ot_err parse_len(const char *text, int32_t len, parsed *out)
 {
@@ -80,6 +96,67 @@ static const parse_case k_parse_errors[] = {
 	{ "[a]\na = 1\nb = 1\nc = 1\nd = 1\ne = 1\nf = 1\ng = 1\nh = 1\ni = 1\n", -1, OT_ERR_TBL_FULL, 10 },
 };
 
+static const number_case k_ints[] = {
+	{ "0", OT_OK, 0 },
+	{ "-42", OT_OK, -42 },
+	{ "9223372036854775807", OT_OK, INT64_MAX },
+	{ "9223372036854775808", OT_ERR_TBL_RANGE, 0 },
+	{ "-9223372036854775807", OT_OK, -INT64_MAX },
+	{ "-9223372036854775808", OT_ERR_TBL_RANGE, 0 },
+	{ "", OT_ERR_TBL_VALUE, 0 },
+	{ "-", OT_ERR_TBL_VALUE, 0 },
+	{ "-0", OT_ERR_TBL_VALUE, 0 },
+	{ "01", OT_ERR_TBL_VALUE, 0 },
+	{ "1.5", OT_ERR_TBL_VALUE, 0 },
+	{ "+1", OT_ERR_TBL_VALUE, 0 },
+	{ "1 ", OT_ERR_TBL_VALUE, 0 },
+	{ "x", OT_ERR_TBL_VALUE, 0 },
+};
+
+static const number_case k_decimals[] = {
+	{ "4.6", OT_OK, 46000 },
+	{ "-1.15", OT_OK, -11500 },
+	{ "-0.0005", OT_OK, -5 },
+	{ "1", OT_OK, 10000 },
+	{ "0.50", OT_OK, 5000 },
+	{ "922337203685477", OT_OK, 9223372036854770000 },
+	{ "922337203685478", OT_ERR_TBL_RANGE, 0 },
+	{ "922337203685477.5807", OT_OK, INT64_MAX },
+	{ "922337203685477.5808", OT_ERR_TBL_RANGE, 0 },
+	{ "922337203685477.9999", OT_ERR_TBL_RANGE, 0 },
+	{ "-922337203685477.5807", OT_OK, -INT64_MAX },
+	{ "-922337203685477.5808", OT_ERR_TBL_RANGE, 0 },
+	{ "0.5", OT_OK, 5000 },
+	{ "00.5", OT_ERR_TBL_VALUE, 0 },
+	{ "-0.0000", OT_ERR_TBL_VALUE, 0 },
+	{ "", OT_ERR_TBL_VALUE, 0 },
+	{ "1.", OT_ERR_TBL_VALUE, 0 },
+	{ ".5", OT_ERR_TBL_VALUE, 0 },
+	{ "+1", OT_ERR_TBL_VALUE, 0 },
+	{ "01.5", OT_ERR_TBL_VALUE, 0 },
+	{ "1.23456", OT_ERR_TBL_VALUE, 0 },
+	{ "-0", OT_ERR_TBL_VALUE, 0 },
+	{ "-0.0", OT_ERR_TBL_VALUE, 0 },
+	{ "1.2.3", OT_ERR_TBL_VALUE, 0 },
+	{ "1.x", OT_ERR_TBL_VALUE, 0 },
+	{ "1e3", OT_ERR_TBL_VALUE, 0 },
+};
+
+static const color_case k_colors[] = {
+	{ "161718", OT_OK, 0x161718 },
+	{ "ff8c1a", OT_OK, 0xff8c1a },
+	{ "000000", OT_OK, 0 },
+	{ "16171", OT_ERR_TBL_VALUE, 0 },
+	{ "1617181", OT_ERR_TBL_VALUE, 0 },
+	{ "FF8C1A", OT_ERR_TBL_VALUE, 0 },
+	{ "#16171", OT_ERR_TBL_VALUE, 0 },
+	{ "gg0000", OT_ERR_TBL_VALUE, 0 },
+};
+
+static const char *const k_bad_lists[] = { "1 2", "1 2 3 4", "1  2 3", " 1 2 3", "1 2 3 ", "1 2 x" };
+static const int64_t k_decimal_list[LIST] = { 46000, -24000, 0 };
+static const int64_t k_int_list[LIST] = { 56, -14, 0 };
+static const uint32_t k_color_list[LIST] = { 0x161718, 0xff8c1a, 0 };
 static const char *const k_bad_names[] = { "", "Light", "a b", "a-b" };
 
 static int parse_text(const char *text, parsed *out)
@@ -213,6 +290,111 @@ static int test_checks_names(void)
 	return 0;
 }
 
+static int check_number(const number_case *c, ot_err (*read)(core_str, int64_t *))
+{
+	int64_t value = UNTOUCHED;
+	OT_EXPECT_EQ_I64(read(str(c->text), &value), c->err);
+	OT_EXPECT_EQ_I64(value, c->err == OT_OK ? c->value : UNTOUCHED);
+	return 0;
+}
+
+static int test_reads_integers(void)
+{
+	for (size_t i = 0; i < OT_TEST_COUNT(k_ints); i++) {
+		const int64_t failed_case = check_number(&k_ints[i], core_tbl_int) == 0 ? NO_FAILED_CASE : (int64_t)i;
+		OT_EXPECT_EQ_I64(failed_case, NO_FAILED_CASE);
+	}
+	return 0;
+}
+
+static int test_reads_decimals_scaled_by_ten_thousand(void)
+{
+	for (size_t i = 0; i < OT_TEST_COUNT(k_decimals); i++) {
+		const int64_t failed_case = check_number(&k_decimals[i], core_tbl_decimal) == 0 ? NO_FAILED_CASE : (int64_t)i;
+		OT_EXPECT_EQ_I64(failed_case, NO_FAILED_CASE);
+	}
+	return 0;
+}
+
+static int check_color(const color_case *c)
+{
+	uint32_t value = UNTOUCHED;
+	OT_EXPECT_EQ_I64(core_tbl_color(str(c->text), &value), c->err);
+	OT_EXPECT_EQ_I64(value, c->err == OT_OK ? c->value : UNTOUCHED);
+	return 0;
+}
+
+static int test_reads_colors(void)
+{
+	for (size_t i = 0; i < OT_TEST_COUNT(k_colors); i++) {
+		const int64_t failed_case = check_color(&k_colors[i]) == 0 ? NO_FAILED_CASE : (int64_t)i;
+		OT_EXPECT_EQ_I64(failed_case, NO_FAILED_CASE);
+	}
+	return 0;
+}
+
+static int test_reads_a_list_of_decimals(void)
+{
+	int64_t numbers[LIST] = { 0 };
+	OT_EXPECT_EQ_I64(core_tbl_decimals(str("4.6 -2.4 0"), numbers, LIST), OT_OK);
+	OT_EXPECT(memcmp(numbers, k_decimal_list, sizeof(numbers)) == 0);
+	return 0;
+}
+
+static int test_reads_a_list_of_integers(void)
+{
+	int64_t numbers[LIST] = { 0 };
+	OT_EXPECT_EQ_I64(core_tbl_ints(str("56 -14 0"), numbers, LIST), OT_OK);
+	OT_EXPECT(memcmp(numbers, k_int_list, sizeof(numbers)) == 0);
+	return 0;
+}
+
+static int test_reads_a_list_of_colors(void)
+{
+	uint32_t colors[LIST] = { 0 };
+	OT_EXPECT_EQ_I64(core_tbl_colors(str("161718 ff8c1a 000000"), colors, LIST), OT_OK);
+	OT_EXPECT(memcmp(colors, k_color_list, sizeof(colors)) == 0);
+	return 0;
+}
+
+static int check_bad_list(const char *text)
+{
+	int64_t numbers[LIST] = { UNTOUCHED, UNTOUCHED, UNTOUCHED };
+	uint32_t colors[LIST] = { UNTOUCHED, UNTOUCHED, UNTOUCHED };
+	OT_EXPECT_EQ_I64(core_tbl_decimals(str(text), numbers, LIST), OT_ERR_TBL_VALUE);
+	OT_EXPECT_EQ_I64(core_tbl_ints(str(text), numbers, LIST), OT_ERR_TBL_VALUE);
+	OT_EXPECT_EQ_I64(numbers[0], UNTOUCHED);
+	OT_EXPECT_EQ_I64(core_tbl_colors(str(text), colors, LIST), OT_ERR_TBL_VALUE);
+	OT_EXPECT_EQ_I64(colors[0], UNTOUCHED);
+	return 0;
+}
+
+static int test_a_list_reports_an_item_out_of_range(void)
+{
+	int64_t numbers[PAIR] = { UNTOUCHED, UNTOUCHED };
+	OT_EXPECT_EQ_I64(core_tbl_ints(str("1 99999999999999999999"), numbers, PAIR), OT_ERR_TBL_RANGE);
+	OT_EXPECT_EQ_I64(numbers[0], UNTOUCHED);
+	return 0;
+}
+
+static int test_reads_a_list_of_one(void)
+{
+	int64_t number = UNTOUCHED;
+	OT_EXPECT_EQ_I64(core_tbl_ints(str("3"), &number, 1), OT_OK);
+	OT_EXPECT_EQ_I64(number, LIST);
+	OT_EXPECT_EQ_I64(core_tbl_ints(str(""), &number, 1), OT_ERR_TBL_VALUE);
+	return 0;
+}
+
+static int test_rejects_a_list_of_the_wrong_shape(void)
+{
+	for (size_t i = 0; i < OT_TEST_COUNT(k_bad_lists); i++) {
+		const int64_t failed_case = check_bad_list(k_bad_lists[i]) == 0 ? NO_FAILED_CASE : (int64_t)i;
+		OT_EXPECT_EQ_I64(failed_case, NO_FAILED_CASE);
+	}
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_each_parse_error_names_its_line),
 	OT_TEST_CASE(test_an_error_leaves_the_table_empty),
@@ -225,6 +407,15 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_allows_one_key_in_two_sections),
 	OT_TEST_CASE(test_accepts_empty_text),
 	OT_TEST_CASE(test_checks_names),
+	OT_TEST_CASE(test_reads_integers),
+	OT_TEST_CASE(test_reads_decimals_scaled_by_ten_thousand),
+	OT_TEST_CASE(test_reads_colors),
+	OT_TEST_CASE(test_reads_a_list_of_decimals),
+	OT_TEST_CASE(test_reads_a_list_of_integers),
+	OT_TEST_CASE(test_reads_a_list_of_colors),
+	OT_TEST_CASE(test_rejects_a_list_of_the_wrong_shape),
+	OT_TEST_CASE(test_a_list_reports_an_item_out_of_range),
+	OT_TEST_CASE(test_reads_a_list_of_one),
 };
 
 int main(void)

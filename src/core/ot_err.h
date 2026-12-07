@@ -21,6 +21,7 @@ typedef enum ot_err {
 	OT_ERR_TBL_DUPLICATE_KEY,
 	OT_ERR_TBL_FULL,
 	OT_ERR_TBL_VALUE,
+	OT_ERR_TBL_RANGE,
 } ot_err;
 
 _Static_assert(OT_OK == 0, "OT_OK must be 0 so that `if (err)` means failure");

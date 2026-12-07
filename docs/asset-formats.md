@@ -1,15 +1,16 @@
 # Asset formats
 
-These are the files that pass between the asset models (Python), the sprite tracer (C), and the gallery and game that read the tracer's output. Every file uses the text-table format of ADR 0007. A reader rejects an unknown section kind, an unknown key, a missing required key, and a value of the wrong type. `[item]`, `[model]`, and `[sheet]` take no name. Every other section requires one.
+These are the files that pass between the asset models (Python), the sprite tracer (C), and the gallery and game that read the tracer's output. Every file uses the text-table format of ADR 0007. A reader rejects an unknown section kind, an unknown key, a missing required key, and a value of the wrong type. `src/core/tbl.h` reads each type in C. A value out of range is `OT_ERR_TBL_RANGE`, and any other bad value is `OT_ERR_TBL_VALUE`. Only Python reads lists of names today. The C reader for them comes with the game's manifest loader in M2. `[item]`, `[model]`, and `[sheet]` take no name. Every other section requires one.
 
 ## Value types
 
 | Type | Grammar |
 |---|---|
 | name | `a` to `z`, `0` to `9`, and `_`, at least one character |
-| integer | `-?[0-9]+`, with no leading zero and no `-0` |
-| decimal | `-?[0-9]+(\.[0-9]{1,4})?`, with no leading zero in the whole part and no `-0`. `1` and `-1.15` are decimals. `+1`, `.5`, and `1.` are not. |
-| list | Values of one type, separated by single spaces, with a fixed count where the table gives one |
+| integer | `-?[0-9]+`, with no leading zero and no `-0`, from `-INT64_MAX` to `INT64_MAX` |
+| decimal | `-?[0-9]+(\.[0-9]{1,4})?`, with no leading zero in the whole part and no `-0`. `1` and `-1.15` are decimals. `+1`, `.5`, and `1.` are not. Read as an integer times 10⁴, in the same range. |
+| color | 6 lowercase hex digits, such as `161718` |
+| list | 1 to 32 values of one type, separated by single spaces. The table gives the count, or the rule that fixes it. |
 
 ## Coordinates
 
@@ -55,7 +56,7 @@ loop = 0
 | `[layer NAME]` | `parent` | name | Another layer, or `none`. |
 | | `mount` | name | Required when `parent` isn't `none`: the parent's `mount` point that this layer's anchor sits on. |
 | `[variant NAME]` | one key per layer | list of names | The layer's animations in this variant. A layer drawn in the variant has a key here. |
-| `[animation NAME]` | `frame_ms` | list of integers | Each frame's duration in milliseconds. The count equals the frame count of every sheet of this animation. |
+| `[animation NAME]` | `frame_ms` | list of integers | Each frame's duration in milliseconds, above 0. The count equals the frame count of every sheet of this animation, from 1 to 32. |
 | | `loop` | integer | `1` when the animation repeats, `0` when it plays once. |
 
 The game advances `move` by the distance a unit travels, not by time. `frame_ms` only sets the gallery's playback speed for it.
@@ -146,7 +147,7 @@ d01 = 4 -14
 |---|---|---|---|
 | `[sheet]` | `version` | integer | `1` |
 | | `directions` | integer | `32` |
-| | `frames` | integer | The number of rows, 1 or more. |
+| | `frames` | integer | The number of rows, from 1 to 32. |
 | | `cell` | 2 integers | A cell's width and height in pixels. |
 | | `anchor` | 2 integers | A pixel, counted from the cell's top-left corner with `+y` down. The tracer shifts the projection so that the model's origin falls on this pixel's top-left corner, in every cell. |
 | `[point NAME]` | `kind` | name | As in the model file. |

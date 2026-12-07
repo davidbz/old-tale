@@ -15,7 +15,14 @@ Every text file that our C code reads uses the §13 format, and one parser reads
 - **Lines.** A file is a list of lines, separated by LF. An empty line is skipped. A carriage return, a NUL byte, and any other byte below `0x20` or equal to `0x7f` are errors, so a tab is an error too. Bytes from `0x80` up pass, so a value can hold UTF-8 text.
 - **Sections.** `[kind]` or `[kind name]`. A kind and a name use `a` to `z`, `0` to `9`, and `_`. The same kind and name twice is an error.
 - **Fields.** `key = value`, with exactly one space on each side of `=`. The value is not empty and doesn't start or end with a space. Inside a value, `=` and `[` are ordinary characters. A field before the first section is an error, and so is a key that appears twice in one section.
-- **Values.** The consumer reads each value with a typed getter: a name, an integer, a decimal, a list of decimals, a color, or a list of colors. A decimal has at most 4 fraction digits and is read as an integer times 10⁴, so it parses to the same number on every platform. A color is 6 lowercase hex digits. List items are separated by one space, and the count must match exactly.
+- **Values.** The consumer reads each value with a typed getter:
+  - a name: `a` to `z`, `0` to `9`, and `_`;
+  - an integer: `-?[0-9]+`, with no leading zero and no `-0`;
+  - a decimal: `-?[0-9]+(\.[0-9]{1,4})?`, with the same rules for its whole part, read as an integer times 10⁴ so it parses to the same number on every platform;
+  - a color: 6 lowercase hex digits;
+  - a list of integers, decimals, or colors, separated by single spaces, with a count that must match exactly, from 1 to 32.
+
+  Integers and scaled decimals range from `-INT64_MAX` to `INT64_MAX`, so `INT64_MIN` is out of range. A value out of range is `OT_ERR_TBL_RANGE`, and any other bad value is `OT_ERR_TBL_VALUE`. A getter writes its output only on `OT_OK`. The count of a list comes from the code that reads it, never from the file, so a count outside 1 to 32 is a programming error and fails an `assert`.
 - **No allocation.** The parser fills two arrays the caller passes in, sections and fields. Every key and value is a view into the caller's text, a `core_str` from `src/core/str.h`. A full array is an error.
 - **All or nothing.** On any error the table holds no sections or fields, so a loader can't read part of a bad file.
 - **Every error is its own `ot_err`**, and a parse error gives its line number.

@@ -1,8 +1,10 @@
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "core/ot_err.h"
 #include "core/str.h"
@@ -15,6 +17,9 @@ enum {
 	SENTINEL_LINE = -7,
 	FIRST_PRINTABLE = 0x20,
 	DELETE = 0x7f,
+	COLOR_MAX = 0xffffff,
+	INT_TEXT_SIZE = 24,
+	SENTINEL_VALUE = 0x5a5a5a5a,
 };
 
 static void fail(const char *check, ot_err err)
@@ -44,6 +49,7 @@ static bool is_parse_error(ot_err err)
 	case OT_ERR_ARGS:
 	case OT_ERR_PLATFORM:
 	case OT_ERR_TBL_VALUE:
+	case OT_ERR_TBL_RANGE:
 		return false;
 	}
 	abort();
@@ -94,6 +100,60 @@ static void check_field(const core_tbl_field *field, int32_t *line, const uint8_
 	*line = field->line;
 }
 
+static void check_getter(ot_err err)
+{
+	if (err != OT_OK && err != OT_ERR_TBL_VALUE && err != OT_ERR_TBL_RANGE) {
+		fail("a getter returns only OT_OK, OT_ERR_TBL_VALUE, or OT_ERR_TBL_RANGE", err);
+	}
+}
+
+static void check_colors(core_str value, int32_t count)
+{
+	uint32_t colors[CORE_TBL_MAX_ITEMS];
+	const ot_err err = core_tbl_colors(value, colors, count);
+	check_getter(err);
+	for (int32_t i = 0; err == OT_OK && i < count; i++) {
+		if (colors[i] > COLOR_MAX) {
+			fail("a color fits in 24 bits", err);
+		}
+	}
+}
+
+static void check_int_and_decimal(core_str value)
+{
+	int64_t integer = SENTINEL_VALUE;
+	int64_t decimal = SENTINEL_VALUE;
+	const ot_err int_err = core_tbl_int(value, &integer);
+	const ot_err decimal_err = core_tbl_decimal(value, &decimal);
+	check_getter(int_err);
+	check_getter(decimal_err);
+	if ((int_err != OT_OK && integer != SENTINEL_VALUE) || (decimal_err != OT_OK && decimal != SENTINEL_VALUE)) {
+		fail("a failed getter leaves its output untouched", int_err);
+	}
+	if (int_err != OT_OK) {
+		return;
+	}
+	char printed[INT_TEXT_SIZE];
+	(void)snprintf(printed, sizeof(printed), "%" PRId64, integer);
+	if (strlen(printed) != (size_t)value.len || memcmp(printed, value.ptr, (size_t)value.len) != 0) {
+		fail("an integer reads back as exactly its text", int_err);
+	}
+	if (decimal_err == OT_OK && decimal / CORE_TBL_DECIMAL_SCALE != integer) {
+		fail("a whole decimal is the integer times the scale", decimal_err);
+	}
+}
+
+static void check_value(core_str value)
+{
+	int64_t numbers[CORE_TBL_MAX_ITEMS];
+	check_int_and_decimal(value);
+	for (int32_t count = 1; count <= CORE_TBL_MAX_ITEMS; count++) {
+		check_getter(core_tbl_ints(value, numbers, count));
+		check_getter(core_tbl_decimals(value, numbers, count));
+		check_colors(value, count);
+	}
+}
+
 static void check_tables(const core_tbl *tbl, const uint8_t *data, size_t size)
 {
 	int32_t fields = 0;
@@ -108,6 +168,7 @@ static void check_tables(const core_tbl *tbl, const uint8_t *data, size_t size)
 	int32_t field_line = 0;
 	for (int32_t f = 0; f < tbl->field_count; f++) {
 		check_field(&tbl->fields[f], &field_line, data, size);
+		check_value(tbl->fields[f].value);
 	}
 }
 
