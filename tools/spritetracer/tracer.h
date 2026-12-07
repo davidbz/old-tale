@@ -21,6 +21,12 @@ enum {
 	TRACER_MAX_COLORS = 256,
 	TRACER_MAX_RAMPS = (TRACER_MAX_COLORS - TRACER_FIRST_RAMP_COLOR) / TRACER_SHADES,
 	TRACER_MAX_FACTIONS = 8,
+	TRACER_DIRECTIONS = 32,
+	TRACER_SAMPLES_PER_SIDE = 4,
+	TRACER_SAMPLES = TRACER_SAMPLES_PER_SIDE * TRACER_SAMPLES_PER_SIDE,
+	/* Sample rays start this far before the plane through the model origin, so
+	 * geometry farther than this toward the camera renders wrong. */
+	TRACER_CAMERA_DISTANCE_M = 1000,
 };
 
 extern const char k_tracer_fire_ramp[];
@@ -109,6 +115,28 @@ typedef struct tracer_hit {
 	tracer_vec3 normal;
 } tracer_hit;
 
+/* Direction d turns the model d × 11.25° clockwise from map north, seen from
+ * above (docs/asset-formats.md). */
+typedef struct tracer_turn {
+	double cosine;
+	double sine;
+} tracer_turn;
+
+/* Pixels from the projected model origin, with +y down. */
+typedef struct tracer_vec2 {
+	double x;
+	double y;
+} tracer_vec2;
+
+/* A model-space point p projects to (right · p, down · p). view is the unit
+ * direction into the screen. */
+typedef struct tracer_camera {
+	tracer_turn turn;
+	tracer_vec3 right;
+	tracer_vec3 down;
+	tracer_vec3 view;
+} tracer_camera;
+
 /* Reads a model file (docs/asset-formats.md). Names are views into text, so
  * text must outlive out. On failure, out is untouched and *error_line is the
  * 1-based line at fault, or 1 when the file lacks its [model] section or a
@@ -142,5 +170,22 @@ OT_MUST_USE ot_err tracer_png_save(
  * surface hits it. Writes out only on a hit. ray->dir has a length squared
  * above 0. */
 bool tracer_part_hit(const tracer_model *model, int32_t part, const tracer_ray *ray, tracer_hit *out);
+
+/* The orthographic camera of every direction, 30° above the ground
+ * (docs/art-direction.md). The turns are the correctly rounded cosines and
+ * sines, the same bits on every platform. */
+void tracer_cameras_init(tracer_camera out[TRACER_DIRECTIONS]);
+
+tracer_vec2 tracer_project(const tracer_camera *camera, tracer_vec3 point);
+
+/* The point that projects to screen, depth meters along view from the plane
+ * through the model origin. */
+tracer_vec3 tracer_unproject(const tracer_camera *camera, tracer_vec2 screen, double depth);
+
+/* The ray through sample 0 to TRACER_SAMPLES - 1 of the pixel x columns right
+ * of and y rows below the anchor pixel, whose top-left corner is the model
+ * origin. The samples are the centers of a 4 × 4 grid over the pixel, row by
+ * row. */
+tracer_ray tracer_sample_ray(const tracer_camera *camera, int32_t x, int32_t y, int32_t sample);
 
 #endif

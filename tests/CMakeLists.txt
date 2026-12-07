@@ -30,6 +30,9 @@ target_compile_definitions(test_tracer_png PRIVATE
   OT_OUT_DIR="${CMAKE_CURRENT_BINARY_DIR}"
 )
 
+ot_add_test(test_tracer_camera unit/test_tracer_camera.c)
+target_link_libraries(test_tracer_camera PRIVATE ot_tracer)
+
 foreach(case IN ITEMS "video;nosuchdriver;" "render;offscreen;nosuchdriver")
   list(GET case 0 name)
   list(GET case 1 video)
