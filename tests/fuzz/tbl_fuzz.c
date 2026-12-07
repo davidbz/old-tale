@@ -10,8 +10,11 @@
 #include "fuzz_target.h"
 
 enum {
-	SECTIONS = 32,
-	FIELDS = 128,
+	SECTIONS = 16,
+	FIELDS = 64,
+	SENTINEL_LINE = -7,
+	FIRST_PRINTABLE = 0x20,
+	DELETE = 0x7f,
 };
 
 static void fail(const char *check, ot_err err)
@@ -46,26 +49,75 @@ static bool is_parse_error(ot_err err)
 	abort();
 }
 
+static bool is_clean_value(core_str value)
+{
+	if (value.len == 0 || value.ptr[0] == ' ' || value.ptr[value.len - 1] == ' ') {
+		return false;
+	}
+	for (int32_t i = 0; i < value.len; i++) {
+		const unsigned char c = (unsigned char)value.ptr[i];
+		if (c < FIRST_PRINTABLE || c == DELETE) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static void check_section(
+	const core_tbl_section *section, int32_t first_field, int32_t *line, const uint8_t *data, size_t size)
+{
+	const bool named = (bool)(core_tbl_check_name(section->kind) == OT_OK &&
+		(section->name.len == 0 || core_tbl_check_name(section->name) == OT_OK));
+	if (!named || !inside(section->kind, data, size) || !inside(section->name, data, size)) {
+		fail("a section has a valid kind and name inside the input", OT_OK);
+	}
+	if (section->first_field != first_field || section->field_count < 0) {
+		fail("the fields of each section follow the previous section's", OT_OK);
+	}
+	if (section->line <= *line) {
+		fail("sections come in line order", OT_OK);
+	}
+	*line = section->line;
+}
+
+static void check_field(const core_tbl_field *field, int32_t *line, const uint8_t *data, size_t size)
+{
+	if (core_tbl_check_name(field->key) != OT_OK || !inside(field->key, data, size)) {
+		fail("a field has a valid key inside the input", OT_OK);
+	}
+	if (!inside(field->value, data, size) || !is_clean_value(field->value)) {
+		fail("a value is inside the input, not empty, and has no edge space or control byte", OT_OK);
+	}
+	if (field->line <= *line) {
+		fail("fields come in line order", OT_OK);
+	}
+	*line = field->line;
+}
+
 static void check_tables(const core_tbl *tbl, const uint8_t *data, size_t size)
 {
 	int32_t fields = 0;
+	int32_t section_line = 0;
 	for (int32_t s = 0; s < tbl->section_count; s++) {
-		const core_tbl_section *section = &tbl->sections[s];
-		if (section->first_field != fields || core_tbl_check_name(section->kind) != OT_OK ||
-			!inside(section->kind, data, size)) {
-			fail("sections are named and their fields follow each other", OT_OK);
-		}
-		fields += section->field_count;
+		check_section(&tbl->sections[s], fields, &section_line, data, size);
+		fields += tbl->sections[s].field_count;
 	}
 	if (fields != tbl->field_count) {
 		fail("the sections hold every field", OT_OK);
 	}
+	int32_t field_line = 0;
 	for (int32_t f = 0; f < tbl->field_count; f++) {
-		const core_tbl_field *field = &tbl->fields[f];
-		if (core_tbl_check_name(field->key) != OT_OK || !inside(field->value, data, size) || field->value.len == 0) {
-			fail("fields have a valid key and a value inside the input", OT_OK);
-		}
+		check_field(&tbl->fields[f], &field_line, data, size);
 	}
+}
+
+static int32_t line_count(const uint8_t *data, size_t size)
+{
+	int32_t lines = 1;
+	for (size_t i = 0; i < size; i++) {
+		lines += data[i] == '\n' ? 1 : 0;
+	}
+	return lines;
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
@@ -76,9 +128,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	core_tbl_section sections[SECTIONS];
 	core_tbl_field fields[FIELDS];
 	core_tbl tbl = { .sections = sections, .section_capacity = SECTIONS, .fields = fields, .field_capacity = FIELDS };
-	int32_t error_line = 0;
+	int32_t error_line = SENTINEL_LINE;
 	const ot_err err = core_tbl_parse((const char *)data, (int32_t)size, &tbl, &error_line);
 	if (err == OT_OK) {
+		if (error_line != SENTINEL_LINE) {
+			fail("OT_OK leaves error_line untouched", err);
+		}
 		check_tables(&tbl, data, size);
 		return 0;
 	}
@@ -88,7 +143,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	if (tbl.section_count != 0 || tbl.field_count != 0) {
 		fail("an error leaves the table empty", err);
 	}
-	if (error_line < 1 || (size_t)error_line > size + 1) {
+	if (error_line < 1 || error_line > line_count(data, size)) {
 		fail("an error names a line of the input", err);
 	}
 	return 0;
