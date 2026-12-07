@@ -62,6 +62,10 @@ static bool is_parse_error(ot_err err)
 	case OT_ERR_MODEL_KEY_NOT_ALLOWED:
 	case OT_ERR_MODEL_UNKNOWN_PATTERN:
 	case OT_ERR_MODEL_FIRE_CAMO:
+	case OT_ERR_MODEL_NO_PARTS:
+	case OT_ERR_MODEL_UNKNOWN_SHAPE:
+	case OT_ERR_MODEL_UNKNOWN_MATERIAL:
+	case OT_ERR_MODEL_TRANSFORM:
 		return false;
 	}
 	abort();

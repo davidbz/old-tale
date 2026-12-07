@@ -105,12 +105,12 @@ at = 0.2 0 1.15
 | | `shade` | integer | Required when `ramp` is `fire`, and not allowed otherwise: the one shade, from 0 to 7, that the material shows. |
 | `[part NAME]` | `shape` | name | `box`, `cylinder`, `ellipsoid`, or `wedge`. |
 | | `size` | 3 decimals | The full extents of the shape's bounding box along local x, y, and z. Each is above 0. A cylinder's axis is local z, and unequal x and y sizes make it elliptical. A wedge is its bounding box cut by the plane through the top edge at `x = -size_x / 2` and the bottom edge at `x = +size_x / 2`. |
-| | `transform` | 12 decimals | `r00 r01 r02 tx r10 r11 r12 ty r20 r21 r22 tz`, row by row. A local point maps to model space as `p_model = R · p_local + t`, with column vectors. The local origin is the center of the shape's bounding box. `R` is a rotation, written with four fraction digits. The tracer rejects a matrix whose determinant is 0 or less, and it transforms normals by the inverse transpose of `R`. |
+| | `transform` | 12 decimals | `r00 r01 r02 tx r10 r11 r12 ty r20 r21 r22 tz`, row by row. A local point maps to model space as `p_model = R · p_local + t`, with column vectors. The local origin is the center of the shape's bounding box. Python writes `R` from rotations, with four fraction digits, so it is close to orthonormal but not exactly. The tracer accepts any linear map that meets these rules, shear included. It rejects an entry of `R` below -1 or above 1. It computes the determinant of `R` exactly, on the entries as integers times 10⁴, and rejects a matrix whose determinant is 0 or less. It transforms normals by the inverse transpose of `R`. |
 | | `material` | name | A `[material]` of this file. |
 | `[point NAME]` | `kind` | name | `mount` for a child layer's pivot, `muzzle` for a gun's muzzle, or `fire` or `smoke` for an emitter. |
 | | `at` | 3 decimals | The position in model space. |
 
-A file has exactly one `[model]` section, at least one part, at most 32 materials, and at most 32 points. Python flattens the part hierarchy before it writes the file.
+A file has exactly one `[model]` section, from 1 to 64 parts, at most 32 materials, and at most 32 points. Python flattens the part hierarchy before it writes the file.
 
 The tracer sees one layer at a time, so Python checks the rules that span layers:
 

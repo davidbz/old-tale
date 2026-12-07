@@ -12,6 +12,13 @@
 #define HEADER "[model]\nversion = 1\nground = -1.15\n"
 #define PAINT_FIELDS "ramp = olive\npattern = solid\nseed = 17\nmud = 0.6\ndust = 0.3\nrust = 0.2\nscorch = 0\n"
 #define PAINT "[material paint]\n" PAINT_FIELDS
+#define IDENTITY "transform = 1 0 0 0 0 1 0 0 0 0 1 0\n"
+#define PART_FIELDS "shape = box\nsize = 4.6 2.4 1.1\n" IDENTITY "material = paint\n"
+#define HULL "[part hull]\n" PART_FIELDS
+#define BOX_HEAD HEADER PAINT "[part hull]\nshape = box\nsize = 1 1 1\n"
+#define TURNED_PART \
+	"[part hull]\nshape = box\nsize = 1 1 1\n" \
+	"transform = 0 -0.5 0 1 1 0 0 2 0 0 1 3\nmaterial = paint\n"
 #define POINT_FIELDS "kind = smoke\nat = 0 0 0\n"
 #define FLAME_HEAD HEADER "[material flame]\nramp = fire\npattern = solid\nseed = 1\n"
 #define OLIVE_HEAD HEADER "[material paint]\nramp = olive\npattern = solid\n"
@@ -19,6 +26,9 @@
 #define CONTRACT_MATERIAL \
 	"[material hull_paint]\nramp = faction\npattern = camo\npattern_ramp = olive\n" \
 	"seed = 17\nmud = 0.6\ndust = 0.3\nrust = 0.2\nscorch = 0\n\n"
+#define CONTRACT_PART \
+	"[part hull]\nshape = box\nsize = 4.6 2.4 1.1\n" \
+	"transform = 1 0 0 0 0 1 0 0 0 0 1 0.55\nmaterial = hull_paint\n\n"
 #define CONTRACT_POINT "[point turret_mount]\nkind = mount\nat = 0.2 0 1.15\n"
 
 enum {
@@ -28,9 +38,16 @@ enum {
 	FULL_TEXT = 8192,
 	HEADER_LINES = 3,
 	PAINT_LINES = 8,
+	PART_LINES = 5,
 	POINT_LINES = 3,
 	AFTER_HEADER_LINE = HEADER_LINES + 1,
 	AFTER_PAINT_LINE = AFTER_HEADER_LINE + PAINT_LINES,
+	PART_LINE = AFTER_PAINT_LINE,
+	SHAPE_LINE = PART_LINE + 1,
+	SIZE_LINE = PART_LINE + 2,
+	TRANSFORM_LINE = PART_LINE + 3,
+	MATERIAL_LINE = PART_LINE + 4,
+	AFTER_HULL_LINE = PART_LINE + PART_LINES,
 	FIRE_SHADE = 5,
 	FIRE_SEED = 3,
 	CONTRACT_SEED = 17,
@@ -59,6 +76,16 @@ static const load_case k_errors[] = {
 	{ HEADER "[point gun]\nkind = muzzle\n", OT_ERR_MODEL_MISSING_KEY, AFTER_HEADER_LINE },
 	{ "[model]\nversion = 2\nground = 0\n", OT_ERR_MODEL_VERSION, 2 },
 	{ CONTRACT_POINT, OT_ERR_MODEL_NO_MODEL_SECTION, 1 },
+	{ HEADER PAINT, OT_ERR_MODEL_NO_PARTS, 1 },
+	{ BOX_HEAD IDENTITY, OT_ERR_MODEL_MISSING_KEY, PART_LINE },
+	{ HEADER PAINT "[part hull]\nshape = cone\n", OT_ERR_MODEL_UNKNOWN_SHAPE, SHAPE_LINE },
+	{ HEADER PAINT "[part hull]\nshape = box\nsize = 1 0 1\n", OT_ERR_MODEL_RANGE, SIZE_LINE },
+	{ HEADER PAINT "[part hull]\nshape = box\nsize = 1 1 -0.5\n", OT_ERR_MODEL_RANGE, SIZE_LINE },
+	{ BOX_HEAD IDENTITY "material = steel\n", OT_ERR_MODEL_UNKNOWN_MATERIAL, MATERIAL_LINE },
+	{ BOX_HEAD "transform = 0 0 0 0 0 0 0 0 0 0 0 0\n", OT_ERR_MODEL_TRANSFORM, TRANSFORM_LINE },
+	{ BOX_HEAD "transform = 1 0 0 0 0 1 0 0 0 0 -1 0\n", OT_ERR_MODEL_TRANSFORM, TRANSFORM_LINE },
+	{ BOX_HEAD "transform = 0.1 0.2 0.3 0 0.4 0.5 0.6 0 0.7 0.8 0.9 0\n", OT_ERR_MODEL_TRANSFORM, TRANSFORM_LINE },
+	{ BOX_HEAD "transform = 1.0001 0 0 0 0 1 0 0 0 0 1 0\n", OT_ERR_MODEL_TRANSFORM, TRANSFORM_LINE },
 	{ HEADER "[point gun]\nkind = light\n", OT_ERR_MODEL_UNKNOWN_POINT_KIND, AFTER_HEADER_LINE + 1 },
 	{ HEADER PAINT "pattern_ramp = mud\n", OT_ERR_MODEL_KEY_NOT_ALLOWED, AFTER_PAINT_LINE },
 	{ HEADER PAINT "shade = 3\n", OT_ERR_MODEL_KEY_NOT_ALLOWED, AFTER_PAINT_LINE },
@@ -74,24 +101,34 @@ static const load_case k_errors[] = {
 	{ FLAME_HEAD "shade = 8\n", OT_ERR_MODEL_RANGE, 8 },
 	{ "[model]\nversion = one\nground = 0\n", OT_ERR_TBL_VALUE, 2 },
 	{ HEADER "[material paint]\nramp = Olive\n", OT_ERR_TBL_VALUE, 5 },
+	{ HEADER PAINT "[part hull]\nshape = box\nsize = 1 1\n", OT_ERR_TBL_VALUE, SIZE_LINE },
 	{ OLIVE_HEAD "seed = 99999999999999999999\n", OT_ERR_TBL_RANGE, 7 },
 	{ HEADER "[point gun]\nkind = muzzle\nat = 1 1\n", OT_ERR_TBL_VALUE, AFTER_HEADER_LINE + 2 },
 	{ HEADER CONTRACT_POINT CONTRACT_POINT, OT_ERR_TBL_DUPLICATE_SECTION, AFTER_HEADER_LINE + POINT_LINES },
+	{ HEADER PAINT HULL HULL, OT_ERR_TBL_DUPLICATE_SECTION, AFTER_HULL_LINE },
 };
 
 static const full_case k_full[] = {
+	{ HEADER PAINT, HEADER_LINES + PAINT_LINES, "part", PART_FIELDS, PART_LINES, TRACER_MAX_PARTS },
 	{ HEADER, HEADER_LINES, "material", PAINT_FIELDS, PAINT_LINES, TRACER_MAX_MATERIALS },
 	{ HEADER, HEADER_LINES, "point", POINT_FIELDS, POINT_LINES, TRACER_MAX_POINTS },
 };
 
-static const char k_example[] = CONTRACT_MODEL CONTRACT_MATERIAL CONTRACT_POINT;
+static const char k_example[] = CONTRACT_MODEL CONTRACT_MATERIAL CONTRACT_PART CONTRACT_POINT;
+static const tracer_vec3 k_example_half_size = { { 2.3, 1.2, 0.55 } };
 static const tracer_vec3 k_example_mount = { { 0.2, 0, 1.15 } };
 static const double k_example_ground = -1.15;
+static const double k_example_hull_height = 0.55;
 static const double k_example_weathering[TRACER_WEATHERING_COUNT] = { 0.6, 0.3, 0.2, 0 };
 static const double k_no_weathering[TRACER_WEATHERING_COUNT] = { 0 };
 
+static const char k_turned_text[] = HEADER PAINT TURNED_PART;
+static const tracer_affine k_turned_to_model = { { { 0, -0.5, 0, 1 }, { 1, 0, 0, 2 }, { 0, 0, 1, 3 } } };
+static const tracer_affine k_turned_from_model = { { { 0, 1, 0, -2 }, { -2, 0, 0, 2 }, { 0, 0, 1, -3 } } };
+
 static const char k_bad_point_text[] = HEADER "[point gun]\nkind = light\n";
-static const char k_fire_text[] = HEADER "[material paint]\nramp = fire\npattern = solid\nseed = 3\nshade = 5\n";
+static const char k_fire_text[] = HEADER "[material paint]\nramp = fire\npattern = solid\nseed = 3\nshade = 5\n" HULL;
+static const char k_late_material_text[] = HEADER "[part hull]\n" PART_FIELDS "[material lead]\n" PAINT_FIELDS PAINT;
 
 static ot_err load(const char *text, tracer_model *model, int32_t *line)
 {
@@ -119,6 +156,16 @@ static bool same_doubles(const double *a, const double *b, int32_t count)
 static bool same_vec3(tracer_vec3 a, tracer_vec3 b)
 {
 	return same_doubles(a.xyz, b.xyz, TRACER_AXES);
+}
+
+static bool same_affine(const tracer_affine *a, const tracer_affine *b)
+{
+	for (int32_t row = 0; row < TRACER_AXES; row++) {
+		if (!same_doubles(a->rows[row], b->rows[row], TRACER_AFFINE_COLUMNS)) {
+			return false;
+		}
+	}
+	return true;
 }
 
 static bool is_untouched(const void *object, size_t size)
@@ -200,6 +247,44 @@ static int test_reads_a_point(void)
 	return 0;
 }
 
+static int test_loads_the_contract_example(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load_ok(k_example, &model), 0);
+	OT_EXPECT_EQ_I64(model.part_count, 1);
+	OT_EXPECT_EQ_I64(model.material_count, 1);
+	OT_EXPECT_EQ_I64(model.point_count, 1);
+	return 0;
+}
+
+static int test_reads_a_part(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load_ok(k_example, &model), 0);
+	OT_EXPECT_EQ_I64(model.part_shape[0], TRACER_SHAPE_BOX);
+	OT_EXPECT_EQ_I64(model.part_material[0], 0);
+	OT_EXPECT(same_vec3(model.part_half_size[0], k_example_half_size));
+	OT_EXPECT(model.part_to_model[0].rows[TRACER_AXES - 1][TRACER_TRANSLATION] == k_example_hull_height);
+	return 0;
+}
+
+static int test_inverts_the_transform(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load_ok(k_turned_text, &model), 0);
+	OT_EXPECT(same_affine(&model.part_to_model[0], &k_turned_to_model));
+	OT_EXPECT(same_affine(&model.part_from_model[0], &k_turned_from_model));
+	return 0;
+}
+
+static int test_finds_a_material_written_after_its_part(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load_ok(k_late_material_text, &model), 0);
+	OT_EXPECT_EQ_I64(model.part_material[0], 1);
+	return 0;
+}
+
 static int test_reads_the_contract_ramps(void)
 {
 	tracer_model model;
@@ -235,7 +320,11 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_each_error_names_its_line),
 	OT_TEST_CASE(test_rejects_one_section_past_capacity),
 	OT_TEST_CASE(test_an_error_leaves_the_model_untouched),
+	OT_TEST_CASE(test_loads_the_contract_example),
 	OT_TEST_CASE(test_reads_the_ground),
+	OT_TEST_CASE(test_reads_a_part),
+	OT_TEST_CASE(test_inverts_the_transform),
+	OT_TEST_CASE(test_finds_a_material_written_after_its_part),
 	OT_TEST_CASE(test_reads_a_point),
 	OT_TEST_CASE(test_reads_the_contract_ramps),
 	OT_TEST_CASE(test_reads_the_contract_seed_and_weathering),
