@@ -14,6 +14,7 @@
       "Edit(/ruff.toml)",
       "Edit(/mypy.ini)",
       "Edit(/tools/lint/**)",
+      "Edit(/tools/requirements-lint.txt)",
       "Edit(/tests/golden/**)",
       "Edit(/tests/e2e/golden/**)",
       "Edit(/tests/fuzz/corpus/**)",

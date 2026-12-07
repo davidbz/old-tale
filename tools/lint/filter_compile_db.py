@@ -10,21 +10,24 @@ import json
 import sys
 from pathlib import Path
 
+# root, source-db, target-db, and at least one file.
+MIN_ARGS = 4
+
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 4:
+    if len(argv) < MIN_ARGS:
         print(__doc__, file=sys.stderr)
         return 2
     root, source_db, target_db, *files = argv
     wanted = {str(Path(root) / name) for name in files}
-    with open(source_db, encoding="utf-8") as source:
+    with Path(source_db).open(encoding="utf-8") as source:
         entries: list[dict[str, str]] = json.load(source)
     kept = [entry for entry in entries if entry["file"] in wanted]
     missing = sorted(wanted - {entry["file"] for entry in kept})
     if missing:
         print(f"not in {source_db}: {', '.join(missing)}", file=sys.stderr)
         return 1
-    with open(target_db, "w", encoding="utf-8") as target:
+    with Path(target_db).open("w", encoding="utf-8") as target:
         json.dump(kept, target, indent=1)
     return 0
 
