@@ -10,7 +10,29 @@
 #define COUNT(array) ((int32_t)(sizeof(array) / sizeof((array)[0])))
 
 static const char *const k_model_keys[] = { "version", "ground" };
+static const char *const k_material_keys[] = {
+	"ramp",
+	"pattern",
+	"pattern_ramp",
+	"seed",
+	"mud",
+	"dust",
+	"rust",
+	"scorch",
+	"shade",
+};
 static const char *const k_point_keys[] = { "kind", "at" };
+
+static const char *const k_patterns[] = {
+	[TRACER_PATTERN_SOLID] = "solid",
+	[TRACER_PATTERN_CAMO] = "camo",
+};
+static const char *const k_weathering[] = {
+	[TRACER_WEATHERING_MUD] = "mud",
+	[TRACER_WEATHERING_DUST] = "dust",
+	[TRACER_WEATHERING_RUST] = "rust",
+	[TRACER_WEATHERING_SCORCH] = "scorch",
+};
 
 static const char *const k_point_kinds[] = {
 	[TRACER_POINT_MOUNT] = "mount",
@@ -19,12 +41,16 @@ static const char *const k_point_kinds[] = {
 	[TRACER_POINT_SMOKE] = "smoke",
 };
 
+const char k_tracer_fire_ramp[] = "fire";
+
 enum {
 	MODEL_VERSION = 1,
+	SEED_MAX = INT32_MAX,
+	AMOUNT_MAX = CORE_TBL_DECIMAL_SCALE,
 	WHOLE_FILE_LINE = 1,
-	LARGEST_MODEL_SECTIONS = 1 + TRACER_MAX_POINTS,
+	LARGEST_MODEL_SECTIONS = 1 + TRACER_MAX_MATERIALS + TRACER_MAX_POINTS,
 	TABLE_SECTIONS = LARGEST_MODEL_SECTIONS + 1,
-	TABLE_FIELDS = TABLE_SECTIONS * COUNT(k_point_keys),
+	TABLE_FIELDS = TABLE_SECTIONS * COUNT(k_material_keys),
 };
 
 typedef struct loader {
@@ -68,6 +94,51 @@ static OT_MUST_USE ot_err require(loader *l, const core_tbl_section *section, co
 	}
 	l->line = field->line;
 	*value = field->value;
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err forbid(loader *l, const core_tbl_section *section, const char *key)
+{
+	const core_tbl_field *field = find_field(l, section, key);
+	if (field != NULL) {
+		l->line = field->line;
+		return OT_ERR_MODEL_KEY_NOT_ALLOWED;
+	}
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err read_name(loader *l, const core_tbl_section *section, const char *key, core_str *out)
+{
+	core_str value;
+	ot_err err = require(l, section, key, &value);
+	if (err != OT_OK) {
+		return err;
+	}
+	err = core_tbl_check_name(value);
+	if (err != OT_OK) {
+		return err;
+	}
+	*out = value;
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err read_bounded_int(
+	loader *l, const core_tbl_section *section, const char *key, int64_t max, int64_t *out)
+{
+	core_str value;
+	ot_err err = require(l, section, key, &value);
+	if (err != OT_OK) {
+		return err;
+	}
+	int64_t number = 0;
+	err = core_tbl_int(value, &number);
+	if (err != OT_OK) {
+		return err;
+	}
+	if (number < 0 || number > max) {
+		return OT_ERR_MODEL_RANGE;
+	}
+	*out = number;
 	return OT_OK;
 }
 
@@ -124,6 +195,99 @@ static OT_MUST_USE ot_err load_model(loader *l, const core_tbl_section *section)
 	return OT_OK;
 }
 
+static OT_MUST_USE ot_err load_pattern_ramp(loader *l, const core_tbl_section *section, int32_t material)
+{
+	if (l->model->material_pattern[material] == TRACER_PATTERN_SOLID) {
+		return forbid(l, section, "pattern_ramp");
+	}
+	core_str ramp;
+	const ot_err err = read_name(l, section, "pattern_ramp", &ramp);
+	if (err != OT_OK) {
+		return err;
+	}
+	if (core_str_eq(ramp, k_tracer_fire_ramp)) {
+		return OT_ERR_MODEL_FIRE_CAMO;
+	}
+	l->model->material_pattern_ramp[material] = ramp;
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err load_glow(loader *l, const core_tbl_section *section, int32_t material)
+{
+	for (int32_t w = 0; w < TRACER_WEATHERING_COUNT; w++) {
+		const ot_err err = forbid(l, section, k_weathering[w]);
+		if (err != OT_OK) {
+			return err;
+		}
+	}
+	int64_t shade = 0;
+	const ot_err err = read_bounded_int(l, section, "shade", TRACER_FIRE_SHADE_MAX, &shade);
+	if (err != OT_OK) {
+		return err;
+	}
+	l->model->material_fire_shade[material] = (int32_t)shade;
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err load_weathering(loader *l, const core_tbl_section *section, int32_t material)
+{
+	ot_err err = forbid(l, section, "shade");
+	if (err != OT_OK) {
+		return err;
+	}
+	for (int32_t w = 0; w < TRACER_WEATHERING_COUNT; w++) {
+		int64_t amount = 0;
+		err = read_decimals(l, section, k_weathering[w], &amount, 1);
+		if (err != OT_OK) {
+			return err;
+		}
+		if (amount < 0 || amount > AMOUNT_MAX) {
+			return OT_ERR_MODEL_RANGE;
+		}
+		l->model->material_weathering[material][w] = from_decimal(amount);
+	}
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err load_material(loader *l, const core_tbl_section *section)
+{
+	tracer_model *model = l->model;
+	if (model->material_count == TRACER_MAX_MATERIALS) {
+		return OT_ERR_MODEL_FULL;
+	}
+	const int32_t i = model->material_count;
+	ot_err err = read_name(l, section, "ramp", &model->material_ramp[i]);
+	if (err != OT_OK) {
+		return err;
+	}
+	int32_t pattern = 0;
+	err = read_choice(l, section, "pattern", k_patterns, COUNT(k_patterns), OT_ERR_MODEL_UNKNOWN_PATTERN, &pattern);
+	if (err != OT_OK) {
+		return err;
+	}
+	model->material_pattern[i] = (tracer_pattern)pattern;
+	const bool glows = core_str_eq(model->material_ramp[i], k_tracer_fire_ramp);
+	if (glows && pattern == TRACER_PATTERN_CAMO) {
+		return OT_ERR_MODEL_FIRE_CAMO;
+	}
+	err = load_pattern_ramp(l, section, i);
+	if (err != OT_OK) {
+		return err;
+	}
+	int64_t seed = 0;
+	err = read_bounded_int(l, section, "seed", SEED_MAX, &seed);
+	if (err != OT_OK) {
+		return err;
+	}
+	model->material_seed[i] = (uint32_t)seed;
+	err = glows ? load_glow(l, section, i) : load_weathering(l, section, i);
+	if (err != OT_OK) {
+		return err;
+	}
+	model->material_count++;
+	return OT_OK;
+}
+
 static OT_MUST_USE ot_err load_point(loader *l, const core_tbl_section *section)
 {
 	tracer_model *model = l->model;
@@ -153,6 +317,7 @@ static OT_MUST_USE ot_err load_point(loader *l, const core_tbl_section *section)
 
 static const section_schema k_schemas[] = {
 	{ "model", k_model_keys, load_model, COUNT(k_model_keys), false },
+	{ "material", k_material_keys, load_material, COUNT(k_material_keys), true },
 	{ "point", k_point_keys, load_point, COUNT(k_point_keys), true },
 };
 

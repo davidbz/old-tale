@@ -30,6 +30,10 @@ typedef enum ot_err {
 	OT_ERR_MODEL_NO_MODEL_SECTION,
 	OT_ERR_MODEL_FULL,
 	OT_ERR_MODEL_UNKNOWN_POINT_KIND,
+	OT_ERR_MODEL_RANGE,
+	OT_ERR_MODEL_KEY_NOT_ALLOWED,
+	OT_ERR_MODEL_UNKNOWN_PATTERN,
+	OT_ERR_MODEL_FIRE_CAMO,
 } ot_err;
 
 _Static_assert(OT_OK == 0, "OT_OK must be 0 so that `if (err)` means failure");

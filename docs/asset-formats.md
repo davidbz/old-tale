@@ -97,7 +97,7 @@ at = 0.2 0 1.15
 |---|---|---|---|
 | `[model]` | `version` | integer | `1` |
 | | `ground` | decimal | The height of the ground in model space. It is `0` for a hull. For a turret, it is minus the z of the parent's mount point, for example `-1.15`. Shadows fall on this plane. |
-| `[material NAME]` | `ramp` | name | A ramp of `data/palette.tbl`: `grey`, `mud`, `olive`, `rust`, `faction`, `fire`, or `snow`. |
+| `[material NAME]` | `ramp` | name | A `[ramp]` of `data/palette.tbl`. The tracer rejects a ramp that the palette lacks when it loads the palette. |
 | | `pattern` | name | `solid` or `camo`. It must be `solid` when `ramp` is `fire`. |
 | | `pattern_ramp` | name | Required for `camo`, and not allowed for `solid`: the ramp of the camo's second color. It can't be `fire`. |
 | | `seed` | integer | From 0 to 2147483647. Seeds the material's noise. |
@@ -110,7 +110,7 @@ at = 0.2 0 1.15
 | `[point NAME]` | `kind` | name | `mount` for a child layer's pivot, `muzzle` for a gun's muzzle, or `fire` or `smoke` for an emitter. |
 | | `at` | 3 decimals | The position in model space. |
 
-A file has exactly one `[model]` section, at least one part, any number of materials, and at most 32 points. Python flattens the part hierarchy before it writes the file.
+A file has exactly one `[model]` section, at least one part, at most 32 materials, and at most 32 points. Python flattens the part hierarchy before it writes the file.
 
 The tracer sees one layer at a time, so Python checks the rules that span layers:
 
