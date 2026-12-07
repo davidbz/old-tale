@@ -1,0 +1,22 @@
+[model]
+version = 1
+ground = -0.5
+
+[material paint]
+ramp = olive
+pattern = solid
+seed = 1
+mud = 0
+dust = 0
+rust = 0
+scorch = 0
+
+[part hull]
+shape = box
+size = 1 0.6 0.4
+transform = 1 0 0 0 0 1 0 0 0 0 1 0.2
+material = paint
+
+[point mount]
+kind = mount
+at = 0 0 0.4
