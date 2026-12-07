@@ -11,6 +11,22 @@ const char *ot_err_str(ot_err err)
 		return "OT_ERR_ARGS";
 	case OT_ERR_PLATFORM:
 		return "OT_ERR_PLATFORM";
+	case OT_ERR_TBL_SYNTAX:
+		return "OT_ERR_TBL_SYNTAX";
+	case OT_ERR_TBL_NUL:
+		return "OT_ERR_TBL_NUL";
+	case OT_ERR_TBL_CR:
+		return "OT_ERR_TBL_CR";
+	case OT_ERR_TBL_NO_SECTION:
+		return "OT_ERR_TBL_NO_SECTION";
+	case OT_ERR_TBL_DUPLICATE_SECTION:
+		return "OT_ERR_TBL_DUPLICATE_SECTION";
+	case OT_ERR_TBL_DUPLICATE_KEY:
+		return "OT_ERR_TBL_DUPLICATE_KEY";
+	case OT_ERR_TBL_FULL:
+		return "OT_ERR_TBL_FULL";
+	case OT_ERR_TBL_VALUE:
+		return "OT_ERR_TBL_VALUE";
 	}
 	abort();
 }

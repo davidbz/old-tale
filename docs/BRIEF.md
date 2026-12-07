@@ -322,7 +322,7 @@ platform (SDL3)  →  input → commands  →  SIMULATION  →  render snapshot 
 
 - 2.5D isometric view built from **pre-rendered sprites**, like Red Alert 2.
 - Draw order is sorted by depth. Effects are a separate layer (additive for flashes and fire, alpha for smoke).
-- Animated sprites come from sprite sheets with JSON or binary metadata produced by the asset pipeline.
+- Animated sprites come from sprite sheets with text-table metadata (§13, ADR 0007) produced by the asset pipeline.
 
 ### 4.5 Performance targets
 

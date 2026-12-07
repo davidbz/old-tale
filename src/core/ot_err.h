@@ -13,6 +13,14 @@ typedef enum ot_err {
 	OT_OK = 0,
 	OT_ERR_ARGS,
 	OT_ERR_PLATFORM,
+	OT_ERR_TBL_SYNTAX,
+	OT_ERR_TBL_NUL,
+	OT_ERR_TBL_CR,
+	OT_ERR_TBL_NO_SECTION,
+	OT_ERR_TBL_DUPLICATE_SECTION,
+	OT_ERR_TBL_DUPLICATE_KEY,
+	OT_ERR_TBL_FULL,
+	OT_ERR_TBL_VALUE,
 } ot_err;
 
 _Static_assert(OT_OK == 0, "OT_OK must be 0 so that `if (err)` means failure");

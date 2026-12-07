@@ -1,2 +1,6 @@
-# Fuzz inputs are binary: never convert their line endings, on any OS.
+*.tbl text eol=lf
+*.model text eol=lf
+*.sheet text eol=lf
+# Fuzz inputs are binary: never convert their line endings, on any OS. This line
+# comes last, so it overrides the text rules above for the corpus.
 tests/fuzz/corpus/** -text
