@@ -39,6 +39,13 @@ target_link_libraries(test_tracer_render PRIVATE ot_tracer)
 ot_add_test(test_tracer_material unit/test_tracer_material.c)
 target_link_libraries(test_tracer_material PRIVATE ot_tracer)
 
+ot_add_test(test_tracer_golden golden/test_tracer_golden.c)
+target_link_libraries(test_tracer_golden PRIVATE ot_tracer SDL3::SDL3)
+target_compile_definitions(test_tracer_golden PRIVATE
+  OT_PALETTE_PATH="${PROJECT_SOURCE_DIR}/data/palette.tbl"
+  OT_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden/tracer"
+)
+
 foreach(case IN ITEMS "video;nosuchdriver;" "render;offscreen;nosuchdriver")
   list(GET case 0 name)
   list(GET case 1 video)
