@@ -137,6 +137,16 @@ typedef struct tracer_camera {
 	tracer_vec3 view;
 } tracer_camera;
 
+typedef struct tracer_screen_box {
+	tracer_vec2 min;
+	tracer_vec2 max;
+} tracer_screen_box;
+
+typedef struct tracer_pixel_offset {
+	int64_t x;
+	int64_t y;
+} tracer_pixel_offset;
+
 /* Reads a model file (docs/asset-formats.md). Names are views into text, so
  * text must outlive out. On failure, out is untouched and *error_line is the
  * 1-based line at fault, or 1 when the file lacks its [model] section or a
@@ -187,5 +197,14 @@ tracer_vec3 tracer_unproject(const tracer_camera *camera, tracer_vec2 screen, do
  * origin. The samples are the centers of a 4 × 4 grid over the pixel, row by
  * row. */
 tracer_ray tracer_sample_ray(const tracer_camera *camera, int32_t x, int32_t y, int32_t sample);
+
+/* The smallest box that holds every point's projection in every direction.
+ * count is above 0. */
+tracer_screen_box tracer_bounds(
+	const tracer_camera cameras[TRACER_DIRECTIONS], const tracer_vec3 *points, int32_t count);
+
+/* The point's projection in whole pixels, each axis rounded half away from
+ * zero. The point is within the model loader's range. */
+tracer_pixel_offset tracer_point_offset(const tracer_camera *camera, tracer_vec3 point);
 
 #endif
