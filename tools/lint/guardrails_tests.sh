@@ -51,11 +51,6 @@ compare() {
   list "$base_ref" "$work/base.json"
   trusted="$work/guardrails.py"
   git show "$base_ref:tools/lint/guardrails.py" >"$trusted"
-  if ! grep -q "def test_lists_main" "$trusted"; then
-    # Bootstrap only: removed in the PR after the one that adds this script.
-    echo "::warning::$base_ref's guardrails.py has no test-lists mode yet, so this branch's copy runs"
-    cp tools/lint/guardrails.py "$trusted"
-  fi
   python3 "$trusted" test-lists --labels-json="$labels_json" "$work/base.json" "$head_json"
 }
 
