@@ -16,21 +16,25 @@ The project is built in milestones (`docs/BRIEF.md` §11).
     - the Python model library and the light tank's models;
     - the gallery's readers, pages, and controls;
     - the golden-image diff page.
-  - **Still to come:** the tracer's camera, shading, sprite sheets, and command line; the `assets` build and its CI job; the gallery on GitHub Pages.
+  - **Still to come:**
+    - the tracer's camera, lighting, materials, shading and dither, sprite sheets with their metadata, and command line;
+    - the golden images;
+    - the `assets` build and its CI job;
+    - the gallery on GitHub Pages, for `main` and each PR.
   - Design: [`docs/design/M01-asset-pipeline.md`](docs/design/M01-asset-pipeline.md).
 
 ## Build and test
 
-You need Clang, GCC, CMake 3.28 or later, Ninja, and Python 3.12 or later. [`docs/ENGINEERING.md`](docs/ENGINEERING.md) lists every tool, including the pinned lint versions.
+You need Clang 23, GCC, CMake 3.28 or later, Ninja, and Python 3.12 or later. [`docs/ENGINEERING.md`](docs/ENGINEERING.md) lists every tool, including `gh stack` and the pinned lint versions.
 
 ```sh
 cmake --preset dev && cmake --build --preset dev   # build
 ctest --preset dev                                 # tests
 build/dev/src/old-tale-sandbox                     # open the sandbox window
-tools/gate.sh                                      # every Linux check CI runs, before a PR
+tools/gate.sh                                      # every Linux check CI runs but the guardrail check
 ```
 
-The first configure downloads and builds SDL3, which takes a few minutes.
+The first build downloads and compiles SDL3, which takes a few minutes.
 
 ## Where things are
 
@@ -41,7 +45,7 @@ The first configure downloads and builds SDL3, which takes a few minutes.
 | `tools/spritetracer/` | the sprite tracer, in C |
 | `tools/assets/` | the Python model library, the models, and the gallery generator |
 | `data/` | text tables, starting with the master palette |
-| `tests/` | unit tests, and fuzz targets with their seed corpora |
+| `tests/` | unit tests, compile-fail tests, and fuzz targets with their seed corpora |
 | `docs/` | the brief, design notes, decisions, retros, art direction, and file formats |
 
 ## Documents
