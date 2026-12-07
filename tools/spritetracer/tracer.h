@@ -20,6 +20,7 @@ enum {
 	TRACER_SHADES = 8,
 	TRACER_MAX_COLORS = 256,
 	TRACER_MAX_RAMPS = (TRACER_MAX_COLORS - TRACER_FIRST_RAMP_COLOR) / TRACER_SHADES,
+	TRACER_MAX_FACTIONS = 8,
 };
 
 extern const char k_tracer_fire_ramp[];
@@ -116,9 +117,15 @@ OT_MUST_USE ot_err tracer_model_load(const char *text, int32_t len, tracer_model
 
 /* Reads the palette file (docs/asset-formats.md). Ramp names are views into
  * text, so text must outlive out. On failure, out is untouched and *error_line
- * is the 1-based line at fault, or 1 when the file lacks its [palette]
- * section. On success, *error_line is untouched. */
+ * is the 1-based line at fault, or 1 when the file lacks its [palette] section
+ * or a faction ramp. On success, *error_line is untouched. */
 OT_MUST_USE ot_err tracer_palette_load(const char *text, int32_t len, tracer_palette *out, int32_t *error_line);
+
+/* OT_ERR_MODEL_UNKNOWN_RAMP when a material's ramp or pattern ramp is not a
+ * ramp of the palette, with *unknown_ramp set to that name, a view into the
+ * model's text. On success, *unknown_ramp is untouched. */
+OT_MUST_USE ot_err tracer_model_check_ramps(
+	const tracer_model *model, const tracer_palette *palette, core_str *unknown_ramp);
 
 /* The first crossing of the part's surface at a t above 0, the point
  * ray->origin + t × ray->dir, with the surface's outward unit normal in model

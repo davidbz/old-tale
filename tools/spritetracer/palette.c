@@ -11,16 +11,17 @@
 #define COUNT(array) ((int32_t)(sizeof(array) / sizeof((array)[0])))
 
 static const char *const k_palette_keys[] = { "version" };
-static const char *const k_ramp_keys[] = { "shades" };
+static const char *const k_ramp_keys[] = { "shades", "faction" };
+static const char *const k_faction_keys[] = { "shades" };
 
 enum {
 	PALETTE_VERSION = 1,
 	TRANSPARENT_RGB = 0x000000,
 	WHOLE_FILE_LINE = 1,
-	LARGEST_PALETTE_SECTIONS = 1 + TRACER_MAX_RAMPS,
+	LARGEST_PALETTE_SECTIONS = 1 + TRACER_MAX_RAMPS + TRACER_MAX_FACTIONS,
 	TABLE_SECTIONS = LARGEST_PALETTE_SECTIONS + 1,
 	TABLE_FIELDS = TABLE_SECTIONS * COUNT(k_ramp_keys),
-	FILE_COLORS = TRACER_MAX_RAMPS * TRACER_SHADES,
+	FILE_COLORS = (TRACER_MAX_RAMPS + TRACER_MAX_FACTIONS) * TRACER_SHADES,
 };
 
 typedef struct loader {
@@ -28,6 +29,11 @@ typedef struct loader {
 	tracer_palette *palette;
 	int32_t line;
 	bool has_palette_section;
+	const core_tbl_field *faction_key;
+	int32_t faction_ramp;
+	int32_t faction_count;
+	core_str faction_name[TRACER_MAX_FACTIONS];
+	uint32_t faction_shades[TRACER_MAX_FACTIONS][TRACER_SHADES];
 	int32_t file_color_count;
 	uint32_t file_color[FILE_COLORS];
 } loader;
@@ -106,6 +112,21 @@ static OT_MUST_USE ot_err load_header(loader *l, const core_tbl_section *section
 	return OT_OK;
 }
 
+static OT_MUST_USE ot_err note_faction_ramp(loader *l, const core_tbl_field *faction, int32_t ramp)
+{
+	l->line = faction->line;
+	const ot_err err = core_tbl_check_name(faction->value);
+	if (err != OT_OK) {
+		return err;
+	}
+	if (l->faction_key != NULL) {
+		return OT_ERR_PALETTE_FACTION;
+	}
+	l->faction_key = faction;
+	l->faction_ramp = ramp;
+	return OT_OK;
+}
+
 static OT_MUST_USE ot_err load_ramp(loader *l, const core_tbl_section *section)
 {
 	tracer_palette *palette = l->palette;
@@ -113,11 +134,14 @@ static OT_MUST_USE ot_err load_ramp(loader *l, const core_tbl_section *section)
 		return OT_ERR_PALETTE_FULL;
 	}
 	const core_tbl_field *shades = find_field(l, section, "shades");
-	if (shades == NULL) {
-		return OT_ERR_PALETTE_MISSING_KEY;
+	const core_tbl_field *faction = find_field(l, section, "faction");
+	const bool has_shades = (bool)(shades != NULL);
+	const bool has_faction = (bool)(faction != NULL);
+	if (has_shades == has_faction) {
+		return OT_ERR_PALETTE_RAMP;
 	}
 	const int32_t i = palette->ramp_count;
-	const ot_err err = read_shades(l, shades, ramp_shades(palette, i));
+	const ot_err err = has_shades ? read_shades(l, shades, ramp_shades(palette, i)) : note_faction_ramp(l, faction, i);
 	if (err != OT_OK) {
 		return err;
 	}
@@ -127,9 +151,29 @@ static OT_MUST_USE ot_err load_ramp(loader *l, const core_tbl_section *section)
 	return OT_OK;
 }
 
+static OT_MUST_USE ot_err load_faction(loader *l, const core_tbl_section *section)
+{
+	if (l->faction_count == TRACER_MAX_FACTIONS) {
+		return OT_ERR_PALETTE_FULL;
+	}
+	const core_tbl_field *shades = find_field(l, section, "shades");
+	if (shades == NULL) {
+		return OT_ERR_PALETTE_MISSING_KEY;
+	}
+	const int32_t i = l->faction_count;
+	const ot_err err = read_shades(l, shades, l->faction_shades[i]);
+	if (err != OT_OK) {
+		return err;
+	}
+	l->faction_name[i] = section->name;
+	l->faction_count++;
+	return OT_OK;
+}
+
 static const section_schema k_schemas[] = {
 	{ "palette", k_palette_keys, load_header, COUNT(k_palette_keys), false },
 	{ "ramp", k_ramp_keys, load_ramp, COUNT(k_ramp_keys), true },
+	{ "faction", k_faction_keys, load_faction, COUNT(k_faction_keys), true },
 };
 
 static const section_schema *find_schema(core_str kind)
@@ -171,6 +215,25 @@ static OT_MUST_USE ot_err load_section(loader *l, const core_tbl_section *sectio
 	return schema->load(l, section);
 }
 
+static OT_MUST_USE ot_err paint_faction_ramp(loader *l)
+{
+	if (l->faction_key == NULL) {
+		return OT_ERR_PALETTE_FACTION;
+	}
+	l->line = l->faction_key->line;
+	for (int32_t f = 0; f < l->faction_count; f++) {
+		if (!core_str_same(l->faction_name[f], l->faction_key->value)) {
+			continue;
+		}
+		uint32_t *shades = ramp_shades(l->palette, l->faction_ramp);
+		for (int32_t s = 0; s < TRACER_SHADES; s++) {
+			shades[s] = l->faction_shades[f][s];
+		}
+		return OT_OK;
+	}
+	return OT_ERR_PALETTE_UNKNOWN_FACTION;
+}
+
 static OT_MUST_USE ot_err load_sections(loader *l)
 {
 	for (int32_t i = 0; i < l->tbl->section_count; i++) {
@@ -183,7 +246,7 @@ static OT_MUST_USE ot_err load_sections(loader *l)
 	if (!l->has_palette_section) {
 		return OT_ERR_PALETTE_NO_PALETTE_SECTION;
 	}
-	return OT_OK;
+	return paint_faction_ramp(l);
 }
 
 ot_err tracer_palette_load(const char *text, int32_t len, tracer_palette *out, int32_t *error_line)
@@ -209,5 +272,42 @@ ot_err tracer_palette_load(const char *text, int32_t len, tracer_palette *out, i
 		return err;
 	}
 	*out = palette;
+	return OT_OK;
+}
+
+static bool has_ramp(const tracer_palette *palette, core_str name)
+{
+	for (int32_t r = 0; r < palette->ramp_count; r++) {
+		if (core_str_same(palette->ramp_name[r], name)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static OT_MUST_USE ot_err require_ramp(const tracer_palette *palette, core_str name, core_str *unknown_ramp)
+{
+	if (has_ramp(palette, name)) {
+		return OT_OK;
+	}
+	*unknown_ramp = name;
+	return OT_ERR_MODEL_UNKNOWN_RAMP;
+}
+
+ot_err tracer_model_check_ramps(const tracer_model *model, const tracer_palette *palette, core_str *unknown_ramp)
+{
+	for (int32_t m = 0; m < model->material_count; m++) {
+		ot_err err = require_ramp(palette, model->material_ramp[m], unknown_ramp);
+		if (err != OT_OK) {
+			return err;
+		}
+		if (model->material_pattern[m] != TRACER_PATTERN_CAMO) {
+			continue;
+		}
+		err = require_ramp(palette, model->material_pattern_ramp[m], unknown_ramp);
+		if (err != OT_OK) {
+			return err;
+		}
+	}
 	return OT_OK;
 }
