@@ -6,6 +6,7 @@ Every way past the check that a review found has a test here.
 import contextlib
 import io
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -110,6 +111,11 @@ class TestsRuleTest(unittest.TestCase):
         base = "add_subdirectory(fuzz)\n"
         self.assertEqual(rules("tests/CMakeLists.txt", base, ""), ["tests:1"])
 
+    def test_moving_a_test_to_another_command_passes(self) -> None:
+        base = "add_test(NAME t COMMAND t)\n"
+        head = 'ot_add_failing_test(t "pattern" unit/t.c)\n'
+        self.assertEqual(rules("tests/CMakeLists.txt", base, head), [])
+
     def test_keeping_or_moving_a_registration_passes(self) -> None:
         base = "ot_add_test(test_a unit/a.c)\not_add_test(test_b unit/b.c)\n"
         head = "ot_add_test(test_b unit/b.c)\n\not_add_test(test_a unit/a.c)\n"
@@ -123,6 +129,168 @@ class TestsRuleTest(unittest.TestCase):
         )
         expected = ["tests:1", "tests:2", "tests:3"]
         self.assertEqual(rules("tests/CMakeLists.txt", "", head), expected)
+
+
+class CheckConfigTest(unittest.TestCase):
+    def test_any_change_to_a_check_config_is_reported(self) -> None:
+        paths = [
+            ".clang-tidy",
+            "src/sim/.clang-tidy",
+            ".cppcheck",
+            ".editorconfig",
+            "ruff.toml",
+            "tools/.ruff.toml",
+            "mypy.ini",
+            "CMakePresets.json",
+            "cmake/warnings.cmake",
+            "cmake/sanitizers.cmake",
+            "cmake/fuzz.cmake",
+            "tools/requirements-lint.txt",
+            "tools/lint/c_lint.sh",
+            ".github/scripts/run-fuzzers.sh",
+            "bench/thresholds.tbl",
+        ]
+        for path in paths:
+            for base, head in (("a\n", "b\n"), (None, "b\n"), ("a\n", None)):
+                self.assertEqual(
+                    rules(path, base, head), ["check-config:1"], f"{path} {base} {head}"
+                )
+
+    def test_pyproject_with_ruff_or_mypy_is_a_check_config(self) -> None:
+        self.assertEqual(rules("pyproject.toml", None, "[tool.ruff]\n"), ["check-config:1"])
+        self.assertEqual(rules("pyproject.toml", "[project]\n", "[project]\nx = 1\n"), [])
+
+    def test_lint_fixtures_and_other_files_are_not_check_configs(self) -> None:
+        self.assertEqual(rules("tools/lint/fixtures/prefixes/src/sim/cases.h", "a\n", "b\n"), [])
+        self.assertEqual(rules("src/core/ot_err.c", "a\n", "b\n"), [])
+
+
+WORKFLOW = "".join(
+    line + "\n"
+    for line in (
+        "on: pull_request",
+        "jobs:",
+        "  build:",
+        "    timeout-minutes: 20",
+        "    strategy:",
+        "      matrix:",
+        "        include:",
+        "          - { os: linux }",
+        "          - { os: windows }",
+        "    steps:",
+        "      - run: make",
+        "  lint:",
+        "    timeout-minutes: 10",
+        "    steps:",
+        "      - run: lint",
+    )
+)
+
+
+class WorkflowTest(unittest.TestCase):
+    PATH = ".github/workflows/ci.yml"
+
+    def test_edited_or_removed_lines_are_reported(self) -> None:
+        edits = [
+            WORKFLOW.split("  lint:", 1)[0],
+            WORKFLOW.replace("{ os: windows }", "{ os: linux }"),
+            WORKFLOW.replace("timeout-minutes: 20", "timeout-minutes: 10").replace(
+                "timeout-minutes: 10\n    steps:\n      - run: lint",
+                "timeout-minutes: 20\n    steps:\n      - run: lint",
+            ),
+            WORKFLOW.replace("on: pull_request", "on: push"),
+        ]
+        for head in edits:
+            self.assertEqual(rules(self.PATH, WORKFLOW, head), ["workflow:1"], head)
+
+    def test_added_lines_that_switch_a_check_off_are_reported(self) -> None:
+        for added in (
+            '    if: "false"',
+            "    continue-on-error: ${{ true }}",
+            "      - if: ${{ !true }}",
+            "    paths-ignore: ['**']",
+            "        exclude:",
+        ):
+            head = WORKFLOW + added + "\n"
+            self.assertEqual(rules(self.PATH, WORKFLOW, head), ["workflow:16"], added)
+
+    def test_a_deleted_workflow_is_reported(self) -> None:
+        self.assertEqual(rules(self.PATH, WORKFLOW, None), ["workflow:1"])
+
+    def test_adding_a_job_or_a_new_workflow_passes(self) -> None:
+        more = WORKFLOW + "  docs:\n    steps:\n      - run: docs\n"
+        self.assertEqual(rules(self.PATH, WORKFLOW, more), [])
+        self.assertEqual(rules(".github/workflows/new.yml", None, WORKFLOW), [])
+
+
+class CmakeWarningsTest(unittest.TestCase):
+    def test_weakening_flags_in_any_cmake_file_are_reported(self) -> None:
+        for added in (
+            "target_compile_options(t PRIVATE -Wno-conversion)",
+            "add_compile_options(-w)",
+            "target_compile_options(t PRIVATE -fno-sanitize=undefined)",
+            "target_compile_options(t PRIVATE -fsanitize-recover=all)",
+            "list(REMOVE_ITEM OT_WARNINGS_COMMON -Wconversion)",
+            "target_compile_options(t PRIVATE $<$<BOOL:OFF>:${OT_WARNINGS_COMMON}>)",
+        ):
+            for base in (None, ""):
+                result = rules("src/x/CMakeLists.txt", base, added + "\n")
+                self.assertEqual(result, ["warnings:1"], f"{added} base={base!r}")
+
+    def test_a_dropped_ot_configure_target_is_reported(self) -> None:
+        base = "ot_configure_target(ot_core)\not_configure_target(ot_sim)\n"
+        result = rules("src/CMakeLists.txt", base, "ot_configure_target(ot_core)\n")
+        self.assertEqual(result, ["warnings:1"])
+
+    def test_ordinary_cmake_changes_pass(self) -> None:
+        base = "add_library(ot_core STATIC a.c)\not_configure_target(ot_core)\n"
+        head = base + "add_library(ot_sim STATIC b.c)\not_configure_target(ot_sim)\n"
+        self.assertEqual(rules("src/CMakeLists.txt", base, head), [])
+
+    def test_an_uppercase_w_in_a_pattern_passes(self) -> None:
+        head = 'set_tests_properties(t PROPERTIES PASS_REGULAR_EXPRESSION "Werror[=,](-W)?x")\n'
+        self.assertEqual(rules("tests/CMakeLists.txt", "", head), [])
+
+    def test_a_flag_in_a_comment_passes(self) -> None:
+        self.assertEqual(rules("src/CMakeLists.txt", "", "# never use -Wno-conversion\n"), [])
+
+
+class TestTimeoutsTest(unittest.TestCase):
+    def test_lowered_or_removed_test_timeouts_are_reported(self) -> None:
+        base = "set_tests_properties(t PROPERTIES TIMEOUT 30)\n"
+        lower = base.replace("30", "3")
+        self.assertEqual(rules("tests/CMakeLists.txt", base, lower), ["timeouts:1"])
+        self.assertEqual(rules("tests/CMakeLists.txt", base, ""), ["timeouts:1"])
+        scenario = "wait_until x timeout 400\n"
+        self.assertEqual(
+            rules("tests/e2e/a.scn", scenario, "wait_until x timeout 40\n"), ["timeouts:1"]
+        )
+
+    def test_raised_test_timeouts_pass(self) -> None:
+        base = "set_tests_properties(t PROPERTIES TIMEOUT 30)\n"
+        self.assertEqual(rules("tests/CMakeLists.txt", base, base.replace("30", "60")), [])
+
+
+class AdversarialInputTest(unittest.TestCase):
+    def test_every_rule_is_fast_on_large_hostile_input(self) -> None:
+        # A rule with a backtracking regex could be made to hang the check, and a
+        # rule that parses could crash on input it doesn't expect.
+        hostile = ("Checks: " + "a," * 5000 + "\n" + " \t" * 5000 + "#[[" * 2000 + "$<" * 2000) * 3
+        paths = (
+            ".clang-tidy",
+            "ruff.toml",
+            "mypy.ini",
+            "tests/CMakeLists.txt",
+            "src/core/a.c",
+            "tools/a.py",
+            ".github/workflows/ci.yml",
+            "tests/e2e/a.scn",
+        )
+        start = time.monotonic()
+        for path in paths:
+            check([Change(path, hostile, hostile + "x\n")])
+            check([Change(path, None, "\x00\xff binary \x00")])
+        self.assertLess(time.monotonic() - start, 5.0)
 
 
 class CodeownersTest(unittest.TestCase):

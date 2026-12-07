@@ -152,7 +152,12 @@ def _registered_tests(text: str | None) -> set[str]:
     Comments are stripped first, so a commented-out registration counts as removed.
     """
     code = CMAKE_COMMENT.sub("", text or "")
-    return {f"{m.group(1).lower()}({m.group(2)})" for m in TEST_CALL.finditer(code)}
+    # Keyed by test name, so moving a test from add_test to ot_add_test is not
+    # a removal. Folders are keyed apart from tests.
+    return {
+        f"folder {m.group(2)}" if m.group(1).lower() == "add_subdirectory" else f"test {m.group(2)}"
+        for m in TEST_CALL.finditer(code)
+    }
 
 
 def tests(change: Change) -> list[Finding]:
@@ -173,7 +178,183 @@ def tests(change: Change) -> list[Finding]:
     return findings
 
 
-RULES: tuple[Rule, ...] = (suppressions, tests)
+# --- Check configs -------------------------------------------------------------
+# A file that decides what gets checked, and how strictly. Any change to one,
+# tightening included, needs the owner's label: telling a loosening from a
+# tightening by text has too many ways around it. Names match at any depth.
+CONFIG_NAMES = frozenset(
+    {
+        ".clang-tidy",
+        ".cppcheck",
+        ".editorconfig",
+        "ruff.toml",
+        ".ruff.toml",
+        "mypy.ini",
+        ".mypy.ini",
+    }
+)
+CONFIG_PATHS = frozenset(
+    {
+        "CMakePresets.json",
+        "cmake/warnings.cmake",
+        "cmake/sanitizers.cmake",
+        "cmake/fuzz.cmake",
+        "tools/requirements-lint.txt",
+    }
+)
+# The scripts that run the checks: a change to one can drop a step.
+CONFIG_FOLDERS = ("tools/lint/", ".github/scripts/")
+# A pyproject.toml configures ruff or mypy with these sections.
+PYPROJECT_TOOL = re.compile(r"^\s*\[tool\.(?:ruff|mypy)\b", re.MULTILINE)
+
+
+def _is_check_config(change: Change) -> bool:
+    path = change.path
+    name = Path(path).name
+    if name in CONFIG_NAMES or path in CONFIG_PATHS or "threshold" in name:
+        return True
+    if path.startswith(CONFIG_FOLDERS) and not path.startswith("tools/lint/fixtures/"):
+        return True
+    return name == "pyproject.toml" and any(
+        PYPROJECT_TOOL.search(text or "") for text in (change.base, change.head)
+    )
+
+
+def check_configs(change: Change) -> list[Finding]:
+    """Any change to a check config: a lint config, the warning, sanitizer, or
+    fuzz CMake files, the presets, the lint scripts, or a threshold file."""
+    if not _is_check_config(change):
+        return []
+    if change.base is None:
+        what = "adds"
+    elif change.head is None:
+        what = "deletes"
+    else:
+        what = "changes"
+    return [Finding("check-config", change.path, 1, f"{what} a check config")]
+
+
+# --- Workflows -------------------------------------------------------------------
+# Workflows may only grow. A deleted or edited line, or an added line that can
+# switch a check off, is a finding. New workflow files are fine.
+WORKFLOW = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
+SWITCH_OFF = re.compile(
+    r"^\s*(?:-\s*)?(?:if|continue-on-error|paths|paths-ignore|branches|branches-ignore|exclude)\s*:"
+)
+
+
+def workflows(change: Change) -> list[Finding]:
+    """A workflow deleted, an existing workflow line removed or edited, or an
+    added line that can switch a job or step off."""
+    if not WORKFLOW.search(change.path):
+        return []
+    if change.head is None:
+        return [Finding("workflow", change.path, 1, "deletes a workflow")]
+    base = Counter(key for _, key in _keyed_lines(change.base or ""))
+    head_lines = _keyed_lines(change.head)
+    head = Counter(key for _, key in head_lines)
+    findings: list[Finding] = []
+    removed = base - head
+    if removed:
+        job, first = min(removed)
+        message = (
+            f"removes or edits {sum(removed.values())} line(s), such as {job}: {first.strip()}"
+        )
+        findings.append(Finding("workflow", change.path, 1, message))
+    for number, key in head_lines:
+        if SWITCH_OFF.search(key[1]) and head[key] > base[key]:
+            head[key] -= 1
+            message = f"adds a line that can switch a check off: {key[1].strip()}"
+            findings.append(Finding("workflow", change.path, number, message))
+    return findings
+
+
+TOP_KEY = re.compile(r"^(\S[^:]*):")
+JOB_KEY = re.compile(r"^  ([^\s:#][^:]*):")
+
+
+def _keyed_lines(text: str) -> list[tuple[int, tuple[str, str]]]:
+    """Returns (line number, (section, line)) for each non-blank workflow line.
+
+    The section is the top-level key, or the job id inside `jobs:`, so the same
+    line moved from one job to another counts as an edit.
+    """
+    keyed: list[tuple[int, tuple[str, str]]] = []
+    top = section = ""
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        if found := TOP_KEY.match(line):
+            top = section = found.group(1)
+        elif top == "jobs" and (job := JOB_KEY.match(line)):
+            section = f"jobs.{job.group(1).strip()}"
+        keyed.append((number, (section, line.rstrip())))
+    return keyed
+
+
+# --- Warnings and sanitizers in other CMake files ----------------------------
+# cmake/warnings.cmake and cmake/sanitizers.cmake are check configs above. In
+# every other CMake file, these turn a warning or sanitizer off for a target.
+CMAKE_FILES = re.compile(r"(^|/)(CMakeLists\.txt|[^/]*\.cmake)$")
+# Compiler flags are case-sensitive (-w turns warnings off, -W does nothing on
+# its own); CMake command names are not.
+WEAKENING = re.compile(
+    r"(?<![\w-])(?:-Wno-[\w=+-]+|-w|/w|-fno-sanitize[=\w,-]*|-fsanitize-recover[=\w,-]*)(?![\w-])"
+    r"|\$<.*\b(?:OT_WARN|OT_SANITIZ)"
+    r"|\b(?i:REMOVE_ITEM|FILTER|TRANSFORM)\s+(?:OT_WARN|OT_SANITIZ)"
+)
+CONFIGURE_CALL = re.compile(r"\bot_configure_target\s*\(\s*([\w${}.-]+)", re.IGNORECASE)
+
+
+def cmake_warnings(change: Change) -> list[Finding]:
+    """A flag that turns a warning or sanitizer off, an edit of our warning or
+    sanitizer lists, or a target that no longer gets ot_configure_target()."""
+    if not CMAKE_FILES.search(change.path) or change.path in CONFIG_PATHS:
+        return []
+    base = CMAKE_COMMENT.sub("", change.base or "")
+    head = CMAKE_COMMENT.sub("", change.head or "")
+    findings = [
+        Finding("warnings", change.path, line, f"turns a warning or sanitizer off: {text}")
+        for line, text in _added_lines(Change(change.path, base, head), WEAKENING)
+    ]
+    dropped = Counter(CONFIGURE_CALL.findall(base)) - Counter(CONFIGURE_CALL.findall(head))
+    findings += [
+        Finding("warnings", change.path, 1, f"no longer calls ot_configure_target({target})")
+        for target in sorted(dropped)
+    ]
+    return findings
+
+
+# --- Test timeouts -----------------------------------------------------------------
+# Workflow and preset timeouts are covered above. Test TIMEOUT properties and
+# E2E scenario timeouts are compared per file in sorted order.
+TIMEOUTS: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...] = (
+    (CMAKE_FILES, re.compile(r"\bTIMEOUT\s+(\d+)", re.IGNORECASE)),
+    (re.compile(r"^tests/e2e/.*\.scn$"), re.compile(r"\btimeout\s+(\d+)")),
+)
+
+
+def test_timeouts(change: Change) -> list[Finding]:
+    """A lowered or removed test TIMEOUT or scenario timeout."""
+    findings: list[Finding] = []
+    for files, number in TIMEOUTS:
+        if not files.search(change.path) or change.base is None:
+            continue
+        before = sorted(int(m.group(1)) for m in number.finditer(change.base))
+        after = sorted(int(m.group(1)) for m in number.finditer(change.head or ""))
+        if len(after) < len(before) or any(a < b for a, b in zip(after, before, strict=False)):
+            findings.append(Finding("timeouts", change.path, 1, "lowers or removes a test timeout"))
+    return findings
+
+
+RULES: tuple[Rule, ...] = (
+    suppressions,
+    tests,
+    check_configs,
+    workflows,
+    cmake_warnings,
+    test_timeouts,
+)
 
 
 def codeowners_patterns(text: str) -> list[re.Pattern[str]]:
