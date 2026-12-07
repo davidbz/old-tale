@@ -12,6 +12,8 @@ shades = 191210 30221c 463129 5d4134 75503f 8d5e4a a66d54 b58069
 faction = west
 [ramp fire]
 shades = 3d0b0b 6e140c a52809 e04e06 ff8c1a ffc247 ffeb85 fffbcc
+[ramp snow]
+shades = 454d54 555f68 66727c 778490 8b96a0 9fa8b0 b3bac1 c7ccd1
 [faction west]
 shades = 060a0e 0e1621 162233 1e2f45 263b58 2d486a 35547c 3d618f
 [faction east]

@@ -4,7 +4,9 @@ Every sprite, effect, and tile in Old Tale follows this page. Sprites rendered w
 
 ## The look
 
-Rural Europe in ruins, in the rain. The world is grey, brown, and olive, desaturated, and lit by an overcast sky. Fire, tracers, and muzzle flashes are the only saturated colors. Faction colors are accents, not flags.
+Rural Europe in ruins, in the rain. The world is grey, brown, and olive, desaturated, and lit by an overcast sky. Fire, tracers, and muzzle flashes are the only saturated colors.
+
+The season is the turn of autumn into winter. Old snow lies in patches among the mud and the scorched earth, thawing in the rain. Snow sits where it would survive: in hollows, along hedgerows and walls, on the shaded side of ruins, and on rubble. It is never on units, because engines are hot and units move. Snow is grey and dirty, never pure white, so fire stays the brightest thing on the map. Faction colors are accents, not flags.
 
 Nothing is clean. Every model carries mud on its tracks, wheels, and lower body, dust on its upper surfaces, and rust streaks below bolts and hatches. An undamaged vehicle is still dirty. Damage adds scorch, bent parts, and missing parts on top of the dirt.
 
@@ -63,8 +65,9 @@ The gallery's calibration item shows a 1.8 m figure and one of each primitive at
 | `rust` | 25 to 32 | rust, brick, rusted steel |
 | `faction` | 33 to 40 | the faction color, see below |
 | `fire` | 41 to 48 | fire, muzzle flashes, tracers, glowing embers |
+| `snow` | 49 to 56 | old snow and slush, on ground and props only |
 
-Indices 49 to 255 are unused.
+Indices 57 to 255 are unused.
 
 A new ramp goes at the end of the list, so existing indices don't move.
 
@@ -77,6 +80,8 @@ West and East differ in color and in lightness, so players can tell them apart w
 - **The alternate palette** in Settings gives West a dark navy and East a pale cream. These two differ mostly by lightness, at least 7:1 at every shade, so they read apart for every kind of color blindness.
 
 Sprites carry one `faction` ramp. In the file, `[ramp faction]` has no shades of its own. Its `faction` key names the faction whose shades fill indices 33 to 40, which is West. Each `[faction …]` section holds one side's 8 shades. A name ending in `_alt` is that side's shades in the alternate palette. The game and the gallery repaint a sprite by replacing those 8 colors. One render then serves West, East, and both palettes.
+
+On snow, the lighter East shades come close to the snow's lightness. Two things keep a unit readable there. Snow is cool blue-grey, while both East palettes are warm. Every unit also sits on its own dark ground shadow, which outlines it against any ground.
 
 On the minimap, each faction also gets a hatch pattern, so color is never the only cue (§3, from M7).
 
