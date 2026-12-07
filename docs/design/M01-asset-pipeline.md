@@ -252,13 +252,13 @@ Every error test expects its specific `ot_err`.
 
 You answered the open questions on PR #45.
 
-1. **Metadata format.** You asked what other games do. Red Alert 2 kept its sprite frames in binary SHP files and its art metadata in `art.ini`, a text file of sections and `key = value` lines, which is the same idea as the §13 format. Tools such as TexturePacker and Aseprite export JSON. Recommended: the §13 format, so the game needs one parser. Waiting for your confirmation.
-2. **Scale.** Steel and Rubble doesn't publish its scale. Red Alert 2 draws a tank about one 60 × 30 cell long, which is close to this note's tank at about 50 pixels on a 64 × 32 tile. Recommended: a 4 m tile. It is one constant in the art direction. The calibration item in the gallery shows a soldier and the primitives at that scale, and you can change it until M2 builds maps on it. Waiting for your confirmation.
+1. **Metadata format.** You asked what other games do. Red Alert 2 kept its sprite frames in binary SHP files and its art metadata in `art.ini`, a text file of sections and `key = value` lines, which is the same idea as the §13 format. Tools such as TexturePacker and Aseprite export JSON. Recommended: the §13 format, so the game needs one parser. Confirmed.
+2. **Scale.** Steel and Rubble doesn't publish its scale. Red Alert 2 draws a tank about one 60 × 30 cell long, which is close to this note's tank at about 50 pixels on a 64 × 32 tile. Recommended: a 4 m tile. It is one constant in the art direction. The calibration item in the gallery shows a soldier and the primitives at that scale, and you can change it until M2 builds maps on it. Confirmed.
 3. **One render for both sides in M1.** Approved.
 4. **Damage states.** Approved, with a change. Every model is dirty, as above, and the damage variants are what you review. Fire and smoke effects come later.
 5. **No JavaScript linter.** Approved.
-6. **No asset cache yet.** Recommended: no cache until the asset build passes 2 minutes, recorded in ADR 0010. Waiting for your confirmation.
-7. **PNG fallback.** `stb_image_write` is a single C file, public domain, that writes PNG images. SDL's own PNG support is built on the same stb code. Recommended: approve it as the fallback. It is used only if the SDL round trip fails. Waiting for your confirmation.
+6. **No asset cache yet.** Recommended: no cache until the asset build passes 2 minutes, recorded in ADR 0010. Confirmed.
+7. **PNG fallback.** `stb_image_write` is a single C file, public domain, that writes PNG images. SDL's own PNG support is built on the same stb code. Recommended: approve it as the fallback. It is used only if the SDL round trip fails. Confirmed.
 8. **New golden images** land with the tests that read them. Approved.
 
 You also asked to review every asset from the PR or GitHub Pages. Each PR now gets its gallery at `pr/<number>/` on GitHub Pages, linked from a PR comment, and `main` keeps the published gallery at the root (PR 11).
