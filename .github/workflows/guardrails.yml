@@ -1,9 +1,6 @@
 name: guardrails
 
-# The guardrail check (docs/BRIEF.md §14). Pull requests only: a push to main
-# carries no labels, so it would fail on every merged exception. It reruns
-# when the owner adds or removes approved-exception (labeled, unlabeled), and
-# when a stacked PR moves to a new base (edited).
+# Pull requests only: a push to main has no labels. edited covers a stacked PR's new base.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled, edited]
@@ -33,13 +30,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # guardrails.sh, guardrails.py, and CODEOWNERS come from the base branch,
-      # not the PR. Limit: this workflow file itself runs from the PR (GitHub
-      # runs a PR's own workflows), so a PR can still edit it. Every change
-      # under .github/ is a protected path, flagged for the owner's review.
-      #
-      # The labels are read live from the PR, not from the event, so rerunning
-      # an old run can't bring back a label the owner has since removed.
+      # The scripts come from the base branch, but GitHub runs the PR's own copy of
+      # this workflow; .github/ is protected, so the owner reviews any edit to it.
+      # Labels are read live, so a rerun can't revive a label the owner removed.
       - name: guardrails
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,11 +45,7 @@ jobs:
           git show "$BASE_SHA:tools/lint/guardrails.sh" >"$script"
           bash "$script" "$BASE_SHA" "$HEAD_SHA" "$labels"
 
-  # The tests CMake really registers, base against head: catches what reading
-  # text can't, such as a registration inside if(FALSE) or a test made
-  # DISABLED. Two jobs, so the PR's CMake code never runs where the
-  # comparison happens: this one configures the head and uploads only its
-  # test list. No token is passed to it, and the job may only read contents.
+  # The PR's CMake runs only here, with no token, and only its test list leaves the job.
   test-list-head:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -86,8 +75,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Configures the base, never the head, and compares the two lists with the
-  # base branch's scripts.
   test-list:
     needs: test-list-head
     runs-on: ubuntu-24.04

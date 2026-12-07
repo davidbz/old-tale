@@ -1,26 +1,4 @@
-"""Checks that every name a header declares at file scope has its module's prefix.
-
-Usage:
-    prefixes.py flags <compile_commands.json>
-        Prints the -I, -isystem, and -D flags of the compile database, one per
-        line, for running clang on a header the way the build does.
-    prefixes.py check [--root <dir>] <dump-dir> <header>...
-        Reads <dump-dir>/<header>.ast.json (clang -Xclang -ast-dump=json) and
-        <dump-dir>/<header>.defs (clang -E -dD) for each header, as
-        tools/lint/c_lint.sh writes them, and checks the names. With --root,
-        each header is checked as its path relative to <dir>, so the test
-        fixtures in tools/lint/fixtures/prefixes/ map like src/.
-
-The names are the ones clang sees: functions, variables, typedefs, struct,
-union, and enum tags (nested ones too, since C puts them at file scope), enum
-constants, and macros. A name passes when it starts with a prefix that
-PREFIXES gives the header's folder, in any case. A `const` variable may add
-the `k_` that clang-tidy requires: k_plat_table. A header in a folder with no
-entry fails. See docs/decisions/0006-module-prefixes.md.
-
-Prints file:line: prefix: message for each finding, and exits 1 when there is
-any, 2 on bad usage.
-"""
+"""Checks that every file-scope name in a header has its module's prefix (ADR 0006)."""
 
 import json
 import shlex
@@ -29,11 +7,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+USAGE = (
+    "usage: prefixes.py flags <compile_commands.json>\n"
+    "       prefixes.py check [--root <dir>] <dump-dir> <header>..."
+)
+
 ROOT = Path(__file__).resolve().parents[2]
 
-# Path prefix -> allowed name prefixes. The first match wins.
 PREFIXES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    # The project's one error type keeps the name the brief gives it (§9.2).
     ("src/core/ot_err.h", ("ot_",)),
     ("src/core/", ("core_",)),
     ("src/platform/", ("plat_",)),
@@ -44,14 +25,13 @@ PREFIXES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("tests/", ("ot_",)),
 )
 
-# Names fixed by an outside interface, allowed in any header. libFuzzer calls
-# every fuzz target's LLVMFuzzerTestOneInput (tests/fuzz/fuzz_target.h).
+# Fixed by libFuzzer, so allowed in any header.
 EXTERNAL_NAMES = frozenset({"LLVMFuzzerTestOneInput"})
 
 DECL_KINDS = frozenset(
     {"FunctionDecl", "VarDecl", "TypedefDecl", "RecordDecl", "EnumDecl", "EnumConstantDecl"}
 )
-# Tags and enum constants are file-scope names in C even when they are nested.
+# C puts nested tags and enum constants at file scope.
 NESTED_KINDS = frozenset({"RecordDecl", "EnumDecl", "EnumConstantDecl"})
 USAGE_ARGS = 2
 
@@ -84,12 +64,6 @@ class CompileDbError(TypeError):
 
 
 def include_flags(compile_db: str) -> list[str]:
-    """Returns every -I, -isystem, and -D flag in the compile database, without repeats.
-
-    Accepts `command` strings and `arguments` lists, separate and joined flag
-    values (-I dir, -Idir, -D X, -DX), and resolves relative include paths
-    against the entry's directory.
-    """
     entries: list[dict[str, object]] = json.loads(Path(compile_db).read_text(encoding="utf-8"))
     flags: list[str] = []
     seen: set[tuple[str, str]] = set()
@@ -128,10 +102,7 @@ def _flag_at(args: list[str], i: int) -> tuple[str, str] | None:
 
 
 def _is_const(node: Json) -> bool:
-    """True for a variable whose own type is const: `const int x`, `int *const p`.
-
-    A pointer to const (`const int *p`) can still change, so it isn't a constant.
-    """
+    """A pointer to const (`const int *p`) can still change."""
     node_type = node.get("type")
     qual = node_type.get("qualType") if isinstance(node_type, dict) else None
     if node.get("kind") != "VarDecl" or not isinstance(qual, str):
@@ -148,14 +119,7 @@ def _children(node: Json) -> list[Json]:
 
 
 def ast_names(ast: Json, header: str) -> list[Name]:
-    """Returns the file-scope names in clang's JSON AST whose location is in header.
-
-    Clang prints a location's file and line only when they differ from the last
-    ones it printed. A location inside a macro expansion prints its spelling
-    location, then its expansion location, and each updates that state. So the
-    walk visits every location in print order, applies each part in turn, and
-    places a name at its expansion site: the line in header that declares it.
-    """
+    """Clang omits a location's file and line when they repeat the last ones printed."""
     target = (ROOT / header).resolve()
     names: list[Name] = []
     state: dict[str, object] = {"file": None, "line": None}
@@ -201,7 +165,6 @@ def ast_names(ast: Json, header: str) -> list[Name]:
         ):
             names.append(Name(node_line, str(kind), str(node["name"]), _is_const(node)))
         for child in _children(node):
-            # Names declared in a function's parameters or body have block scope.
             if kind == "FunctionDecl":
                 _skip(child, update)
                 continue
@@ -267,8 +230,7 @@ def check_dumps(dump_dir: str, headers: list[str], root: str = "") -> list[Findi
         logical = Path(header).relative_to(root).as_posix() if root else header
         names = ast_names(ast, header) + macro_names(defs, header)
         if not any(name.kind == "macro" for name in names):
-            # Every header has an include guard, so finding no macro means the
-            # dump paths didn't match the header and nothing was checked.
+            # Every header has an include guard: no macro means the dump paths didn't match.
             findings.append(Finding(logical, 1, "no include guard found; was the header dumped?"))
         findings += check(logical, names)
     return findings
@@ -276,7 +238,7 @@ def check_dumps(dump_dir: str, headers: list[str], root: str = "") -> list[Findi
 
 def main(argv: list[str]) -> int:
     if len(argv) < USAGE_ARGS or argv[0] not in ("flags", "check"):
-        print(__doc__, file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         return 2
     if argv[0] == "flags":
         try:
@@ -289,7 +251,7 @@ def main(argv: list[str]) -> int:
     root = ""
     if args[:1] == ["--root"]:
         if len(args) < USAGE_ARGS + 1:
-            print(__doc__, file=sys.stderr)
+            print(USAGE, file=sys.stderr)
             return 2
         root, args = args[1], args[2:]
     findings = check_dumps(args[0], args[1:], root)

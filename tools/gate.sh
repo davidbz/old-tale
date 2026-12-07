@@ -1,19 +1,4 @@
 #!/usr/bin/env bash
-# The full local gate: every check CI's ci.yml runs on Linux, one after the
-# other, stopping at the first failure. Run it before opening or updating a PR.
-#
-#   hygiene      editorconfig-checker, shellcheck, actionlint
-#   lint         tools/lint/c_lint.sh, tools/lint/py_lint.sh
-#   build        the linux-gcc and linux-clang presets, built and tested
-#   window-smoke the linux-clang sandbox opens an X11 window under Xvfb
-#   sanitizers   the asan preset, tested, and the sandbox under Xvfb
-#   fuzz         the fuzz preset, each target for 60 s
-#
-# It doesn't run the Windows and macOS builds or the guardrail check, which
-# needs the PR's labels; run tools/lint/guardrails.sh and
-# tools/lint/guardrails_tests.sh local for a preview of that.
-#
-# Usage: tools/gate.sh   (from anywhere in the repository)
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"

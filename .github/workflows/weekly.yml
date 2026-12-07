@@ -2,7 +2,6 @@ name: weekly
 
 on:
   schedule:
-    # Sundays at 02:17 UTC. Weekly and short, to stay within the runner minutes.
     - cron: "17 2 * * 0"
   workflow_dispatch:
 
@@ -14,10 +13,7 @@ defaults:
     shell: bash
 
 jobs:
-  # Every fuzz target for 5 minutes (docs/BRIEF.md §9.5), one after another.
-  # The timeout leaves room for about ten targets; raise it with the tenth. A
-  # crash input is uploaded so it can join tests/fuzz/corpus/ as a regression
-  # test, and a failure opens an issue, since nobody watches a scheduled run.
+  # The timeout fits about ten targets. A failure opens an issue: nobody watches a scheduled run.
   fuzz-long:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
@@ -35,8 +31,6 @@ jobs:
       - name: build
         run: cmake --preset fuzz && cmake --build --preset fuzz
 
-      # The corpus grows from week to week. Each run saves a new cache entry
-      # and restores the latest one.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/fuzz/corpus

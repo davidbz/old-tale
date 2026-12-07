@@ -39,8 +39,6 @@ jobs:
       - name: actionlint
         run: actionlint
 
-  # clang-format, clang-tidy, cppcheck, and the Clang static analyzer, through
-  # tools/lint/c_lint.sh, the same script developers run locally.
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -74,8 +72,7 @@ jobs:
       - name: c_lint
         run: tools/lint/c_lint.sh
 
-      # The Python steps also run when c_lint fails, so one failure doesn't
-      # hide the other's findings.
+      # Runs even when c_lint fails, so one failure doesn't hide the other's findings.
       - name: Install pinned ruff and mypy
         if: ${{ !cancelled() }}
         run: |
@@ -86,8 +83,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: tools/lint/py_lint.sh
 
-  # ASan and UBSan on our own targets (cmake/sanitizers.cmake); SDL3 is not
-  # instrumented. Any finding fails the test that hits it.
   sanitizers:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -105,8 +100,6 @@ jobs:
       - name: ctest
         run: ctest --preset asan
 
-      # The tests above only reach the sandbox's error paths. This runs its
-      # frame loop on a real X11 window, like window-smoke, under ASan and UBSan.
       - name: Install Xvfb
         run: sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri
 
@@ -116,8 +109,6 @@ jobs:
           SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum -s "-screen 0 1280x720x24" \
             build/asan/src/old-tale-sandbox --max-frames 120
 
-  # Every fuzz target for 60 s (docs/BRIEF.md §9.5); weekly.yml runs longer.
-  # A crash input is uploaded so it can join tests/fuzz/corpus/ as a test.
   fuzz-short:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -163,7 +154,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Ninja, plus the X11, Wayland, and audio headers SDL3 builds against.
       - name: Install Ninja and SDL3 build dependencies
         if: runner.os == 'Linux'
         run: bash .github/scripts/install-linux-build-deps.sh
@@ -180,8 +170,7 @@ jobs:
         if: runner.os != 'Windows'
         run: ctest --preset "$PRESET"
 
-      # clang-cl needs the MSVC developer environment for the Windows SDK and
-      # the linker (docs/decisions/0003-windows-compiler-clang-cl.md).
+      # clang-cl needs the MSVC environment for the Windows SDK and the linker.
       - name: build
         if: runner.os == 'Windows'
         shell: cmd
@@ -219,8 +208,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Opens the window from the binaries the build job shipped, on the real
-  # window system of each OS. It never rebuilds (docs/BRIEF.md §9.4).
   window-smoke:
     name: window-smoke (${{ matrix.name }})
     needs: build
@@ -246,8 +233,7 @@ jobs:
       - name: Unpack
         run: tar -xf "sandbox-$PRESET.tar"
 
-      # SDL3 loads X11 and GL at run time, so the runner needs their runtime
-      # libraries, plus a virtual X server.
+      # SDL3 loads X11 and GL at run time.
       - name: Install the X11 runtime and Xvfb
         if: runner.os == 'Linux'
         run: |
@@ -256,8 +242,6 @@ jobs:
             libx11-6 libxext6 libxrandr2 libxcursor1 libxfixes3 libxi6 libxss1 \
             libxkbcommon0 libgl1 libegl1 libgl1-mesa-dri
 
-      # The sandbox exits non-zero unless the window system exposed the window
-      # within the 120 frames, and prints the video driver it used.
       - name: window-smoke (Xvfb)
         if: runner.os == 'Linux'
         timeout-minutes: 2

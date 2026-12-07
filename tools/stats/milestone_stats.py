@@ -1,29 +1,4 @@
-"""Computes one milestone's numbers for its retro (docs/BRIEF.md §15).
-
-tools/stats/milestone_stats.sh fetches the data with `gh`; this reads it and
-prints the Numbers table of docs/retros/TEMPLATE.md as Markdown. It reads
-files only, and runs nothing.
-
-Usage: tools/stats/milestone_stats.py <folder>
-    <folder> holds prs.json, pulls/<number>.json, runs.json, and jobs/<id>.json.
-
-What each row counts:
-- A CI run belongs to the merged PR that was open on its branch when the run
-    started. GitHub leaves a run's pull_requests field empty for stacked PRs.
-- A job passes or fails; a cancelled or skipped job isn't counted, and a
-    timeout is a failure. A job with a `ctest` step that ran counts toward
-    tests through that step, and toward its own category through the rest.
-- CI runs per PR: attempts of the `ci` workflow with at least one counted job.
-- Review comments: comments by people (not bots), reviews with a body, and
-    inline review comments.
-- Pushes after the first review: `ci` runs (first attempts) that started after
-    it. Each push to a PR starts one, and a rebase can't rewrite them.
-- Reverted PRs: merged PRs whose title starts with `revert:`, `revert(…):`, or
-    `Revert "`.
-- Labels requested: PRs whose final commit failed a guardrails or test-list
-    job, or that carry approved-exception (the owner may add it before the
-    check runs). Granted: PRs merged with it.
-"""
+"""Computes a milestone's Numbers table from the files milestone_stats.sh fetched."""
 
 from __future__ import annotations
 
@@ -37,15 +12,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
+USAGE = "usage: milestone_stats.py <folder>"
+
 type Json = dict[str, object]
 type Outcome = Literal["pass", "fail", "uncounted"]
 
 EXCEPTION_LABEL = "approved-exception"
-# Verbatim license text counts as generated for the size limit (M00 design
-# note, decision 5). Built assets are never committed (ADR 0001).
+# Verbatim license text counts as generated (M00 design note, decision 5).
 GENERATED = ("third_party/licenses/",)
 CATEGORIES = ("build", "lint", "tests", "E2E", "guardrails")
-# Each job belongs to the first category whose name prefix it starts with.
 JOB_CATEGORIES = (
     ("build", "build"),
     ("hygiene", "lint"),
@@ -142,8 +117,7 @@ def _is_person(comment: Json) -> bool:
 
 
 def parse_pr(data: Json, detail: Json) -> Pr:
-    """One PR from `gh pr view --json`, checked against its REST `detail`
-    so that a truncated list fails instead of counting short."""
+    """Fails when a list is shorter than its REST count: gh truncated it."""
     files = _items(data, "files")
     comments = _items(data, "comments")
     if len(files) != _int(detail, "changed_files") or len(comments) != _int(detail, "comments"):
@@ -218,8 +192,6 @@ def assign_runs(prs: Sequence[Pr], runs: Iterable[Run]) -> dict[int, list[Run]]:
 
 
 def outcome(conclusion: str | None) -> Outcome:
-    """A finished job's or step's conclusion; anything else is an error, so a
-    run still in progress or a new conclusion can't count silently."""
     if conclusion not in OUTCOMES:
         what = f"conclusion {conclusion!r}"
         raise StatsError(what)
@@ -315,8 +287,6 @@ def _json(path: Path) -> object:
 
 
 def _pages(path: Path, key: str) -> list[Json]:
-    """Every item under `key` in a `gh api --paginate --slurp` file. A file
-    whose pages report a total_count checks it, so a capped list fails."""
     pages = _json(path)
     if not isinstance(pages, list) or not pages:
         raise StatsError(str(path))
@@ -347,7 +317,7 @@ def load(folder: Path) -> tuple[list[Pr], list[Run]]:
 
 def main(argv: list[str]) -> int:
     if len(argv) != 1:
-        print(__doc__, file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         return 2
     try:
         prs, runs = load(Path(argv[0]))

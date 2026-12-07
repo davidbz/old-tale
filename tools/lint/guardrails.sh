@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-# Runs the guardrail check (docs/BRIEF.md §14) on a PR: the changes from the
-# merge base of <base-ref> and <head-ref> to <head-ref>, the way CI does.
-#
-# guardrails.py and CODEOWNERS are taken from <base-ref>, the branch the PR
-# merges into, not from the PR, so the PR's changes to them can't judge the PR
-# itself. The workflow takes this script from <base-ref> the same way.
-#
-# Usage: tools/lint/guardrails.sh <base-ref> <head-ref> [labels-json]
-#   labels-json is the PR's label names as a JSON list, such as '["bug"]'.
+# guardrails.py and CODEOWNERS come from <base-ref>, so a PR can't judge itself.
 set -euo pipefail
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then
@@ -23,8 +15,6 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 merge_base="$(git merge-base "$base_ref" "$head_ref")"
 
-# True when <ref>:<path> exists. Any git failure other than "not there" stops
-# the run instead of reading as "absent".
 exists() {
   local ref="$1" path="$2" type
   if ! type="$(git cat-file -t "$ref:$path" 2>/dev/null)"; then
@@ -37,14 +27,12 @@ exists() {
   [[ "$type" == "blob" ]]
 }
 
-# Writes <ref>:<path> to <file>. Fails the run on any error.
 show() {
   local ref="$1" path="$2" file="$3"
   mkdir -p "$(dirname "$file")"
   git show "$ref:$path" >"$file"
 }
 
-# NUL-separated, so a path git would quote (such as a non-ASCII name) survives.
 git diff -z --no-renames --name-only "$merge_base" "$head_ref" >"$work/changes"
 while IFS= read -r -d '' path; do
   if exists "$merge_base" "$path"; then show "$merge_base" "$path" "$work/base/$path"; fi

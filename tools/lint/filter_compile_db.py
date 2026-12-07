@@ -1,22 +1,17 @@
-"""Writes a compile database that holds only the given source files.
-
-Usage: filter_compile_db.py <root> <source-db> <target-db> <file>...
-
-The files are paths relative to <root>. Fails if any of them has no entry in
-<source-db>, so a missing file can't silently skip analysis.
-"""
+"""Writes a compile database that holds only the given source files."""
 
 import json
 import sys
 from pathlib import Path
 
-# root, source-db, target-db, and at least one file.
+USAGE = "usage: filter_compile_db.py <root> <source-db> <target-db> <file>..."
+
 MIN_ARGS = 4
 
 
 def main(argv: list[str]) -> int:
     if len(argv) < MIN_ARGS:
-        print(__doc__, file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         return 2
     root, source_db, target_db, *files = argv
     wanted = {str(Path(root) / name) for name in files}

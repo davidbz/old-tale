@@ -1,25 +1,11 @@
-"""Checks the C rules that clang-tidy can't express (docs/decisions/0005-c-rules-lint.md).
-
-Usage: c_rules.py <file>...   (paths inside this repository)
-
-Rules:
-    banned: strcpy, strcat, sprintf, gets, atoi, atof, rand, srand, time,
-        localtime, and mktime are never called (docs/BRIEF.md §9.5).
-    sim-alloc: no heap allocation calls in src/sim/.
-    sim-float: no float, double, or floating-point literal in src/sim/.
-    sim-include: src/sim/ includes no I/O, clock, math, or SDL header.
-    nolint: every NOLINT names its check and gives a reason, as in
-        // NOLINT(check-name): reason
-    void-result: an OT_MUST_USE result is never discarded with a (void) cast.
-
-Macro bodies are checked like code. Prints one line per finding, as
-file:line: rule: message, and exits 1 when there is any, 2 on bad usage.
-"""
+"""Checks the C rules that clang-tidy can't express (ADR 0005)."""
 
 import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+USAGE = "usage: c_rules.py <file>..."
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -210,7 +196,7 @@ def repo_path(name: str) -> str | None:
 
 def main(argv: list[str]) -> int:
     if not argv:
-        print(__doc__, file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         return 2
     sources: dict[str, str] = {}
     for name in argv:

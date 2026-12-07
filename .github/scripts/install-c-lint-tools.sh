@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
-# Installs the pinned C lint tools for CI (docs/decisions/0004-pinned-lint-tools.md):
-#   LLVM 23 from apt.llvm.org: clang, clang-format, clang-tidy, analyze-build.
-#   cppcheck 2.22.0, built from its source archive into $1 unless $1 already
-#   holds that build (CI caches it).
-# A wrong key fingerprint or checksum stops the script with a non-zero exit code.
+# Usage: install-c-lint-tools.sh <cppcheck-dir>   (versions: ADR 0004)
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
@@ -20,9 +16,7 @@ cppcheck_sha256="d74945deb2d50393430e07596b766f8a779512c7f60dac2a30ea64e059ece57
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# LLVM: apt trusts only the key with the pinned fingerprint. The downloaded
-# file goes into a throwaway keyring, and only that one key is exported, so
-# any other key in the file is never trusted.
+# Only the key with the pinned fingerprint is exported from a throwaway keyring.
 curl --fail --silent --show-error --location --output "$work/llvm.asc" https://apt.llvm.org/llvm-snapshot.gpg.key
 gnupg_home="$work/gnupg"
 mkdir -m 0700 "$gnupg_home"
