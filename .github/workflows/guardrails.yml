@@ -1,0 +1,58 @@
+name: guardrails
+
+# The guardrail check (docs/BRIEF.md §14). Pull requests only: a push to main
+# carries no labels, so it would fail on every merged exception. It reruns
+# when the owner adds or removes approved-exception (labeled, unlabeled), and
+# when a stacked PR moves to a new base (edited).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: guardrails-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guardrails:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # guardrails.sh, guardrails.py, and CODEOWNERS come from the base branch,
+      # not the PR. Limit: this workflow file itself runs from the PR (GitHub
+      # runs a PR's own workflows), so a PR can still edit it. Every change
+      # under .github/ is a protected path, flagged for the owner's review.
+      #
+      # The labels are read live from the PR, not from the event, so rerunning
+      # an old run can't bring back a label the owner has since removed.
+      - name: guardrails
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          labels="$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels --jq '[.labels[].name]')"
+          script="$RUNNER_TEMP/guardrails.sh"
+          if git cat-file -e "$BASE_SHA:tools/lint/guardrails.sh" 2>/dev/null; then
+            git show "$BASE_SHA:tools/lint/guardrails.sh" >"$script"
+          else
+            echo "::warning::the base has no guardrails.sh yet, so this PR's own copy runs"
+            cp tools/lint/guardrails.sh "$script"
+          fi
+          bash "$script" "$BASE_SHA" "$HEAD_SHA" "$labels"

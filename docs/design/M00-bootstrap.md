@@ -57,6 +57,7 @@ tools/
 	lint/c_rules.py            banned functions, sim rules, NOLINT reasons
 	lint/prefixes.py           module prefixes, from Clang's syntax tree
 	lint/guardrails.py         §14 guardrail check
+	lint/guardrails.sh         gathers a PR's changes with git and runs it
 	lint/test_*.py             tests for the lint scripts, run by py_lint.sh
 	stats/milestone_stats.py
 third_party/VERSIONS.md      SDL3 version and checksum
@@ -130,7 +131,12 @@ Each job starts from `permissions: contents: read`. Every Action is pinned to a 
 
 `tools/lint/guardrails.py` is a pure function of three inputs: the base version of each changed file, the head version of each changed file, and the PR's label list. It reads no network and no GitHub API, so fixtures can test every rule. Whole files, not diff lines, let the check tell a removed `clang-tidy` check from a moved one.
 
-The workflow checks out the base branch and runs the base branch's copy of `guardrails.py` and `CODEOWNERS`. A PR therefore can't weaken the check that judges it. A PR that changes `guardrails.py` is judged by the old version, and the protected-path annotation flags the change for you. The job fetches full history to compare against the base.
+The workflow runs the base branch's copies of `guardrails.sh`, `guardrails.py`, and `CODEOWNERS`, so a PR's changes to those files don't judge the PR itself. One limit remains: GitHub runs a PR's own copy of `guardrails.yml`, so a PR can edit the workflow file itself. Every change under `.github/` is a protected path that the check flags for your review. The job fetches full history to compare against the base, and reads the PR's labels live, not from the event.
+
+Known limits of the text-based rules, for PR 12 to close where it can:
+- A test registration wrapped in `if(FALSE)`, or a shortened `foreach` list, still passes. PR 12 compares the test names from `ctest --show-only=json-v1` on the base and the head.
+- A changed `PASS_REGULAR_EXPRESSION`, and a corpus file emptied rather than deleted, still pass.
+- A file moved within `tests/` reads as a deletion, a false positive that the label covers.
 
 The check fails the PR, unless the PR has the `approved-exception` label, when it does any of these:
 
@@ -142,7 +148,7 @@ The check fails the PR, unless the PR has the `approved-exception` label, when i
 - **CI.** It removes a job, adds `continue-on-error`, or removes an entry from an OS matrix.
 - **Performance.** It lowers a value in a performance threshold file. The rule is ready in M0, and the file arrives in M3.
 
-The check never fails on a change to a protected path alone. It writes a warning annotation for each protected path in the PR, using `CODEOWNERS`.
+The check never fails on a change to a protected path alone. It writes a warning annotation for each protected path in the PR, using the base branch's `CODEOWNERS`.
 
 The label stays on a PR after later pushes. So the check annotates every weakening it finds, even when the label is present. You then see each one, including any that arrived after you applied the label.
 
