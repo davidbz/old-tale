@@ -1,4 +1,4 @@
-add_library(ot_tracer STATIC model.c hit.c camera.c palette.c png.c)
+add_library(ot_tracer STATIC model.c hit.c camera.c palette.c png.c shade.c)
 ot_configure_target(ot_tracer)
 target_include_directories(ot_tracer PUBLIC ${PROJECT_SOURCE_DIR}/tools)
 target_link_libraries(ot_tracer PUBLIC ot_core)

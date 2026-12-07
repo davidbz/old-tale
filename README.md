@@ -17,7 +17,7 @@ The project is built in milestones (`docs/BRIEF.md` §11).
     - the gallery's readers, pages, and controls;
     - the golden-image diff page.
   - **Still to come:**
-    - the tracer's camera, lighting, materials, shading and dither, sprite sheets with their metadata, and command line;
+    - the tracer's camera, lighting, materials, shading, sprite sheets with their metadata, and command line;
     - the golden images;
     - the `assets` build and its CI job;
     - the gallery on GitHub Pages, for `main` and each PR.
