@@ -79,7 +79,7 @@ Python flattens the part hierarchy before it writes the file, so each `transform
 
 **Sheets.** One sheet holds one layer of one variant in one animation. Columns are the 32 directions and rows are the frames, so a 4-frame animation is a 32 × 4 grid of equal cells. The tracer takes the model files of one sheet in frame order, sizes the cell to the largest bounds over every direction and frame, and keeps the anchor at the same pixel in every cell. The anchor is the projected model origin. For the hull that origin is on the ground, and for the turret it is the pivot. Each color sheet has a shadow sheet with the same grid.
 
-**Indexed color.** Every sheet is an 8-bit indexed PNG with the master palette. The palette is a set of ramps, each 8 shades from dark to light: greys, mud, olive, rust, the faction ramp, and a saturated fire ramp. Each material names a ramp, and the light at a pixel picks the shade, with a 4 × 4 ordered dither between neighboring shades. The tracer never searches for the nearest color. Sprites use one `faction` ramp, so swapping that ramp's 8 colors repaints a sprite for West, East, or the colorblind palette. The game does the swap on the SDL surface's palette. The gallery swaps colors in its canvas, by exact RGB match, so the palette loader rejects a color that appears twice. The gallery embeds each sheet as a `data:` URI, because a canvas that draws a `file://` image can't read its pixels back. One render serves both sides and both palettes (open question 3).
+**Indexed color.** Every sheet is an 8-bit indexed PNG with the master palette. The palette is a set of ramps, each 8 shades from dark to light: greys, mud, olive, rust, the faction ramp, and a saturated fire ramp. Each material names a ramp, and the light at a pixel picks the shade, with a 4 × 4 ordered dither between neighboring shades. The tracer never searches for the nearest color. Sprites use one `faction` ramp, so swapping that ramp's 8 colors repaints a sprite for West, East, or the colorblind palette. The game does the swap on the SDL surface's palette. The gallery swaps colors in its canvas, by exact RGB match, so the palette loader rejects a color that appears twice. The gallery embeds each sheet as a `data:` URI, because a canvas that draws a `file://` image can't read its pixels back. One render serves both sides and both palettes, which you approved for M1.
 
 **Metadata.** A `.sheet` file gives the cell size, the anchor, the direction count, the frame count, and each point's pixel offset in each of the 32 directions, taken from the first frame.
 
@@ -91,7 +91,7 @@ Python flattens the part hierarchy before it writes the file, so each `transform
 - **Scale.** A tile is 4 m on a side, so 1 m is 8√2 ≈ 11.3 pixels at 1× (open question 2). A 4.6 m light tank is about 50 pixels long, and a 1.8 m soldier about 18 pixels tall.
 - **Light.** One sun from the upper left of the screen, weak, plus a strong sky term for overcast light. Soft shadows come from a fixed pattern of 16 shadow rays toward an area light, with no randomness. Fire-ramp materials ignore the light.
 - **Primitives.** Box, cylinder, ellipsoid, and wedge, each intersected in its part's local space. A model has at most a few dozen parts, so the tracer tests every part for every ray, with no acceleration structure.
-- **Materials.** Patterns are 3D functions of the hit point in part space, so a pattern stays on its part when the part moves. M1 needs four: solid, camo, mud splatter, and scorch. Noise comes from an integer hash of the seed and a lattice cell.
+- **Materials.** Patterns are 3D functions of the hit point in part space, so a pattern stays on its part when the part moves. M1 needs five: solid, camo, mud, rust streaks, and scorch. Noise comes from an integer hash of the seed and a lattice cell.
 - **Data layout.** Parts are structure-of-arrays with a fixed capacity in a struct the caller passes in. The tracer is a tool, so `malloc` is allowed there, but it doesn't need it.
 - **PNG files** go through SDL 3.4's `SDL_SavePNG`, and M2 loads them with `SDL_LoadPNG`. The SDL header doesn't promise indexed output or an indexed surface on load. A `ctest` round trip on all four builds proves it: save an indexed surface with a transparent index, load it, and check the format, the palette, and the pixels. If it fails, the fallback is `stb_image_write`, which §4.1 names (open question 7). `SDL_LoadPNG` is meant for trusted files, and the game only loads sheets that CI built.
 - **Module.** One header, `tools/spritetracer/tracer.h`, with the prefix `tracer_`. The PR that adds the folder adds the prefix to `PREFIXES` in `tools/lint/prefixes.py`, to ADR 0006's table, and to the prefix list in `.claude/rules/c-style.md`. A second fuzz target, `tests/fuzz/model_fuzz.c`, runs the model loader on top of `core_tbl`. The tracer follows every C rule, and its parsing goes through `core_tbl`.
@@ -119,9 +119,11 @@ With these rules, the golden tests compare decoded pixels exactly, with no toler
 
 ### The light tank
 
+Every variant is dirty, the pristine one included. Mud cakes the tracks and the lower hull, dust covers the upper surfaces, and rust streaks run down from bolts and hatches. Pristine means undamaged, not clean.
+
 | Variant | Layers | Changes from pristine |
 |---|---|---|
-| pristine | hull, turret | none |
+| pristine | hull, turret | none beyond the dirt above |
 | damaged | hull, turret | scorched front plate, a fender missing, another bent |
 | heavily damaged | hull, turret | heavier scorch, tools and side skirt gone, smoke emitters, a fire emitter on the engine deck |
 | wreck | one | turret knocked askew and fixed, hull scorched black, tracks broken, fire and smoke emitters |
@@ -132,7 +134,7 @@ With these rules, the golden tests compare decoded pixels exactly, with no toler
 | turret | `idle` (1 frame), `fire` (4 frames, the barrel recoils and returns) |
 | wreck | `idle` (1 frame) |
 
-Three variants have 10 frame rows each and the wreck has 1, so the tank is 13 color sheets and 13 shadow sheets, with 992 cells in each set. Its moving, firing, and turret rotation all show in the gallery. The burning and cold wreck share one sprite, and its fire emitters tell them apart (open question 4).
+Three variants have 10 frame rows each and the wreck has 1, so the tank is 13 color sheets and 13 shadow sheets, with 992 cells in each set. Its moving, firing, and turret rotation all show in the gallery. The burning and cold wreck share one sprite, and its fire emitters tell them apart. Fire and smoke effects come later, as you decided.
 
 ## Gallery
 
@@ -151,7 +153,7 @@ It also has:
 - the shadow layer on or off,
 - the point markers on or off.
 
-`gallery.js` stays one small file with no build step. §9.5 names no JavaScript linter, and this note doesn't add one (open question 5).
+`gallery.js` stays one small file with no build step. §9.5 names no JavaScript linter, and you decided not to add one.
 
 ## Golden-image diff page
 
@@ -161,7 +163,13 @@ It also has:
 
 - **Golden and tracer tests** run in `ctest`, so all four `build` jobs run them, and the sanitizer job runs them under ASan and UBSan. A golden test's inputs are committed files in `tests/golden/`, next to its images. No golden test runs Python, because the build runners don't all have Python 3.12 (ADR 0005).
 - **`assets`**, a new job on Ubuntu 24.04, from the PR that adds the `assets` target. It builds the target from the `linux-clang` preset with `OT_ASSETS` on and uploads `build/assets/` as the `assets` artifact. It then builds the target a second time into a new folder and fails if any byte differs. After the PR merges, the job joins the required checks.
-- **`pages.yml`**, a new workflow on push to `main`. It builds the assets and deploys the gallery to GitHub Pages. Only its deploy job gets `pages: write` and `id-token: write`.
+- **`pages.yml`**, a new workflow on push to `main`. It builds the assets and publishes the gallery at the root of the GitHub Pages site.
+- **Gallery previews for each PR.** `gallery-preview.yml` publishes each PR's gallery at `pr/<number>/` on the same Pages site and comments the link on the PR. You review a PR's assets in the browser, with no download. The workflow follows the rules in §9.5:
+  - It runs on `workflow_run` after CI finishes, in the base repository's context, never on `pull_request_target`.
+  - It never checks out or runs the PR's code. It only copies the static files from the PR's `assets` artifact.
+  - It runs only for PRs whose branch is in this repository, not for PRs from forks.
+  - Only this job gets `contents: write` and `pull-requests: write`. No other job gets write access.
+  - The site lives on a `gh-pages` branch, so `main` and each PR have their own folder. When a PR closes, its folder is removed.
 - **Fuzzing.** `tbl_fuzz` and `model_fuzz` get seed corpora of models, palettes, and sheets. `fuzz-short` and the nightly run pick them up with the other targets.
 - **Cache.** §13 and ADR 0001 call for a CI cache by input hash. A cache saves nothing while the whole build is one tank, and it is one more thing that can serve stale bytes. PR 12 measures the build time. This note proposes no cache until the build passes 2 minutes (open question 6). §13 is a settled decision, so the change needs a new ADR, not an edit to ADR 0001.
 - **The local gate.** `tools/gate.sh` gains the `assets` build and the asset tool tests.
@@ -192,7 +200,7 @@ Branches are named `m1/NN-short-name`, and `gh stack` manages them. Sizes are ch
 | 8 | `feat(assets): Python model library and the assets target` | `model.py`, `tbl.py`, `build.py`, `calibration.py`, `OT_ASSETS`, the `assets` job, Python tests | ~400 |
 | 9 | `feat(gallery): pages and index` | `gallery.py`, a page that plays every sheet, the index, tests | ~300 |
 | 10 | `feat(gallery): playback and view controls` | `gallery.js` and `gallery.css` with the rest of the §6 controls | ~300 |
-| 11 | `chore(ci): deploy the gallery to GitHub Pages` | `pages.yml` | ~80 |
+| 11 | `chore(ci): gallery on GitHub Pages, for main and each PR` | `pages.yml`, `gallery-preview.yml` | ~150 |
 | 12 | `feat(assets): light tank with move and fire animations` | `light_tank.py`, pristine variant | ~250 |
 | 13 | `feat(assets): light tank damage states` | `damage.py`, three variants and their emitters | ~250 |
 
@@ -240,13 +248,17 @@ Every error test expects its specific `ot_err`.
   - the gallery index links every item.
 - **By hand:** before PR 12 or 13 is called ready, the agent opens its gallery from the CI artifact in a browser and checks every control.
 
-## Open questions
+## Decisions from review
 
-1. **Metadata format.** §4.4 says JSON or binary. This note proposes the §13 table format for sprite metadata and models, so one C parser covers every file the game and tools read. Do you accept the change to §4.4?
-2. **Scale.** A tile is 4 m on a side, about 11.3 pixels per meter at 1×. The tank is about 50 pixels long and a soldier about 18 pixels tall. A 256 × 256 map is then about 1 km across. Is that the scale you want?
-3. **One render for both sides.** In M1, West and East share the tank model and differ only in the faction ramp. Each side's own silhouette and camo arrive in M4. Is that acceptable for M1?
-4. **Fire in the gallery.** M1 marks the fire and smoke emitters, and the burning and cold wreck share one sprite. The flames themselves arrive with M3's VFX. Does that meet "all damage states visible"?
-5. **No JavaScript linter.** `gallery.js` is one small file with no build step. Adding ESLint would add Node.js to CI. I recommend no linter for now.
-6. **No asset cache yet.** §13 and ADR 0001 call for a cache by input hash. I propose to add it only when the asset build passes 2 minutes, recorded in ADR 0010.
-7. **PNG fallback.** If SDL's round trip fails on any platform, PR 5 vendors `stb_image_write`, pinned with its checksum in `third_party/VERSIONS.md`. Do you approve that fallback now?
-8. **New golden images.** May PRs 6 and 7 add new golden images with the tests that read them? The alternative is one extra PR per golden set, holding only the images, before its test.
+You answered the open questions on PR #45.
+
+1. **Metadata format.** You asked what other games do. Red Alert 2 kept its sprite frames in binary SHP files and its art metadata in `art.ini`, a text file of sections and `key = value` lines, which is the same idea as the §13 format. Tools such as TexturePacker and Aseprite export JSON. Recommended: the §13 format, so the game needs one parser. Waiting for your confirmation.
+2. **Scale.** Steel and Rubble doesn't publish its scale. Red Alert 2 draws a tank about one 60 × 30 cell long, which is close to this note's tank at about 50 pixels on a 64 × 32 tile. Recommended: a 4 m tile. It is one constant in the art direction. The calibration item in the gallery shows a soldier and the primitives at that scale, and you can change it until M2 builds maps on it. Waiting for your confirmation.
+3. **One render for both sides in M1.** Approved.
+4. **Damage states.** Approved, with a change. Every model is dirty, as above, and the damage variants are what you review. Fire and smoke effects come later.
+5. **No JavaScript linter.** Approved.
+6. **No asset cache yet.** Recommended: no cache until the asset build passes 2 minutes, recorded in ADR 0010. Waiting for your confirmation.
+7. **PNG fallback.** `stb_image_write` is a single C file, public domain, that writes PNG images. SDL's own PNG support is built on the same stb code. Recommended: approve it as the fallback. It is used only if the SDL round trip fails. Waiting for your confirmation.
+8. **New golden images** land with the tests that read them. Approved.
+
+You also asked to review every asset from the PR or GitHub Pages. Each PR now gets its gallery at `pr/<number>/` on GitHub Pages, linked from a PR comment, and `main` keeps the published gallery at the root (PR 11).
