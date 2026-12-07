@@ -32,7 +32,7 @@ echo "deb [signed-by=/etc/apt/keyrings/llvm.gpg] https://apt.llvm.org/noble/ llv
   sudo tee /etc/apt/sources.list.d/llvm.list >/dev/null
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
-  "clang-${llvm_major}" "clang-format-${llvm_major}" "clang-tidy-${llvm_major}" "clang-tools-${llvm_major}" "llvm-${llvm_major}"
+  "clang-${llvm_major}" "clang-format-${llvm_major}" "clang-tidy-${llvm_major}" "clang-tools-${llvm_major}" "llvm-${llvm_major}" "libclang-rt-${llvm_major}-dev"
 
 if [[ -x "$cppcheck_dir/bin/cppcheck" ]] && "$cppcheck_dir/bin/cppcheck" --version | grep -qx "Cppcheck ${cppcheck_version}"; then
   echo "cppcheck ${cppcheck_version} found in $cppcheck_dir"
