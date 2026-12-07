@@ -1,0 +1,13 @@
+src/core/other.h:7: prefix: TypedefDecl 'ot_thing' must start with core_
+src/sim/cases.h:12: prefix: TypedefDecl 'bad_callback' must start with sim_
+src/sim/cases.h:19: prefix: TypedefDecl 'bad_vec' must start with sim_
+src/sim/cases.h:21: prefix: RecordDecl 'bad_tag' must start with sim_
+src/sim/cases.h:26: prefix: EnumConstantDecl 'BAD_MODE' must start with sim_
+src/sim/cases.h:30: prefix: RecordDecl 'bad_inner' must start with sim_
+src/sim/cases.h:33: prefix: EnumConstantDecl 'BAD_KIND' must start with sim_
+src/sim/cases.h:36: prefix: VarDecl 'bad_count' must start with sim_
+src/sim/cases.h:37: prefix: VarDecl 'bad_hook' must start with sim_
+src/sim/cases.h:39: prefix: VarDecl 'k_bad_table' must start with sim_ or k_sim_
+src/sim/cases.h:40: prefix: VarDecl 'bad_aligned' must start with sim_
+src/sim/cases.h:44: prefix: FunctionDecl 'bad_run' must start with sim_
+src/sim/cases.h:9: prefix: macro 'BAD_MACRO' must start with sim_

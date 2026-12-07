@@ -59,6 +59,38 @@ mkdir -p "$build/analyze"
 python3 tools/lint/filter_compile_db.py "$root" "$build/compile_commands.json" \
   "$build/analyze/compile_commands.json" "${source_files[@]}"
 
+# Clang dumps each header's declarations and macros the way the build sees
+# them, and prefixes.py checks every file-scope name against its module
+# prefix (docs/decisions/0006-module-prefixes.md).
+echo "== module prefixes"
+dumps="$build/prefixes"
+rm -rf "$dumps"
+mapfile -t clang_flags < <(python3 tools/lint/prefixes.py flags "$build/compile_commands.json")
+dump_headers() {
+  local header
+  for header in "$@"; do
+    mkdir -p "$dumps/$(dirname "$header")"
+    clang -x c -std=c17 "${clang_flags[@]}" -fsyntax-only -Xclang -ast-dump=json "$header" >"$dumps/$header.ast.json"
+    clang -x c -std=c17 "${clang_flags[@]}" -E -dD "$header" >"$dumps/$header.defs"
+  done
+}
+fixtures="tools/lint/fixtures/prefixes"
+# The fixtures hold bad names on purpose; they are checked separately below.
+mapfile -t headers < <(git ls-files '*.h' | grep -v "^$fixtures/")
+dump_headers "${headers[@]}"
+python3 tools/lint/prefixes.py check "$dumps" "${headers[@]}"
+
+# The check itself, on clang's real output: the fixtures must give exactly the
+# findings in expected.txt.
+mapfile -t fixture_headers < <(git ls-files "$fixtures/*.h")
+dump_headers "${fixture_headers[@]}"
+if python3 tools/lint/prefixes.py check --root "$fixtures" "$dumps" "${fixture_headers[@]}" \
+  >"$dumps/fixtures.out"; then
+  echo "prefixes.py found nothing in the fixtures" >&2
+  exit 1
+fi
+diff -u "$fixtures/expected.txt" "$dumps/fixtures.out"
+
 echo "== clang-tidy"
 clang-tidy -p "$build" --quiet "${source_files[@]}"
 

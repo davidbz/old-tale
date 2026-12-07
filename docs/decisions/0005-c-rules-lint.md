@@ -29,7 +29,7 @@ Some C rules in the brief have no clang-tidy check:
 - Paths are taken relative to the repository root, so the `src/sim/` rules apply however a path is written. A path outside the repository is an error.
 - Its tests, in `tools/lint/test_c_rules.py`, cover a passing and a failing case for each rule, plus the exit codes. `tools/lint/py_lint.sh` runs them with the pinned Python tools in the CI `lint` job, not in `ctest`. They need Python 3.10, and the build runners don't all have it.
 
-Module prefixes (§9.1) are not checked here. A token scanner can't find every file-scope declaration in a header. Function-pointer typedefs and anonymous structs defeat it. The prefix rule will use Clang's own syntax tree, in a later PR with its own ADR.
+Module prefixes (§9.1) are not checked here. A token scanner can't find every file-scope declaration in a header. Function-pointer typedefs and anonymous structs defeat it. The prefix rule uses Clang's own syntax tree instead (ADR 0006).
 
 ## Consequences
 
