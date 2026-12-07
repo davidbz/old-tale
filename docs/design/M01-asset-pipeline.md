@@ -90,7 +90,7 @@ With these rules, the golden tests compare decoded pixels exactly, with no toler
 `tools/assets/` uses the standard library only, so there is no NumPy or Pillow to pin or audit. It needs Python 3.12, like the other tools. The CMake option `OT_ASSETS` adds the `assets` target and is off by default, so the Windows and macOS build jobs never look for Python. With `OT_ASSETS` on, a missing Python 3.12 fails configure. The `assets` job and `tools/gate.sh` turn it on. Every file passes `ruff` and `mypy --strict`.
 
 - `model.py`: `Model`, `Part`, `Material`, and `Point`, with constructors for the four primitives. `write_model()` flattens the hierarchy and prints the text format. Parts are frozen dataclasses, so a variant is a new model, never a change to the old one.
-- `damage.py`: helpers that remove a part, bend it by a rotation, scorch its material, or add an emitter point. Each helper takes a seed and uses its own `random.Random(seed)`.
+- `damage.py`: helpers that remove a part, bend it by a rotation, scorch its material, or add an emitter point. Each helper takes a seed and draws from a SHA-256 hash of it, which gives the same draws on every Python version. ruff's S311 rejects `random.Random`.
 - `models/light_tank.py`: the tank, its animations, and its four variants.
 - `models/calibration.py`: one of each primitive and a 1.8 m figure. It checks scale, light, and palette in the gallery, and it becomes the first gallery item before the tank exists.
 - `build.py`: writes every model file, runs the tracer once per sheet, and runs the gallery generator.
