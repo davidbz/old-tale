@@ -56,3 +56,81 @@ jobs:
             cp tools/lint/guardrails.sh "$script"
           fi
           bash "$script" "$BASE_SHA" "$HEAD_SHA" "$labels"
+
+  # The tests CMake really registers, base against head: catches what reading
+  # text can't, such as a registration inside if(FALSE) or a test made
+  # DISABLED. Two jobs, so the PR's CMake code never runs where the
+  # comparison happens: this one configures the head and uploads only its
+  # test list. Read-only token, unset before any of the PR's code runs.
+  test-list-head:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Ninja and SDL3 build dependencies
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git show "$BASE_SHA:.github/scripts/install-linux-build-deps.sh" | bash
+
+      - name: list the head's tests
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash tools/lint/guardrails_tests.sh list "$HEAD_SHA" "$RUNNER_TEMP/head.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: head-test-list
+          path: ${{ runner.temp }}/head.json
+          if-no-files-found: error
+          retention-days: 1
+
+  # Configures the base, never the head, and compares the two lists with the
+  # base branch's scripts.
+  test-list:
+    needs: test-list-head
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Ninja and SDL3 build dependencies
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git show "$BASE_SHA:.github/scripts/install-linux-build-deps.sh" | bash
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: head-test-list
+          path: ${{ runner.temp }}/head
+
+      - name: test-list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          labels="$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels --jq '[.labels[].name]')"
+          unset GH_TOKEN
+          script="$RUNNER_TEMP/guardrails_tests.sh"
+          if git cat-file -e "$BASE_SHA:tools/lint/guardrails_tests.sh" 2>/dev/null; then
+            git show "$BASE_SHA:tools/lint/guardrails_tests.sh" >"$script"
+          else
+            # Bootstrap only: removed in the PR after the one that adds this job.
+            echo "::warning::the base has no guardrails_tests.sh yet, so this PR's own copy runs"
+            cp tools/lint/guardrails_tests.sh "$script"
+          fi
+          bash "$script" compare "$BASE_SHA" "$RUNNER_TEMP/head/head.json" "$labels"

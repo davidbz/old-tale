@@ -5,12 +5,13 @@ Every way past the check that a review found has a test here.
 
 import contextlib
 import io
+import json
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
-from guardrails import Change, check, codeowners_patterns, is_protected, main
+from guardrails import Change, check, codeowners_patterns, compare_test_lists, is_protected, main
 
 NOLINT_LINE = "int a; // NOLINT(x): y\n"
 
@@ -269,6 +270,90 @@ class TestTimeoutsTest(unittest.TestCase):
     def test_raised_test_timeouts_pass(self) -> None:
         base = "set_tests_properties(t PROPERTIES TIMEOUT 30)\n"
         self.assertEqual(rules("tests/CMakeLists.txt", base, base.replace("30", "60")), [])
+
+
+def listing(*tests: tuple[str, dict[str, object]], command: str = "") -> dict[str, object]:
+    """Builds a ctest --show-only=json-v1 listing; every test runs `command`."""
+    return {
+        "tests": [
+            {
+                "name": name,
+                "command": [command or f"<tree>/{name}"],
+                "properties": [{"name": k, "value": v} for k, v in props.items()],
+            }
+            for name, props in tests
+        ]
+    }
+
+
+class TestListTest(unittest.TestCase):
+    BASE = listing(
+        ("a", {"TIMEOUT": 30}),
+        ("b", {"PASS_REGULAR_EXPRESSION": ["x"]}),
+        ("c", {}),
+    )
+
+    def messages(self, head: dict[str, object]) -> list[str]:
+        return [f.message for f in compare_test_lists(self.BASE, head)]
+
+    def test_each_weakening_is_reported(self) -> None:
+        head = listing(
+            ("a", {"TIMEOUT": 3}),
+            ("b", {"PASS_REGULAR_EXPRESSION": ["."]}),
+            ("c", {"DISABLED": True, "WILL_FAIL": True}),
+        )
+        self.assertEqual(
+            self.messages(head),
+            [
+                "lowers the TIMEOUT for test a",
+                "changes PASS_REGULAR_EXPRESSION for test b",
+                "sets DISABLED for test c",
+                "sets WILL_FAIL for test c",
+            ],
+        )
+
+    def test_a_removed_test_or_timeout_is_reported(self) -> None:
+        head = listing(("a", {}), ("b", {"PASS_REGULAR_EXPRESSION": ["x"]}))
+        self.assertEqual(
+            self.messages(head), ["lowers the TIMEOUT for test a", "no longer registers test c"]
+        )
+
+    def test_a_changed_command_environment_or_no_time_limit_is_reported(self) -> None:
+        base = listing(("t", {"ENVIRONMENT": ["ASAN_OPTIONS=detect_leaks=1"]}))
+        head = listing(
+            ("t", {"ENVIRONMENT": ["ASAN_OPTIONS=detect_leaks=0"], "TIMEOUT": 0}), command="true"
+        )
+        self.assertEqual(
+            [f.message for f in compare_test_lists(base, head)],
+            [
+                "turns off the time limit (TIMEOUT 0) for test t",
+                "changes COMMAND for test t",
+                "changes ENVIRONMENT for test t",
+            ],
+        )
+
+    def test_added_tests_and_raised_timeouts_pass(self) -> None:
+        head = listing(
+            ("a", {"TIMEOUT": 60}),
+            ("b", {"PASS_REGULAR_EXPRESSION": ["x"]}),
+            ("c", {}),
+            ("d", {"DISABLED": True}),
+        )
+        self.assertEqual(self.messages(head), [])
+
+    def test_the_command_reads_files_and_honors_the_label(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            base, head = Path(folder) / "base.json", Path(folder) / "head.json"
+            base.write_text(json.dumps(self.BASE), encoding="utf-8")
+            head.write_text(json.dumps(listing(("a", {"TIMEOUT": 30}))), encoding="utf-8")
+            files = [str(base), str(head)]
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["test-lists", "--labels-json=[]", *files]), 1)
+                label = '--labels-json=["approved-exception"]'
+                self.assertEqual(main(["test-lists", label, *files]), 0)
+            base.write_text('{"tests": "not a list"}', encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(main(["test-lists", *files]), 2)
 
 
 class AdversarialInputTest(unittest.TestCase):
