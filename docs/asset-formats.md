@@ -20,7 +20,7 @@ These are the files that pass between the asset models (Python), the sprite trac
 
 ## Item manifest: `ITEM.item`
 
-Python writes one manifest per item. The gallery and the game read it to find every sheet of the item. Each sheet's files are named `ITEM.VARIANT.LAYER.ANIMATION`, where each of the four parts is a name.
+Python writes one manifest per item. The gallery and the game read it to find every sheet of the item. Each sheet's files are named `ITEM.VARIANT.LAYER.ANIMATION`, where each of the four parts is a name. Python writes the model file of each frame of a sheet as `ITEM.VARIANT.LAYER.ANIMATION.FRAME.model`, with `FRAME` counted from `00` in two digits.
 
 ```
 [item]
@@ -52,14 +52,16 @@ loop = 0
 | Section | Key | Type | Meaning |
 |---|---|---|---|
 | `[item]` | `version` | integer | `1` |
-| | `variants` | list of names | Every variant, in display order. Each one has a `[variant]` section. |
-| `[layer NAME]` | `parent` | name | Another layer, or `none`. |
+| | `variants` | list of names | Every variant, in display order, each named once. Each one has a `[variant]` section. |
+| `[layer NAME]` | `parent` | name | Another layer, or `none`. No layer is named `none`. Following the parents from any layer ends at `none`, so no layer is its own ancestor. |
 | | `mount` | name | Required when `parent` isn't `none`: the parent's `mount` point that this layer's anchor sits on. |
-| `[variant NAME]` | one key per layer | list of names | The layer's animations in this variant. A layer drawn in the variant has a key here. |
+| `[variant NAME]` | one key per layer | list of names | The layer's animations in this variant, each named once. A layer drawn in the variant has a key here. A variant draws at least one layer, and it draws a child layer only together with the child's parent. |
 | `[animation NAME]` | `frame_ms` | list of integers | Each frame's duration in milliseconds, above 0. The count equals the frame count of every sheet of this animation, from 1 to 32. |
 | | `loop` | integer | `1` when the animation repeats, `0` when it plays once. |
 
 The game advances `move` by the distance a unit travels, not by time. `frame_ms` only sets the gallery's playback speed for it.
+
+Python writes each list of the manifest with 1 to 32 values: `variants`, a layer's animations in a variant, and `frame_ms`.
 
 ## Model file: `*.model`
 
@@ -110,7 +112,11 @@ at = 0.2 0 1.15
 
 A file has exactly one `[model]` section, at least one part, and any number of materials and points. Python flattens the part hierarchy before it writes the file.
 
-The tracer sees one layer at a time, so Python checks the rules that span layers. A layer's `ground` equals minus the z of its parent's mount point, and every `mount` named in the manifest exists.
+The tracer sees one layer at a time, so Python checks the rules that span layers:
+
+- A layer with no parent has `ground = 0`.
+- In a variant, every frame of every sheet of a child layer's parent has the child's `mount` point, of kind `mount`. Rounded to 4 fraction digits, the point's `at` is the same in all of those frames, in x, y, and z.
+- A child layer's `ground` equals minus the z of that point.
 
 Python writes each decimal rounded half away from zero to 4 fraction digits, so `0.03125` is written `0.0313` and `-0.03125` is written `-0.0313`. Python also rejects a number that the tracer would read as out of range, and a model with more parts, materials, or points than the tracer holds.
 
