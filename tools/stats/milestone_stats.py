@@ -168,6 +168,8 @@ def parse_runs(run: Json, jobs: Iterable[Json]) -> list[Run]:
                 ),
             )
         )
+    if not attempts and outcome(_str(run, "conclusion")) == "uncounted":
+        return []
     if not attempts:
         what = f"run {_int(run, 'id')} has no jobs"
         raise StatsError(what)
