@@ -7,9 +7,16 @@
 #include "spritetracer/tracer.h"
 
 enum {
+	AXIS_X,
+	AXIS_Y,
+	AXIS_Z,
+};
+
+enum {
 	CAMO_LAYER = TRACER_WEATHERING_COUNT,
 	CUBE_CORNERS = 8,
 	SHADE_STEPS = TRACER_SHADES - 1,
+	DUST_DARKEST_SHADE = TRACER_SHADES / 2,
 };
 
 /* lowbias32, Chris Wellons's 32-bit integer hash. */
@@ -22,7 +29,14 @@ static const double k_unit_per_hash = 0x1p-32;
 static const double k_lattice_limit = 0x1p62;
 static const double k_half = 0.5;
 static const double k_shade_steps = SHADE_STEPS;
+static const double k_dust_darkest_shade = DUST_DARKEST_SHADE;
 static const double k_camo_cell_m = 0.6;
+static const double k_scorch_cell_m = 0.3;
+static const double k_mud_cell_m = 0.2;
+static const double k_mud_reach_m = 1.2;
+static const double k_dust_cell_m = 0.25;
+static const double k_rust_width_m = 0.06;
+static const double k_rust_length_m = 0.5;
 
 static uint32_t mix(uint32_t h)
 {
@@ -69,6 +83,15 @@ static double value_noise(uint32_t seed, uint32_t layer, tracer_vec3 at)
 	return sum;
 }
 
+static double dot(tracer_vec3 a, tracer_vec3 b)
+{
+	double sum = 0.0;
+	for (int32_t i = 0; i < TRACER_AXES; i++) {
+		sum += a.xyz[i] * b.xyz[i];
+	}
+	return sum;
+}
+
 static tracer_vec3 in_cells(tracer_vec3 v, double cell_m)
 {
 	tracer_vec3 out;
@@ -90,15 +113,69 @@ static tracer_vec3 to_part(const tracer_affine *from_model, tracer_vec3 point)
 	return out;
 }
 
+/* Rust cells long along the model's up, as seen in part space, so that
+ * streaks run down the part whichever way it is turned. */
+static tracer_vec3 in_streak_cells(const tracer_affine *from_model, tracer_vec3 local)
+{
+	tracer_vec3 up;
+	for (int32_t row = 0; row < TRACER_AXES; row++) {
+		up.xyz[row] = from_model->rows[row][AXIS_Z];
+	}
+	const double along = dot(local, up) / dot(up, up);
+	tracer_vec3 out;
+	for (int32_t i = 0; i < TRACER_AXES; i++) {
+		const double down_the_streak = along * up.xyz[i];
+		out.xyz[i] = ((local.xyz[i] - down_the_streak) / k_rust_width_m) + (down_the_streak / k_rust_length_m);
+	}
+	return out;
+}
+
+static double mud_share(double height_m)
+{
+	if (height_m >= k_mud_reach_m) {
+		return 0.0;
+	}
+	return 1.0 - (height_m / k_mud_reach_m);
+}
+
+static bool covered(
+	const tracer_model *model, int32_t material, tracer_weathering kind, tracer_vec3 cells, double share)
+{
+	const double amount = model->material_weathering[material][kind] * share;
+	return (bool)(value_noise(model->material_seed[material], (uint32_t)kind, cells) < amount);
+}
+
+static tracer_paint unweathered(
+	const tracer_model *model, const tracer_ramps *ramps, int32_t m, tracer_vec3 local, double level)
+{
+	const bool second_color = (bool)(model->material_pattern[m] == TRACER_PATTERN_CAMO &&
+		value_noise(model->material_seed[m], CAMO_LAYER, in_cells(local, k_camo_cell_m)) < k_half);
+	return (tracer_paint){ .ramp = second_color ? ramps->pattern[m] : ramps->material[m], .level = level };
+}
+
 tracer_paint tracer_paint_at(
 	const tracer_model *model, const tracer_ramps *ramps, const tracer_surface *at, double light)
 {
 	assert(light >= 0.0 && light <= 1.0);
 	const int32_t m = model->part_material[at->part];
 	assert(!core_str_eq(model->material_ramp[m], k_tracer_fire_ramp));
-	const tracer_vec3 local = to_part(&model->part_from_model[at->part], at->point);
+	const tracer_affine *from_model = &model->part_from_model[at->part];
+	const tracer_vec3 local = to_part(from_model, at->point);
 	const double level = light * k_shade_steps;
-	const bool second_color = (bool)(model->material_pattern[m] == TRACER_PATTERN_CAMO &&
-		value_noise(model->material_seed[m], CAMO_LAYER, in_cells(local, k_camo_cell_m)) < k_half);
-	return (tracer_paint){ .ramp = second_color ? ramps->pattern[m] : ramps->material[m], .level = level };
+	if (covered(model, m, TRACER_WEATHERING_SCORCH, in_cells(local, k_scorch_cell_m), 1.0)) {
+		const double unburnt = 1.0 - model->material_weathering[m][TRACER_WEATHERING_SCORCH];
+		return (tracer_paint){ .ramp = ramps->grey, .level = level * unburnt };
+	}
+	const double height_m = at->point.xyz[AXIS_Z] - model->ground;
+	if (covered(model, m, TRACER_WEATHERING_MUD, in_cells(local, k_mud_cell_m), mud_share(height_m))) {
+		return (tracer_paint){ .ramp = ramps->mud, .level = level };
+	}
+	if (covered(model, m, TRACER_WEATHERING_DUST, in_cells(local, k_dust_cell_m), at->normal.xyz[AXIS_Z])) {
+		const double dust_level = k_dust_darkest_shade + (light * (k_shade_steps - k_dust_darkest_shade));
+		return (tracer_paint){ .ramp = ramps->mud, .level = dust_level };
+	}
+	if (covered(model, m, TRACER_WEATHERING_RUST, in_streak_cells(from_model, local), 1.0)) {
+		return (tracer_paint){ .ramp = ramps->rust, .level = level };
+	}
+	return unweathered(model, ramps, m, local, level);
 }

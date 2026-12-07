@@ -25,8 +25,6 @@ enum {
 	TRACER_SAMPLES_PER_SIDE = 4,
 	TRACER_SAMPLES = TRACER_SAMPLES_PER_SIDE * TRACER_SAMPLES_PER_SIDE,
 	TRACER_SHADOW_RAYS = 16,
-	/* The darkest grey, the first ramp's first shade (docs/asset-formats.md). */
-	TRACER_GROUND_SHADOW = TRACER_FIRST_RAMP_COLOR,
 	/* Sample rays start this far before the plane through the model origin, so
 	 * geometry farther than this toward the camera renders wrong. */
 	TRACER_CAMERA_DISTANCE_M = 1000,
@@ -150,11 +148,15 @@ typedef struct tracer_pixel_offset {
 	int64_t y;
 } tracer_pixel_offset;
 
-/* Each material's ramp as an index into the palette's ramps, and the ramp of
- * its camo's second color, which is its own ramp when its pattern is solid. */
+/* Ramps as indices into the palette's ramps: each material's ramp, the ramp
+ * of its camo's second color, which is its own ramp when its pattern is
+ * solid, and the ramps that weathering paints with. */
 typedef struct tracer_ramps {
 	int32_t material[TRACER_MAX_MATERIALS];
 	int32_t pattern[TRACER_MAX_MATERIALS];
+	int32_t mud;
+	int32_t rust;
+	int32_t grey;
 } tracer_ramps;
 
 /* A point on a part's surface in model space, and the surface's outward unit
@@ -174,7 +176,8 @@ typedef struct tracer_paint {
 
 /* width × height pixels in rows stride pixels apart, whose anchor pixel has
  * the model origin on its top-left corner. color receives palette indices,
- * and shadow receives TRACER_TRANSPARENT or TRACER_GROUND_SHADOW. */
+ * and shadow receives TRACER_TRANSPARENT or the darkest shade of the grey
+ * ramp, which is index 1 in the master palette. */
 typedef struct tracer_cell {
 	int32_t width;
 	int32_t height;
@@ -197,7 +200,9 @@ OT_MUST_USE ot_err tracer_model_load(const char *text, int32_t len, tracer_model
  * or a faction ramp. On success, *error_line is untouched. */
 OT_MUST_USE ot_err tracer_palette_load(const char *text, int32_t len, tracer_palette *out, int32_t *error_line);
 
-/* OT_ERR_MODEL_UNKNOWN_RAMP when a material's ramp or pattern ramp is not a
+/* OT_ERR_PALETTE_NO_WEATHERING_RAMP when the palette lacks the mud, rust, or
+ * grey ramp, with *unknown_ramp set to that name. Otherwise
+ * OT_ERR_MODEL_UNKNOWN_RAMP when a material's ramp or pattern ramp is not a
  * ramp of the palette, with *unknown_ramp set to that name, a view into the
  * model's text. On failure, out is untouched. On success, *unknown_ramp is
  * untouched. */
@@ -252,8 +257,11 @@ tracer_pixel_offset tracer_point_offset(const tracer_camera *camera, tracer_vec3
 /* The paint of a surface whose material isn't on the fire ramp, under light
  * from 0 to 1 (docs/asset-formats.md). The level is the light's share of the
  * ramp. Camo picks the material's ramp or its pattern ramp from value noise
- * of the seed in part space, so the pattern moves with its part. ramps are
- * the model's. */
+ * of the seed in part space, so the pattern moves with its part. Weathering
+ * covers it, each kind where its own noise falls below its amount: scorch,
+ * darker in grey as the amount grows; then mud, fading out 1.2 m above the
+ * ground; then dust in the light half of mud, as much as the surface faces
+ * up; then rust in streaks that run down the model. ramps are the model's. */
 tracer_paint tracer_paint_at(
 	const tracer_model *model, const tracer_ramps *ramps, const tracer_surface *at, double light);
 

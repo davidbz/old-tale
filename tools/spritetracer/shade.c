@@ -24,6 +24,7 @@ enum {
 	PIXEL_AXES = 2,
 	MORE_RIMS_THAN_ANY_SAMPLE = PIXEL_AXES + 1,
 	NO_PART = -1,
+	DARKEST_SHADE = 0,
 };
 
 _Static_assert((TRACER_SHADOW_RAYS * SPOKE_STEP) == TRACER_DIRECTIONS, "the shadow rays take every other turn");
@@ -217,6 +218,7 @@ void tracer_render(
 	assert(cell->width > 0 && cell->height > 0 && cell->width <= cell->stride);
 	assert(cell->color != NULL && cell->shadow != NULL);
 	const scene s = { .model = model, .ramps = ramps, .camera = camera, .light = light_for(camera->turn) };
+	const uint8_t ground_shadow = color_index(ramps->grey, DARKEST_SHADE);
 	for (int32_t row = 0; row < cell->height; row++) {
 		for (int32_t col = 0; col < cell->width; col++) {
 			const int32_t x = col - cell->anchor_x;
@@ -224,7 +226,7 @@ void tracer_render(
 			const int32_t at = (row * cell->stride) + col;
 			tracer_surface hit;
 			cell->color[at] = pixel_surface(&s, x, y, &hit) ? surface_color(&s, &hit) : TRACER_TRANSPARENT;
-			cell->shadow[at] = ground_shadowed(&s, x, y) ? TRACER_GROUND_SHADOW : TRACER_TRANSPARENT;
+			cell->shadow[at] = ground_shadowed(&s, x, y) ? ground_shadow : TRACER_TRANSPARENT;
 		}
 	}
 }
