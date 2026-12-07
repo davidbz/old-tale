@@ -1,7 +1,10 @@
-add_library(ot_tracer STATIC model.c)
+add_library(ot_tracer STATIC model.c hit.c)
 ot_configure_target(ot_tracer)
 target_include_directories(ot_tracer PUBLIC ${PROJECT_SOURCE_DIR}/tools)
 target_link_libraries(ot_tracer PUBLIC ot_core)
+if(UNIX)
+  target_link_libraries(ot_tracer PRIVATE m)
+endif()
 
 # A fused multiply-add rounds once where a multiply and an add round twice, so contraction would
 # change the tracer's output from one compiler to the next (docs/design/M01-asset-pipeline.md).

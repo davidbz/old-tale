@@ -1,0 +1,16 @@
+[model]
+version = 1
+ground = 0
+[material m]
+ramp = grey
+pattern = solid
+seed = 1
+mud = 0
+dust = 0
+rust = 0
+scorch = 0
+[part p]
+material = m
+shape = cylinder
+size = 0.0001 0.0001 0.0001
+transform = 0.0001 0 0 0 0 0.0001 0 0 0 0 0.0001 0

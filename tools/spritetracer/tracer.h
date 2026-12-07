@@ -1,6 +1,7 @@
 #ifndef TRACER_H
 #define TRACER_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "core/ot_err.h"
@@ -80,10 +81,27 @@ typedef struct tracer_model {
 	tracer_vec3 point_at[TRACER_MAX_POINTS];
 } tracer_model;
 
+typedef struct tracer_ray {
+	tracer_vec3 origin;
+	tracer_vec3 dir;
+} tracer_ray;
+
+typedef struct tracer_hit {
+	double t;
+	tracer_vec3 normal;
+} tracer_hit;
+
 /* Reads a model file (docs/asset-formats.md). Names are views into text, so
  * text must outlive out. On failure, out is untouched and *error_line is the
  * 1-based line at fault, or 1 when the file lacks its [model] section or a
  * part. On success, *error_line is untouched. */
 OT_MUST_USE ot_err tracer_model_load(const char *text, int32_t len, tracer_model *out, int32_t *error_line);
+
+/* The first crossing of the part's surface at a t above 0, the point
+ * ray->origin + t × ray->dir, with the surface's outward unit normal in model
+ * space. Every shape is closed, so a ray that touches an edge or a curved
+ * surface hits it. Writes out only on a hit. ray->dir has a length squared
+ * above 0. */
+bool tracer_part_hit(const tracer_model *model, int32_t part, const tracer_ray *ray, tracer_hit *out);
 
 #endif
