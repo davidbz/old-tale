@@ -1,4 +1,7 @@
-"""Tests for guardrails.py: each rule, the CODEOWNERS patterns, and the exit codes."""
+"""Tests for guardrails.py: each rule, the CODEOWNERS patterns, and the exit codes.
+
+Every way past the check that a review found has a test here.
+"""
 
 import contextlib
 import io
@@ -7,6 +10,8 @@ import unittest
 from pathlib import Path
 
 from guardrails import Change, check, codeowners_patterns, is_protected, main
+
+NOLINT_LINE = "int a; // NOLINT(x): y\n"
 
 
 def rules(path: str, base: str | None, head: str | None) -> list[str]:
@@ -22,17 +27,40 @@ class SuppressionTest(unittest.TestCase):
             '#pragma GCC diagnostic ignored "-Wconversion"\n'
             "#pragma clang diagnostic push\n"
         )
-        self.assertEqual(
-            rules("src/core/a.c", "", head),
-            ["suppression:1", "suppression:2", "suppression:3", "suppression:4", "suppression:5"],
-        )
+        expected = [f"suppression:{n}" for n in range(1, 6)]
+        self.assertEqual(rules("src/core/a.c", "", head), expected)
 
-    def test_word_outside_a_c_comment_passes(self) -> None:
-        self.assertEqual(rules("src/core/a.c", "", 'const char *s = "NOLINT";\n'), [])
+    def test_nolint_anywhere_on_a_line_is_reported(self) -> None:
+        # clang-tidy honors NOLINT in a string literal and on a comment's later lines.
+        head = 'const char *s = "NOLINT(bugprone-x): y";\n/*\n * NOLINTBEGIN(bugprone-x)\n */\n'
+        self.assertEqual(rules("src/core/a.c", "", head), ["suppression:1", "suppression:3"])
+
+    def test_other_pragmas_and_c_family_files_are_reported(self) -> None:
+        head = (
+            '_Pragma("clang diagnostic ignored \\"-Wconversion\\"")\n'
+            "#pragma GCC system_header\n"
+            "#pragma warning(disable : 4996)\n"
+        )
+        expected = ["suppression:1", "suppression:2", "suppression:3"]
+        for path in ("src/core/a.inc", "src/core/a.cpp", "src/core/a.hpp"):
+            self.assertEqual(rules(path, "", head), expected, path)
+
+    def test_ordinary_pragmas_pass(self) -> None:
+        self.assertEqual(rules("src/core/a.h", "", "#pragma once\n"), [])
 
     def test_python_suppression_comments_are_reported(self) -> None:
         head = "import os  # noqa: F401\nx: int = y  # type: ignore[assignment]\n"
         self.assertEqual(rules("tools/a.py", "", head), ["suppression:1", "suppression:2"])
+
+    def test_python_suppression_variants_are_reported(self) -> None:
+        head = (
+            "import os  # NOQA\n"
+            "import re  # reason # noqa: F401\n"
+            "# ruff: noqa\n"
+            "# mypy: ignore-errors\n"
+        )
+        expected = [f"suppression:{n}" for n in range(1, 5)]
+        self.assertEqual(rules("tools/a.pyi", "", head), expected)
 
     def test_suppression_text_in_python_strings_passes(self) -> None:
         head = 's = "x  # noqa"\nt = "# type: ignore"\n'
@@ -43,13 +71,12 @@ class SuppressionTest(unittest.TestCase):
 
     def test_shell_and_workflow_suppressions_are_reported(self) -> None:
         self.assertEqual(rules("a.sh", "", "# shellcheck disable=SC2086\n"), ["suppression:1"])
-        self.assertEqual(
-            rules("a.yml", "", "  run: x # shellcheck disable=SC2086\n"), ["suppression:1"]
-        )
+        workflow = "  run: x # shellcheck disable=SC2086\n"
+        self.assertEqual(rules("a.yml", "", workflow), ["suppression:1"])
 
     def test_existing_or_moved_suppression_passes(self) -> None:
-        base = "int a; // NOLINT(x): y\nint b;\n"
-        head = "int b;\nint a; // NOLINT(x): y\n"
+        base = NOLINT_LINE + "int b;\n"
+        head = "int b;\n" + NOLINT_LINE
         self.assertEqual(rules("src/core/a.c", base, head), [])
 
     def test_other_file_types_are_not_checked(self) -> None:
@@ -74,6 +101,15 @@ class TestsRuleTest(unittest.TestCase):
         )
         self.assertEqual(rules("tests/CMakeLists.txt", base, ""), ["tests:1"] * 4)
 
+    def test_commented_out_or_capitalized_registration_counts_as_removed(self) -> None:
+        base = "ot_add_test(test_a unit/a.c)\nADD_TEST(NAME b COMMAND b)\n"
+        head = "# ot_add_test(test_a unit/a.c)\n#[[\nADD_TEST(NAME b COMMAND b)\n]]\n"
+        self.assertEqual(rules("tests/CMakeLists.txt", base, head), ["tests:1"] * 2)
+
+    def test_removing_a_test_folder_is_reported(self) -> None:
+        base = "add_subdirectory(fuzz)\n"
+        self.assertEqual(rules("tests/CMakeLists.txt", base, ""), ["tests:1"])
+
     def test_keeping_or_moving_a_registration_passes(self) -> None:
         base = "ot_add_test(test_a unit/a.c)\not_add_test(test_b unit/b.c)\n"
         head = "ot_add_test(test_b unit/b.c)\n\not_add_test(test_a unit/a.c)\n"
@@ -83,20 +119,23 @@ class TestsRuleTest(unittest.TestCase):
         head = (
             "set_tests_properties(t PROPERTIES DISABLED TRUE)\n"
             "set_tests_properties(u PROPERTIES WILL_FAIL ON)\n"
+            "set_tests_properties(v PROPERTIES SKIP_REGULAR_EXPRESSION x)\n"
         )
-        self.assertEqual(rules("tests/CMakeLists.txt", "", head), ["tests:1", "tests:2"])
+        expected = ["tests:1", "tests:2", "tests:3"]
+        self.assertEqual(rules("tests/CMakeLists.txt", "", head), expected)
 
 
 class CodeownersTest(unittest.TestCase):
     PATTERNS = codeowners_patterns(
-        "# comment\n/.github/  @o\n/.clang-tidy  @o\nCMakeLists.txt  @o\n/data/*.tbl @o\n"
+        "# comment\n/.github/  @o\n.clang-tidy  @o\nCMakeLists.txt  @o\n/data/*.tbl @o\n"
     )
 
     def test_patterns(self) -> None:
         cases = {
             ".github/workflows/ci.yml": True,
             ".clang-tidy": True,
-            "src/.clang-tidy": False,
+            "src/.clang-tidy": True,
+            "src/core/a.clang-tidy": False,
             "CMakeLists.txt": True,
             "tests/fuzz/CMakeLists.txt": True,
             "data/units.tbl": True,
@@ -107,10 +146,11 @@ class CodeownersTest(unittest.TestCase):
             self.assertEqual(is_protected(path, self.PATTERNS), protected, path)
 
 
+Files = dict[str, tuple[str | None, str | None]]
+
+
 class MainTest(unittest.TestCase):
-    def run_main(
-        self, files: dict[str, tuple[str | None, str | None]], labels: str
-    ) -> tuple[int, str]:
+    def run_main(self, files: Files, labels: str, changes: str | None = None) -> tuple[int, str]:
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             for path, (base, head) in files.items():
@@ -118,36 +158,48 @@ class MainTest(unittest.TestCase):
                     if text is not None:
                         (root / side / path).parent.mkdir(parents=True, exist_ok=True)
                         (root / side / path).write_text(text, encoding="utf-8")
-            (root / "changes.txt").write_text("\n".join(files), encoding="utf-8")
+            listed = changes if changes is not None else "".join(f"{p}\0" for p in files)
+            (root / "changes").write_text(listed, encoding="utf-8")
             (root / "CODEOWNERS").write_text("/src/sim/ @o\n", encoding="utf-8")
+            args = [f"--labels-json={labels}", str(root / "changes"), str(root / "base")]
+            args += [str(root / "head"), str(root / "CODEOWNERS")]
             out = io.StringIO()
-            args = [
-                "--labels",
-                labels,
-                str(root / "changes.txt"),
-                str(root / "base"),
-                str(root / "head"),
-            ]
-            with contextlib.redirect_stdout(out):
-                code = main([*args, str(root / "CODEOWNERS")])
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = main(args)
             return code, out.getvalue()
 
     def test_a_weakening_fails_without_the_label(self) -> None:
-        code, out = self.run_main({"src/core/a.c": ("", "int a; // NOLINT(x): y\n")}, "")
+        code, out = self.run_main({"src/core/a.c": ("", NOLINT_LINE)}, "[]")
         self.assertEqual(code, 1)
         self.assertIn("::error file=src/core/a.c,line=1::suppression", out)
 
     def test_the_label_passes_but_still_reports(self) -> None:
-        code, out = self.run_main(
-            {"src/core/a.c": ("", "int a; // NOLINT(x): y\n")}, "bug,approved-exception"
-        )
+        labels = '["bug", "approved-exception"]'
+        code, out = self.run_main({"src/core/a.c": ("", NOLINT_LINE)}, labels)
         self.assertEqual(code, 0)
         self.assertIn("::warning file=src/core/a.c,line=1::suppression", out)
 
-    def test_protected_paths_get_a_notice(self) -> None:
-        code, out = self.run_main({"src/sim/a.c": ("int a;\n", "int b;\n")}, "")
+    def test_a_label_containing_the_name_does_not_approve(self) -> None:
+        code, _ = self.run_main({"src/core/a.c": ("", NOLINT_LINE)}, '["foo,approved-exception"]')
+        self.assertEqual(code, 1)
+
+    def test_labels_that_are_not_a_json_list_are_an_error(self) -> None:
+        code, _ = self.run_main({"src/core/a.c": ("", NOLINT_LINE)}, '"approved-exception"')
+        self.assertEqual(code, 2)
+
+    def test_protected_paths_get_a_warning(self) -> None:
+        code, out = self.run_main({"src/sim/a.c": ("int a;\n", "int b;\n")}, "[]")
         self.assertEqual(code, 0)
-        self.assertIn("::notice file=src/sim/a.c,line=1::", out)
+        self.assertIn("::warning file=src/sim/a.c,line=1::", out)
+
+    def test_non_ascii_paths_are_checked(self) -> None:
+        code, out = self.run_main({"src/core/é.c": ("", NOLINT_LINE)}, "[]")
+        self.assertEqual(code, 1)
+        self.assertIn("é.c", out)
+
+    def test_a_listed_path_on_neither_side_is_an_error(self) -> None:
+        code, _ = self.run_main({}, "[]", changes="src/core/missing.c\0")
+        self.assertEqual(code, 2)
 
 
 if __name__ == "__main__":

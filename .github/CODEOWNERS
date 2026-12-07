@@ -1,4 +1,5 @@
-# Protected paths: changes need the project owner's review.
+# Protected paths: changes need the project owner's review. Lint configs
+# have no leading slash, so a copy in any folder is protected too.
 # See docs/BRIEF.md section 14 (Guardrails).
 
 /.github/                  @davidbz
@@ -7,12 +8,12 @@
 /AGENTS.md                 @davidbz
 /docs/BRIEF.md             @davidbz
 
-/.editorconfig             @davidbz
-/.clang-tidy               @davidbz
-/.clang-format             @davidbz
-/.cppcheck                 @davidbz
-/ruff.toml                 @davidbz
-/mypy.ini                  @davidbz
+.editorconfig              @davidbz
+.clang-tidy                @davidbz
+.clang-format              @davidbz
+.cppcheck                  @davidbz
+ruff.toml                  @davidbz
+mypy.ini                   @davidbz
 /tools/lint/               @davidbz
 /tools/requirements-lint.txt @davidbz
 CMakeLists.txt             @davidbz

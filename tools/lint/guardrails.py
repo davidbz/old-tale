@@ -1,23 +1,26 @@
 """The guardrail check (docs/BRIEF.md §14): a PR must not weaken a check.
 
-Usage: guardrails.py --labels <a,b> <changes> <base-dir> <head-dir> <codeowners>
+Usage:
+    guardrails.py --labels-json '["a", "b"]' <changes> <base-dir> <head-dir> <codeowners>
 
-<changes> lists one changed path per line, as `git diff --name-only` prints
-them. <base-dir>/<path> and <head-dir>/<path> hold the file before and after
-the PR, and a missing file means it doesn't exist on that side.
+<changes> lists the changed paths, NUL-separated, as `git diff -z --name-only`
+prints them, so any file name survives. <base-dir>/<path> and
+<head-dir>/<path> hold the file before and after the PR, and a missing file
+means it doesn't exist on that side.
 tools/lint/guardrails.sh gathers all of these with git; this script only
 reads them.
 
 Each rule compares a file's base and head text. A finding is an error that
 fails the check, unless the PR has the owner's `approved-exception` label;
 then it is printed as a warning, so the owner still sees every exception.
-Every changed path that CODEOWNERS protects gets a notice either way.
+Every changed path that CODEOWNERS protects gets a warning either way.
 
 Output is GitHub workflow annotations. Exits 1 on any error, 2 on bad usage.
 """
 
 import argparse
 import io
+import json
 import re
 import sys
 import tokenize
@@ -67,14 +70,22 @@ def _added_lines(change: Change, pattern: re.Pattern[str]) -> list[tuple[int, st
     return added
 
 
-# Suppressions, by file type. Each pattern matches a real suppression comment,
-# not the word in a string or in prose.
+# Suppressions, by file type. clang-tidy honors NOLINT anywhere on a line,
+# string literals and comment continuation lines included, so any NOLINT
+# counts. Pragmas cover GCC, Clang, _Pragma, system_header, and MSVC.
 C_SUPPRESSION = re.compile(
-    r"(?://|/\*).*\bNOLINT|\bcppcheck-suppress|#\s*pragma\s+(?:GCC|clang)\s+diagnostic"
+    r"\bNOLINT|\bcppcheck-suppress"
+    r"|(?:#\s*pragma\b|_Pragma\s*\()\s*\(?\s*\"?\s*"
+    r"(?:(?:GCC|clang)\s+(?:diagnostic|system_header)|warning\b)"
 )
-PY_SUPPRESSION = re.compile(r"^#\s*(?:noqa|type:\s*ignore)\b")
+# Searched in Python comments only; ruff, flake8, and mypy match their
+# directives case-insensitively.
+PY_SUPPRESSION = re.compile(
+    r"#\s*(?:noqa\b|type:\s*ignore\b|(?:ruff|flake8|mypy)\s*:)", re.IGNORECASE
+)
 SHELL_SUPPRESSION = re.compile(r"#\s*shellcheck\s+disable")
-C_FILES = (".c", ".h")
+C_FILES = (".c", ".h", ".inc", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx", ".C")
+PY_FILES = (".py", ".pyi")
 SHELL_FILES = (".sh", ".bash", ".yml", ".yaml")
 
 
@@ -108,7 +119,7 @@ def _new_python_suppressions(change: Change) -> list[tuple[int, str]]:
 def suppressions(change: Change) -> list[Finding]:
     """A new suppression comment: NOLINT, cppcheck-suppress, a diagnostic pragma,
     noqa, type: ignore, or shellcheck disable."""
-    if change.path.endswith(".py"):
+    if change.path.endswith(PY_FILES):
         try:
             added = _new_python_suppressions(change)
         except UntokenizableError:
@@ -125,18 +136,28 @@ def suppressions(change: Change) -> list[Finding]:
     ]
 
 
+# CMake command names are case-insensitive.
 TEST_CALL = re.compile(
-    r"\b(ot_add_test|ot_add_failing_test|ot_add_fuzz_target|add_test)\s*\(\s*(?:NAME\s+)?([\w${}.-]+)"
+    r"\b(ot_add_test|ot_add_failing_test|ot_add_fuzz_target|add_test|add_subdirectory)"
+    r"\s*\(\s*(?:NAME\s+)?([\w${}./-]+)",
+    re.IGNORECASE,
 )
 TEST_SKIP = re.compile(r"\b(DISABLED|WILL_FAIL|SKIP_RETURN_CODE|SKIP_REGULAR_EXPRESSION)\b")
+CMAKE_COMMENT = re.compile(r"#\[(=*)\[.*?\]\1\]|#[^\n]*", re.DOTALL)
 
 
 def _registered_tests(text: str | None) -> set[str]:
-    return {f"{m.group(1)}({m.group(2)})" for m in TEST_CALL.finditer(text or "")}
+    """Returns the test registrations and add_subdirectory calls in CMake code.
+
+    Comments are stripped first, so a commented-out registration counts as removed.
+    """
+    code = CMAKE_COMMENT.sub("", text or "")
+    return {f"{m.group(1).lower()}({m.group(2)})" for m in TEST_CALL.finditer(code)}
 
 
 def tests(change: Change) -> list[Finding]:
-    """A deleted file under tests/, a test no longer registered, or a test set to skip or fail."""
+    """A deleted file under tests/, a test or test folder no longer registered,
+    or a test set to skip or fail."""
     findings: list[Finding] = []
     if change.path.startswith("tests/") and change.base is not None and change.head is None:
         findings.append(Finding("tests", change.path, 1, "deletes a file under tests/"))
@@ -190,32 +211,52 @@ def annotation(level: str, path: str, line: int, message: str) -> str:
     return f"::{level} file={path},line={line}::{safe}"
 
 
+class MissingChangeError(ValueError):
+    """A changed path exists on neither side, so the inputs are wrong."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__(f"{path}: listed as changed, but found in neither base nor head")
+
+
 def load_changes(changes_file: str, base_dir: str, head_dir: str) -> list[Change]:
+    """Reads the NUL-separated paths that `git diff -z --name-only` writes."""
+
     def read(folder: str, path: str) -> str | None:
         file = Path(folder) / path
         return file.read_text(encoding="utf-8", errors="replace") if file.is_file() else None
 
-    paths = [p for p in Path(changes_file).read_text(encoding="utf-8").splitlines() if p]
-    return [Change(path, read(base_dir, path), read(head_dir, path)) for path in paths]
+    paths = [p for p in Path(changes_file).read_text(encoding="utf-8").split("\0") if p]
+    changes = [Change(path, read(base_dir, path), read(head_dir, path)) for path in paths]
+    for change in changes:
+        if change.base is None and change.head is None:
+            raise MissingChangeError(change.path)
+    return changes
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--labels", default="")
+    parser.add_argument("--labels-json", default="[]", help="the PR's label names, as a JSON list")
     parser.add_argument("changes")
     parser.add_argument("base_dir")
     parser.add_argument("head_dir")
     parser.add_argument("codeowners")
     args = parser.parse_args(argv)
 
-    labels = {label.strip() for label in args.labels.split(",") if label.strip()}
+    labels = json.loads(args.labels_json)
+    if not isinstance(labels, list) or not all(isinstance(label, str) for label in labels):
+        print("--labels-json must be a JSON list of strings", file=sys.stderr)
+        return 2
     approved = EXCEPTION_LABEL in labels
-    changes = load_changes(args.changes, args.base_dir, args.head_dir)
+    try:
+        changes = load_changes(args.changes, args.base_dir, args.head_dir)
+    except MissingChangeError as error:
+        print(error, file=sys.stderr)
+        return 2
     patterns = codeowners_patterns(Path(args.codeowners).read_text(encoding="utf-8"))
 
     for change in changes:
         if is_protected(change.path, patterns):
-            print(annotation("notice", change.path, 1, "changes a protected path (CODEOWNERS)"))
+            print(annotation("warning", change.path, 1, "changes a protected path (CODEOWNERS)"))
     findings = check(changes)
     level = "warning" if approved else "error"
     for finding in findings:
