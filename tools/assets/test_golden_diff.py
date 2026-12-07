@@ -1,11 +1,16 @@
+import base64
 import tempfile
 import unittest
 from pathlib import Path
 
-from golden_diff import Kind, compare, read_tree, render_page
+from golden_diff import PNG_SIGNATURE, Kind, NotAPngError, compare, read_tree, render_page
 
-PNG_A = b"\x89PNG a"
-PNG_B = b"\x89PNG b"
+PNG_A = PNG_SIGNATURE + b"a"
+PNG_B = PNG_SIGNATURE + b"b"
+
+
+def payload(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii")
 
 
 class CompareTest(unittest.TestCase):
@@ -29,8 +34,25 @@ class PageTest(unittest.TestCase):
     def test_shows_old_and_new_images_of_a_change(self) -> None:
         page = render_page(compare({"x/a.png": PNG_A}, {"x/a.png": PNG_B}))
         self.assertIn("x/a.png", page)
-        self.assertIn('class="old"', page)
-        self.assertIn('class="new"', page)
+        self.assertIn(payload(PNG_A), page)
+        self.assertIn(payload(PNG_B), page)
+
+    def test_shows_only_the_new_image_of_an_added_file(self) -> None:
+        page = render_page(compare({}, {"a.png": PNG_B}))
+        self.assertIn(payload(PNG_B), page)
+        self.assertIn("no old image", page)
+
+    def test_shows_only_the_old_image_of_a_removed_file(self) -> None:
+        page = render_page(compare({"a.png": PNG_A}, {}))
+        self.assertIn(payload(PNG_A), page)
+        self.assertIn("no new image", page)
+
+    def test_treats_an_uppercase_suffix_as_an_image(self) -> None:
+        self.assertIn(payload(PNG_B), render_page(compare({}, {"A.PNG": PNG_B})))
+
+    def test_fails_on_a_png_path_that_is_not_a_png(self) -> None:
+        with self.assertRaises(NotAPngError):
+            render_page(compare({}, {"bad.png": b"not a png"}))
 
     def test_lists_a_non_image_without_images(self) -> None:
         page = render_page(compare({}, {"cube.model": b"[model]"}))

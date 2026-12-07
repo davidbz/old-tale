@@ -51,7 +51,4 @@ python3 -m unittest discover --start-directory tools/lint --pattern 'test_*.py'
 echo "== stats tool tests"
 python3 -m unittest discover --start-directory tools/stats --pattern 'test_*.py'
 
-echo "== asset tool tests"
-python3 -m unittest discover --start-directory tools/assets --pattern 'test_*.py'
-
 echo "Python lint passed"

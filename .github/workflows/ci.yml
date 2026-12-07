@@ -168,6 +168,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: asset tool tests
+        run: python3 -m unittest discover --start-directory tools/assets --pattern 'test_*.py'
+
       - name: golden_diff
         env:
           BASE_REF: ${{ github.base_ref }}

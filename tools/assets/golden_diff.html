@@ -34,11 +34,13 @@ function markChanges(section) {
   const old = section.querySelector("img.old");
   const now = section.querySelector("img.new");
   const out = section.querySelector("canvas.diff");
+  const caption = out.parentElement.querySelector("figcaption");
   if (!old || !now) { out.parentElement.remove(); return; }
   const a = pixels(old);
   const b = pixels(now);
   if (a.width !== b.width || a.height !== b.height) {
-    out.parentElement.lastChild.textContent = "size changed";
+    out.remove();
+    caption.textContent = "size changed";
     return;
   }
   const g = out.getContext("2d");
@@ -53,7 +55,9 @@ function markChanges(section) {
     changed += same ? 0 : 1;
   }
   g.putImageData(d, 0, 0);
-  out.parentElement.lastChild.textContent = changed + " changed pixels";
+  caption.textContent = changed === 0
+    ? "bytes differ, decoded pixels match"
+    : changed + " changed pixels";
 }
 function zoom(el, w, h) {
   el.style.width = w * ZOOM + "px";
@@ -61,7 +65,11 @@ function zoom(el, w, h) {
 }
 window.addEventListener("load", () => {
   document.querySelectorAll("section.image").forEach((s) => {
-    markChanges(s);
+    try {
+      markChanges(s);
+    } catch (e) {
+      s.querySelector("h2").insertAdjacentText("beforeend", " (could not compare: " + e + ")");
+    }
     s.querySelectorAll("img").forEach((i) => zoom(i, i.naturalWidth, i.naturalHeight));
     s.querySelectorAll("canvas").forEach((c) => zoom(c, c.width, c.height));
   });

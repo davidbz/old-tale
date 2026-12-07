@@ -10,6 +10,8 @@ from string import Template
 
 ZOOM = 4
 IMAGE_SUFFIX = ".png"
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PAGE = Template((Path(__file__).parent / "golden_diff.html").read_text(encoding="utf-8"))
 
 
 class Kind(Enum):
@@ -53,9 +55,20 @@ def compare(base: dict[str, bytes], head: dict[str, bytes]) -> list[Change]:
     return changes
 
 
-def image_tag(data: bytes | None, role: str) -> str:
+class NotAPngError(ValueError):
+    def __init__(self, path: str, role: str) -> None:
+        super().__init__(f"{path} ({role}) is not a PNG file")
+
+
+def is_image(path: str) -> bool:
+    return path.lower().endswith(IMAGE_SUFFIX)
+
+
+def image_tag(path: str, data: bytes | None, role: str) -> str:
     if data is None:
         return f'<div class="none">no {role} image</div>'
+    if not data.startswith(PNG_SIGNATURE):
+        raise NotAPngError(path, role)
     uri = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
     image = f'<img class="{role}" src="{uri}" alt="{role}">'
     return f"<figure>{image}<figcaption>{role}</figcaption></figure>"
@@ -63,14 +76,11 @@ def image_tag(data: bytes | None, role: str) -> str:
 
 def render_change(change: Change) -> str:
     title = f"<h2>{html.escape(change.path)} <span>{change.kind.value}</span></h2>"
-    if not change.path.endswith(IMAGE_SUFFIX):
+    if not is_image(change.path):
         return f'<section class="file">{title}<p>Not an image. See the PR diff.</p></section>'
-    images = image_tag(change.old, "old") + image_tag(change.new, "new")
+    images = image_tag(change.path, change.old, "old") + image_tag(change.path, change.new, "new")
     diff = '<figure><canvas class="diff"></canvas><figcaption>changed pixels</figcaption></figure>'
     return f'<section class="image">{title}<div class="row">{images}{diff}</div></section>'
-
-
-PAGE = Template((Path(__file__).parent / "golden_diff.html").read_text(encoding="utf-8"))
 
 
 def render_page(changes: list[Change]) -> str:

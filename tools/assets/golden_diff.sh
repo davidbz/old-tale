@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Usage: tools/assets/golden_diff.sh <base-ref> <head-ref> <out.html>
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
@@ -15,18 +14,15 @@ root="$(git rev-parse --show-toplevel)"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-merge_base="$(git -C "$root" merge-base "$base_ref" "$head_ref")"
+merge_base="$(git -C "$root" merge-base "$base_ref" "$head_ref")" || {
+  echo "no merge base for $base_ref and $head_ref" >&2
+  exit 2
+}
 
 export_golden() {
   local ref="$1" dir="$2"
   mkdir -p "$dir/$golden"
-  if ! git -C "$root" cat-file -e "$ref:$golden" 2>/dev/null; then
-    git -C "$root" rev-parse --verify --quiet "$ref^{commit}" >/dev/null || {
-      echo "not a commit: $ref" >&2
-      exit 2
-    }
-    return 0
-  fi
+  git -C "$root" cat-file -e "$ref:$golden" 2>/dev/null || return 0
   git -C "$root" archive "$ref" "$golden" | tar -x -C "$dir"
 }
 
