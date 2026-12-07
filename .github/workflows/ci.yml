@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+env:
+  SMOKE_FRAMES: 120
+  FUZZ_SECONDS: 60
+  XVFB_SCREEN: 0 1280x720x24
+
 defaults:
   run:
     shell: bash
@@ -106,8 +111,8 @@ jobs:
       - name: sandbox under sanitizers
         timeout-minutes: 3
         run: |
-          SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum -s "-screen 0 1280x720x24" \
-            build/asan/src/old-tale-sandbox --max-frames 120
+          SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum -s "-screen $XVFB_SCREEN" \
+            build/asan/src/old-tale-sandbox --max-frames "$SMOKE_FRAMES"
 
   fuzz-short:
     runs-on: ubuntu-24.04
@@ -124,7 +129,7 @@ jobs:
         run: cmake --preset fuzz && cmake --build --preset fuzz
 
       - name: fuzz
-        run: bash .github/scripts/run-fuzzers.sh 60
+        run: bash .github/scripts/run-fuzzers.sh "$FUZZ_SECONDS"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -246,13 +251,13 @@ jobs:
         if: runner.os == 'Linux'
         timeout-minutes: 2
         run: |
-          SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum -s "-screen 0 1280x720x24" \
-            "./$EXE" --max-frames 120 | tee smoke.log
+          SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum -s "-screen $XVFB_SCREEN" \
+            "./$EXE" --max-frames "$SMOKE_FRAMES" | tee smoke.log
           grep -q "video=$VIDEO " smoke.log
 
       - name: window-smoke (native)
         if: runner.os != 'Linux'
         timeout-minutes: 2
         run: |
-          ./"$EXE" --max-frames 120 | tee smoke.log
+          ./"$EXE" --max-frames "$SMOKE_FRAMES" | tee smoke.log
           grep -q "video=$VIDEO " smoke.log

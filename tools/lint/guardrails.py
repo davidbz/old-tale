@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 EXCEPTION_LABEL = "approved-exception"
+EXIT_FINDINGS = 1
+EXIT_USAGE = 2
 
 
 @dataclass(frozen=True)
@@ -385,7 +387,7 @@ def _report(findings: list[Finding], approved: bool, summary: str) -> int:
         print(
             f"{len(findings)} guardrail finding(s); the owner's {EXCEPTION_LABEL} label allows them"
         )
-        return 1
+        return EXIT_FINDINGS
     print(f"guardrails: {len(findings)} finding(s), {summary}")
     return 0
 
@@ -407,14 +409,14 @@ def test_lists_main(argv: list[str]) -> int:
     labels = _parse_labels(args.labels_json)
     if labels is None:
         print("--labels-json must be a JSON list of strings", file=sys.stderr)
-        return 2
+        return EXIT_USAGE
     try:
         base = json.loads(Path(args.base).read_text(encoding="utf-8"))
         head = json.loads(Path(args.head).read_text(encoding="utf-8"))
         findings = compare_test_lists(base, head)
     except (json.JSONDecodeError, TestListError, AttributeError) as error:
         print(f"can't read the test lists: {error}", file=sys.stderr)
-        return 2
+        return EXIT_USAGE
     return _report(findings, EXCEPTION_LABEL in labels, "test lists compared")
 
 
@@ -432,13 +434,13 @@ def main(argv: list[str]) -> int:
     labels = json.loads(args.labels_json)
     if not isinstance(labels, list) or not all(isinstance(label, str) for label in labels):
         print("--labels-json must be a JSON list of strings", file=sys.stderr)
-        return 2
+        return EXIT_USAGE
     approved = EXCEPTION_LABEL in labels
     try:
         changes = load_changes(args.changes, args.base_dir, args.head_dir)
     except MissingChangeError as error:
         print(error, file=sys.stderr)
-        return 2
+        return EXIT_USAGE
     patterns = codeowners_patterns(Path(args.codeowners).read_text(encoding="utf-8"))
 
     for change in changes:
@@ -452,7 +454,7 @@ def main(argv: list[str]) -> int:
         print(
             f"{len(findings)} guardrail finding(s); the owner's {EXCEPTION_LABEL} label allows them"
         )
-        return 1
+        return EXIT_FINDINGS
     print(f"guardrails: {len(findings)} finding(s), {len(changes)} changed file(s)")
     return 0
 

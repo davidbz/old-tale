@@ -6,6 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 USAGE = "usage: c_rules.py <file>..."
+EXIT_FINDINGS = 1
+EXIT_USAGE = 2
+VOID_CAST = ["(", "void", ")"]
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -117,10 +120,10 @@ def calls(tokens: list[Token], names: frozenset[str]) -> list[Token]:
 def void_casts(tokens: list[Token], must_use: frozenset[str]) -> list[Token]:
     """Returns each OT_MUST_USE name called right after a (void) cast, through ! or (."""
     found: list[Token] = []
-    for i in range(len(tokens) - 3):
-        if [t.text for t in tokens[i : i + 3]] != ["(", "void", ")"]:
+    for i in range(len(tokens) - len(VOID_CAST)):
+        if [t.text for t in tokens[i : i + len(VOID_CAST)]] != VOID_CAST:
             continue
-        j = i + 3
+        j = i + len(VOID_CAST)
         while j < len(tokens) and tokens[j].text in ("!", "("):
             j += 1
         if j + 1 < len(tokens) and tokens[j].text in must_use and tokens[j + 1].text == "(":
@@ -197,13 +200,13 @@ def repo_path(name: str) -> str | None:
 def main(argv: list[str]) -> int:
     if not argv:
         print(USAGE, file=sys.stderr)
-        return 2
+        return EXIT_USAGE
     sources: dict[str, str] = {}
     for name in argv:
         path = repo_path(name)
         if path is None:
             print(f"{name}: not inside {ROOT}", file=sys.stderr)
-            return 2
+            return EXIT_USAGE
         sources[path] = (ROOT / path).read_text(encoding="utf-8")
     public: set[str] = set()
     for source in sources.values():
@@ -213,7 +216,7 @@ def main(argv: list[str]) -> int:
     ]
     for finding in findings:
         print(finding)
-    return 1 if findings else 0
+    return EXIT_FINDINGS if findings else 0
 
 
 if __name__ == "__main__":
