@@ -4,7 +4,7 @@
 - **PRs:** #…, #…
 
 ## Numbers
-Fill these in from `tools/stats/milestone_stats.py`.
+Fill these in from `tools/stats/milestone_stats.sh <since> <until>`, with the milestone's UTC dates.
 
 | Metric | Value |
 |---|---|
