@@ -1,0 +1,4 @@
+body { font-family: sans-serif; background: #202224; color: #d8d8d8; margin: 2em; }
+a { color: #ffb347; }
+canvas { image-rendering: pixelated; background: #5d4f42; }
+figure { margin: 0 0 1em; }
