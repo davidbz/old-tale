@@ -48,6 +48,14 @@ class Finding:
 
 
 type Rule = Callable[[Change], list[Finding]]
+type Json = dict[str, object]
+
+
+class TestListError(ValueError):
+    """A ctest JSON listing without the expected shape."""
+
+    def __init__(self, what: str) -> None:
+        super().__init__(f"{what} does not have the json-v1 shape")
 
 
 def _added_lines(change: Change, pattern: re.Pattern[str]) -> list[tuple[int, str]]:
@@ -347,6 +355,79 @@ def test_timeouts(change: Change) -> list[Finding]:
     return findings
 
 
+# --- Test lists ------------------------------------------------------------------
+# The tests CMake really registers, from `ctest --show-only=json-v1` on the
+# base and the head (tools/lint/guardrails_tests.sh). This sees what text
+# can't: a registration inside if(FALSE), or a shorter foreach list.
+SKIPPING = ("DISABLED", "WILL_FAIL")
+# Any change to these can make a test pass without testing anything: a looser
+# pattern, `COMMAND true`, or ASAN_OPTIONS=detect_leaks=0. The label covers a
+# change that is meant.
+COMPARED = (
+    "COMMAND",
+    "ENVIRONMENT",
+    "WORKING_DIRECTORY",
+    "PASS_REGULAR_EXPRESSION",
+    "FAIL_REGULAR_EXPRESSION",
+    "SKIP_REGULAR_EXPRESSION",
+    "SKIP_RETURN_CODE",
+)
+CTEST_JSON = "the ctest JSON test list"
+
+
+def _ctest_tests(listing: Json) -> dict[str, dict[str, object]]:
+    """Returns {test name: {property: value}} from ctest's json-v1 listing."""
+    tests = listing.get("tests")
+    if not isinstance(tests, list):
+        raise TestListError(CTEST_JSON)
+    found: dict[str, dict[str, object]] = {}
+    for test in tests:
+        if not isinstance(test, dict) or not isinstance(test.get("name"), str):
+            raise TestListError(CTEST_JSON)
+        properties = test.get("properties", [])
+        values = {
+            str(p["name"]): p.get("value")
+            for p in properties
+            if isinstance(p, dict) and "name" in p
+        }
+        values["COMMAND"] = test.get("command")
+        found[test["name"]] = values
+    return found
+
+
+def compare_test_lists(base: Json, head: Json) -> list[Finding]:
+    """A test no longer registered, newly disabled or expected to fail, with a
+    lower or no TIMEOUT, or with a changed command, environment, working
+    directory, or pass, fail, or skip condition."""
+    before, after = _ctest_tests(base), _ctest_tests(head)
+    messages: list[str] = []
+    for name in sorted(before):
+        if name not in after:
+            messages.append(f"no longer registers test {name}")
+            continue
+        messages.extend(
+            f"{change} for test {name}" for change in _weakened(before[name], after[name])
+        )
+    return [Finding("test-list", "ctest", 1, message) for message in messages]
+
+
+def _weakened(was: dict[str, object], now: dict[str, object]) -> list[str]:
+    """Returns how one test's properties got weaker from was to now."""
+    changes = [
+        f"sets {key}" for key in SKIPPING if now.get(key) is True and was.get(key) is not True
+    ]
+    old_timeout, new_timeout = was.get("TIMEOUT"), now.get("TIMEOUT")
+    if isinstance(old_timeout, int | float) and (
+        not isinstance(new_timeout, int | float) or new_timeout < old_timeout
+    ):
+        changes.append("lowers the TIMEOUT")
+    # TIMEOUT 0 means no limit at all, which also defeats the preset's timeout.
+    if new_timeout == 0 and old_timeout != 0:
+        changes.append("turns off the time limit (TIMEOUT 0)")
+    changes.extend(f"changes {key}" for key in COMPARED if was.get(key) != now.get(key))
+    return changes
+
+
 RULES: tuple[Rule, ...] = (
     suppressions,
     tests,
@@ -414,7 +495,50 @@ def load_changes(changes_file: str, base_dir: str, head_dir: str) -> list[Change
     return changes
 
 
+def _report(findings: list[Finding], approved: bool, summary: str) -> int:
+    level = "warning" if approved else "error"
+    for finding in findings:
+        print(annotation(level, finding.path, finding.line, f"{finding.rule}: {finding.message}"))
+    if findings and not approved:
+        print(
+            f"{len(findings)} guardrail finding(s); the owner's {EXCEPTION_LABEL} label allows them"
+        )
+        return 1
+    print(f"guardrails: {len(findings)} finding(s), {summary}")
+    return 0
+
+
+def _parse_labels(labels_json: str) -> list[str] | None:
+    labels = json.loads(labels_json)
+    if not isinstance(labels, list) or not all(isinstance(label, str) for label in labels):
+        return None
+    return labels
+
+
+def test_lists_main(argv: list[str]) -> int:
+    """guardrails.py test-lists --labels-json <json> <base.json> <head.json>"""
+    parser = argparse.ArgumentParser(prog="guardrails.py test-lists")
+    parser.add_argument("--labels-json", default="[]")
+    parser.add_argument("base")
+    parser.add_argument("head")
+    args = parser.parse_args(argv)
+    labels = _parse_labels(args.labels_json)
+    if labels is None:
+        print("--labels-json must be a JSON list of strings", file=sys.stderr)
+        return 2
+    try:
+        base = json.loads(Path(args.base).read_text(encoding="utf-8"))
+        head = json.loads(Path(args.head).read_text(encoding="utf-8"))
+        findings = compare_test_lists(base, head)
+    except (json.JSONDecodeError, TestListError, AttributeError) as error:
+        print(f"can't read the test lists: {error}", file=sys.stderr)
+        return 2
+    return _report(findings, EXCEPTION_LABEL in labels, "test lists compared")
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["test-lists"]:
+        return test_lists_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--labels-json", default="[]", help="the PR's label names, as a JSON list")
     parser.add_argument("changes")

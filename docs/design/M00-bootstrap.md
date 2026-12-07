@@ -58,6 +58,7 @@ tools/
 	lint/prefixes.py           module prefixes, from Clang's syntax tree
 	lint/guardrails.py         §14 guardrail check
 	lint/guardrails.sh         gathers a PR's changes with git and runs it
+	lint/guardrails_tests.sh   compares the ctest test lists of base and head
 	lint/test_*.py             tests for the lint scripts, run by py_lint.sh
 	stats/milestone_stats.py
 third_party/VERSIONS.md      SDL3 version and checksum
@@ -134,7 +135,12 @@ Each job starts from `permissions: contents: read`. Every Action is pinned to a 
 The workflow runs the base branch's copies of `guardrails.sh`, `guardrails.py`, and `CODEOWNERS`, so a PR's changes to those files don't judge the PR itself. One limit remains: GitHub runs a PR's own copy of `guardrails.yml`, so a PR can edit the workflow file itself. Every change under `.github/` is a protected path that the check flags for your review. The job fetches full history to compare against the base, and reads the PR's labels live, not from the event.
 
 Known limits of the text-based rules, for PR 12 to close where it can:
-- A test registration wrapped in `if(FALSE)`, or a shortened `foreach` list, still passes. PR 12b compares the test names from `ctest --show-only=json-v1` on the base and the head.
+- **Closed in PR 12b.** A registration wrapped in `if(FALSE)`, or a shortened `foreach` list, used to pass. Two jobs now compare the tests `ctest --preset linux-clang --show-only=json-v1` lists. `test-list-head` configures the head and uploads only its list. `test-list` configures the base and compares, with the base's scripts, so the PR's CMake code never runs there. Findings: a removed test; a newly `DISABLED` or `WILL_FAIL` test; a lower or removed `TIMEOUT`, or `TIMEOUT 0`; and any change to a test's command, environment, working directory, or pass, fail, or skip condition.
+- **Limits of the test-list check.**
+  - Only the `linux-clang` configuration is listed. A test hidden only on Windows, macOS, GCC, or the `asan` or `fuzz` presets isn't seen. Listing those too would multiply the runner minutes.
+  - The head's CMake code can detect the listing job and register tests only there.
+  - A renamed test reads as a removal, which the label covers.
+  - Until this check merges, both jobs fall back to the PR's own scripts. PR 13 removes the fallbacks.
 - A changed `PASS_REGULAR_EXPRESSION`, and a corpus file emptied rather than deleted, still pass.
 - A file moved within `tests/` reads as a deletion, a false positive that the label covers.
 
