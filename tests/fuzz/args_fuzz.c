@@ -1,15 +1,3 @@
-/*
- * args_fuzz.c: fuzz target for plat_args_parse(), the parser of outside input
- * (docs/BRIEF.md §9.5). The input is split at NUL bytes into argv strings.
- *
- * It checks the parser's contract, not only that it doesn't crash:
- *	- OT_OK: without --max-frames, max_frames is 0. With it, max_frames
- *	  printed back in decimal is exactly the argument that followed it, so
- *	  the value is in range and was written without sign or leading zeros.
- *	- OT_ERR_ARGS: *out is left untouched, whatever value it held.
- *	- nothing else is returned.
- * A failed check prints what it saw, then aborts.
- */
 #include <inttypes.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -22,14 +10,13 @@
 #include "platform/args.h"
 
 enum {
-	/* More arguments than this add nothing the parser hasn't seen. */
 	MAX_ARGS = 16,
 	/* Two different starting values for *out: a parser that writes on the
 	 * error path can match one of them by chance, but not both. */
 	SENTINEL_A = 7,
 	SENTINEL_B = 0x5a5a5a5a,
-	/* UINT32_MAX printed in decimal is 10 digits, plus the NUL. */
-	U32_TEXT = 11,
+	U32_DECIMAL_DIGITS = 10,
+	U32_TEXT_SIZE = U32_DECIMAL_DIGITS + 1,
 };
 
 static void fail(const char *check, ot_err err, uint32_t max_frames)
@@ -38,7 +25,6 @@ static void fail(const char *check, ot_err err, uint32_t max_frames)
 	abort();
 }
 
-/* Returns the argument that follows --max-frames, or NULL when there is none. */
 static const char *max_frames_text(int argc, const char *const *argv)
 {
 	for (int i = 1; i + 1 < argc; i++) {
@@ -58,7 +44,7 @@ static void check_success(int argc, const char *const *argv, uint32_t max_frames
 		}
 		return;
 	}
-	char printed[U32_TEXT];
+	char printed[U32_TEXT_SIZE];
 	(void)snprintf(printed, sizeof(printed), "%" PRIu32, max_frames);
 	if (max_frames == 0 || strcmp(printed, text) != 0) {
 		fail("OT_OK must give back exactly the --max-frames value", OT_OK, max_frames);
@@ -83,7 +69,6 @@ static void check_parse(int argc, const char *const *argv, uint32_t sentinel)
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
-	/* One NUL-terminated copy, so every argv string ends inside it. */
 	char *text = calloc(size + 1, 1);
 	if (text == NULL) {
 		abort();

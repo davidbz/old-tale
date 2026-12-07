@@ -6,12 +6,10 @@
 #include "ot_test.h"
 #include "platform/args.h"
 
-/* A max_frames value that no test parses, to show *out was left untouched. */
 enum { UNTOUCHED = 7 };
 
 #define ARGC(argv) ((int)(sizeof(argv) / sizeof((argv)[0])))
 
-/* Parses argv and expects OT_ERR_ARGS, with *out left as it was. */
 static int expect_rejected(int argc, const char *const *argv)
 {
 	plat_args args = { .max_frames = UNTOUCHED };

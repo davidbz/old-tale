@@ -1,8 +1,4 @@
-/*
- * fuzz_target.h: the entry point every fuzz target defines. libFuzzer and
- * tests/fuzz/replay_main.c call it by this fixed name, which is why it has no
- * module prefix (tools/lint/prefixes.py and .clang-tidy allow this one name).
- */
+/* libFuzzer calls this fixed name, so it has no module prefix (ADR 0006). */
 #ifndef OT_FUZZ_TARGET_H
 #define OT_FUZZ_TARGET_H
 
