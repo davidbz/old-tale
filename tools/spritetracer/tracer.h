@@ -24,6 +24,9 @@ enum {
 	TRACER_DIRECTIONS = 32,
 	TRACER_SAMPLES_PER_SIDE = 4,
 	TRACER_SAMPLES = TRACER_SAMPLES_PER_SIDE * TRACER_SAMPLES_PER_SIDE,
+	TRACER_SHADOW_RAYS = 16,
+	/* The darkest grey, the first ramp's first shade (docs/asset-formats.md). */
+	TRACER_GROUND_SHADOW = TRACER_FIRST_RAMP_COLOR,
 	/* Sample rays start this far before the plane through the model origin, so
 	 * geometry farther than this toward the camera renders wrong. */
 	TRACER_CAMERA_DISTANCE_M = 1000,
@@ -155,7 +158,8 @@ typedef struct tracer_ramps {
 } tracer_ramps;
 
 /* width × height pixels in rows stride pixels apart, whose anchor pixel has
- * the model origin on its top-left corner. color receives palette indices. */
+ * the model origin on its top-left corner. color receives palette indices,
+ * and shadow receives TRACER_TRANSPARENT or TRACER_GROUND_SHADOW. */
 typedef struct tracer_cell {
 	int32_t width;
 	int32_t height;
@@ -163,6 +167,7 @@ typedef struct tracer_cell {
 	int32_t anchor_x;
 	int32_t anchor_y;
 	uint8_t *color;
+	uint8_t *shadow;
 } tracer_cell;
 
 /* Reads a model file (docs/asset-formats.md). Names are views into text, so
@@ -200,9 +205,12 @@ OT_MUST_USE ot_err tracer_png_save(
  * above 0. */
 bool tracer_part_hit(const tracer_model *model, int32_t part, const tracer_ray *ray, tracer_hit *out);
 
+/* The correctly rounded cosine and sine of every direction, the same bits on
+ * every platform. */
+void tracer_turns_init(tracer_turn out[TRACER_DIRECTIONS]);
+
 /* The orthographic camera of every direction, 30° above the ground
- * (docs/art-direction.md). The turns are the correctly rounded cosines and
- * sines, the same bits on every platform. */
+ * (docs/art-direction.md), with the turns of tracer_turns_init. */
 void tracer_cameras_init(tracer_camera out[TRACER_DIRECTIONS]);
 
 tracer_vec2 tracer_project(const tracer_camera *camera, tracer_vec3 point);
@@ -230,8 +238,9 @@ tracer_pixel_offset tracer_point_offset(const tracer_camera *camera, tracer_vec3
  * (docs/art-direction.md). A pixel is opaque when at least half of its
  * samples hit the model. It shows the hit sample nearest its center, the
  * first in row order on a tie, as the shade of that material's ramp nearest
- * its light. ramps are the model's, and every buffer pixel of the cell is in
- * bounds. */
+ * its light. A shadow pixel is on when at least half of the shadow rays from
+ * the ground at its center are blocked. ramps are the model's, and every
+ * buffer pixel of the cell is in bounds. */
 void tracer_render(
 	const tracer_model *model, const tracer_ramps *ramps, const tracer_camera *camera, const tracer_cell *cell);
 
