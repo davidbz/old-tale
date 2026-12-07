@@ -19,6 +19,12 @@ step lint
 tools/lint/c_lint.sh
 tools/lint/py_lint.sh
 
+step golden-diff
+python3 -m unittest discover --start-directory tools/assets --pattern 'test_*.py'
+golden_page="$(mktemp)"
+tools/assets/golden_diff.sh main HEAD "$golden_page"
+rm -f "$golden_page"
+
 for preset in linux-gcc linux-clang; do
   step "build $preset"
   cmake --preset "$preset" >/dev/null

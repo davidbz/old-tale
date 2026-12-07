@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Golden image changes</title>
+<style>
+body { font-family: sans-serif; background: #202224; color: #d8d8d8; margin: 2em; }
+h2 span { font-weight: normal; color: #ffb347; }
+.row { display: flex; flex-wrap: wrap; gap: 2em; align-items: flex-start; }
+img, canvas { image-rendering: pixelated; background: #808080; }
+figcaption { text-align: center; }
+.none { padding: 2em; border: 1px dashed #808080; }
+</style>
+</head>
+<body>
+<h1>Golden image changes</h1>
+$summary
+$sections
+<script>
+const ZOOM = $zoom;
+const MARK = [255, 0, 255, 255];
+const CHANNELS = 4;
+const DIM = 4;
+const OPAQUE = 255;
+function pixels(img) {
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const g = c.getContext("2d");
+  g.drawImage(img, 0, 0);
+  return g.getImageData(0, 0, c.width, c.height);
+}
+function markChanges(section) {
+  const old = section.querySelector("img.old");
+  const now = section.querySelector("img.new");
+  const out = section.querySelector("canvas.diff");
+  const caption = out.parentElement.querySelector("figcaption");
+  if (!old || !now) { out.parentElement.remove(); return; }
+  const a = pixels(old);
+  const b = pixels(now);
+  if (a.width !== b.width || a.height !== b.height) {
+    out.remove();
+    caption.textContent = "size changed";
+    return;
+  }
+  const g = out.getContext("2d");
+  out.width = b.width;
+  out.height = b.height;
+  const d = g.createImageData(b.width, b.height);
+  let changed = 0;
+  for (let i = 0; i < b.data.length; i += CHANNELS) {
+    const same = a.data.subarray(i, i + CHANNELS).every((v, k) => v === b.data[i + k]);
+    const px = same ? [b.data[i] / DIM, b.data[i + 1] / DIM, b.data[i + 2] / DIM, OPAQUE] : MARK;
+    d.data.set(px, i);
+    changed += same ? 0 : 1;
+  }
+  g.putImageData(d, 0, 0);
+  caption.textContent = changed === 0
+    ? "bytes differ, decoded pixels match"
+    : changed + " changed pixels";
+}
+function zoom(el, w, h) {
+  el.style.width = w * ZOOM + "px";
+  el.style.height = h * ZOOM + "px";
+}
+window.addEventListener("load", () => {
+  document.querySelectorAll("section.image").forEach((s) => {
+    try {
+      markChanges(s);
+    } catch (e) {
+      s.querySelector("h2").insertAdjacentText("beforeend", " (could not compare: " + e + ")");
+    }
+    s.querySelectorAll("img").forEach((i) => zoom(i, i.naturalWidth, i.naturalHeight));
+    s.querySelectorAll("canvas").forEach((c) => zoom(c, c.width, c.height));
+  });
+});
+</script>
+</body>
+</html>

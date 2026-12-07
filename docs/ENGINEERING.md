@@ -106,6 +106,7 @@ Both take `guardrails.py` and `CODEOWNERS` from `main`, so a change to the rules
 - **Expected failures** use `ot_add_failing_test`, which checks the exit code and the output pattern, and fails on any sanitizer report.
 - **Fuzz targets** live in `tests/fuzz/`. Their README covers adding one and turning a crash into a regression test. `ctest` replays every corpus on every OS.
 - The rules for tests are in `.claude/rules/testing.md`.
+- **Golden images** live in `tests/golden/`. Every PR's CI uploads `golden-diff`, a page that shows each added, changed, or removed golden image, old and new side by side at 4× zoom, with the changed pixels marked. To build it locally, run `tools/assets/golden_diff.sh <base-branch> HEAD golden-diff.html`, where `<base-branch>` is the branch your PR targets. Golden images change only in their own PR (`AGENTS.md`).
 
 ## Milestone stats
 
