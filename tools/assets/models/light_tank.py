@@ -1,5 +1,9 @@
 """A light tank: a hull that drives on its tracks and a turret that turns and fires."""
 
+from collections.abc import Callable
+from dataclasses import replace
+
+from damage import bend, emit, paint_names, part_names, remove, scorch
 from item import Animation, Item, Layer, Sheet, Variant
 from model import (
     IDENTITY,
@@ -43,6 +47,11 @@ RECOIL_LENGTH = 0.3
 
 def around(center: float, extent: float) -> Span:
     return (center - extent * HALF, center + extent * HALF)
+
+
+def top_of(spans: Spans) -> Vec3:
+    (back, front), (right, left), (_, top) = spans
+    return ((back + front) * HALF, (right + left) * HALF, top)
 
 
 BELLY_Z = 0.35
@@ -143,6 +152,7 @@ def dirt(mud: float, dust: float, rust: float) -> Weathering:
 
 
 HULL_PAINT = Paint("hull_paint", Ramp.FACTION, SEED, dirt(MEDIUM, MEDIUM, LIGHT), Ramp.OLIVE)
+GLACIS_PAINT = Paint("glacis_paint", Ramp.FACTION, SEED, dirt(MEDIUM, MEDIUM, LIGHT), Ramp.OLIVE)
 TURRET_PAINT = Paint("turret_paint", Ramp.FACTION, SEED, dirt(MEDIUM, MEDIUM, LIGHT), Ramp.OLIVE)
 RUNNING_GEAR = Paint("running_gear", Ramp.FACTION, SEED, dirt(HEAVY, LIGHT, LIGHT))
 TRACK = Paint("track", Ramp.GREY, SEED, dirt(HEAVY, TRACE, MEDIUM))
@@ -218,7 +228,7 @@ def running_gear(side: str, sign: int, frame: int) -> list[Part]:
 def body() -> list[Part]:
     return [
         block("lower_hull", Shape.BOX, HULL_PAINT, LOWER_HULL),
-        block("glacis", Shape.WEDGE, HULL_PAINT, GLACIS),
+        block("glacis", Shape.WEDGE, GLACIS_PAINT, GLACIS),
         block("superstructure", Shape.BOX, HULL_PAINT, SUPERSTRUCTURE),
         block("engine_deck", Shape.BOX, HULL_PAINT, ENGINE_DECK),
         block("engine_grille", Shape.BOX, STEEL, ENGINE_GRILLE),
@@ -277,22 +287,120 @@ def turret(recoil: float) -> Model:
 
 HULL = Layer("hull")
 TURRET = Layer("turret", HULL, MOUNT)
+WRECK = Layer("wreck")
 IDLE = Animation("idle", (IDLE_FRAME_MS,), loop=True)
 MOVE = Animation("move", (MOVE_FRAME_MS,) * MOVE_FRAMES, loop=True)
 FIRE = Animation("fire", FIRE_FRAME_MS, loop=False)
 
+DAMAGED_SEED = 31
+HEAVY_SEED = 47
+WRECK_SEED = 59
+FRONT_SCORCH = 0.4
+HEAVY_FRONT_SCORCH = 0.85
+HEAVY_SCORCH = 0.35
+WRECK_SCORCH = 1
+FENDER_BEND_DEGREES = 35
+FENDERS = tuple(f"{side}_{end}_fender" for side, _ in SIDES for end in ("front", "rear"))
+TOOLS = ("shovel", "crowbar")
+SKIRTS = tuple(f"{side}_skirt" for side, _ in SIDES)
+BROKEN_TRACK = ("left_track", "left_track_front", *(f"left_link_{i + 1}" for i in range(LINKS)))
+THROWN_TRACK_SIZE: Vec3 = (1.4, TRACK_WIDTH, TRACK_THICKNESS)
+THROWN_TRACK_AT: Vec3 = (2.6, 1.07, TRACK_THICKNESS * HALF)
+THROWN_TRACK_DEGREES = 20
+KNOCKED_TURRET_SHOVE: Vec3 = (0.12, -0.15, 0.07)
+KNOCKED_TURRET_YAW_DEGREES = 38
+KNOCKED_TURRET_ROLL_DEGREES = 7
+EMITTER_SPREAD = 0.15
+HEAVY_EMITTERS = (
+    Point("engine_fire", PointKind.FIRE, top_of(ENGINE_GRILLE)),
+    Point("engine_deck_smoke", PointKind.SMOKE, top_of(ENGINE_GRILLE)),
+    Point("hatch_smoke", PointKind.SMOKE, top_of(DRIVER_HATCH)),
+)
 
-def pristine() -> Variant:
+
+def unharmed(model: Model) -> Model:
+    return model
+
+
+def emitters(model: Model, points: tuple[Point, ...], seed: int) -> Model:
+    for index, point in enumerate(points):
+        model = emit(model, point, EMITTER_SPREAD, seed + index)
+    return model
+
+
+def damaged(model: Model) -> Model:
+    model = remove(model, FENDERS, 1, DAMAGED_SEED)
+    remaining = [name for name in FENDERS if name in part_names(model)]
+    model = bend(model, remaining, Axis.Z, FENDER_BEND_DEGREES, DAMAGED_SEED)
+    return scorch(model, (GLACIS_PAINT.name,), FRONT_SCORCH, DAMAGED_SEED)
+
+
+def heavily_damaged(model: Model) -> Model:
+    model = remove(damaged(model), TOOLS, len(TOOLS), HEAVY_SEED)
+    model = remove(model, SKIRTS, 1, HEAVY_SEED)
+    model = scorch(model, (GLACIS_PAINT.name,), HEAVY_FRONT_SCORCH, HEAVY_SEED)
+    model = scorch(model, (HULL_PAINT.name,), HEAVY_SCORCH, HEAVY_SEED)
+    return emitters(model, HEAVY_EMITTERS, HEAVY_SEED)
+
+
+def heavily_damaged_turret(model: Model) -> Model:
+    return scorch(model, (TURRET_PAINT.name,), HEAVY_SCORCH, HEAVY_SEED)
+
+
+def wreck() -> Model:
+    broken = remove(heavily_damaged(hull(0)), BROKEN_TRACK, len(BROKEN_TRACK), WRECK_SEED)
+    knocked = (
+        translate(*TURRET_MOUNT)
+        @ translate(*KNOCKED_TURRET_SHOVE)
+        @ rotate(Axis.Z, KNOCKED_TURRET_YAW_DEGREES)
+        @ rotate(Axis.X, KNOCKED_TURRET_ROLL_DEGREES)
+    )
+    thrown = Part(
+        "thrown_track",
+        Shape.BOX,
+        THROWN_TRACK_SIZE,
+        TRACK,
+        translate(*THROWN_TRACK_AT) @ rotate(Axis.Z, THROWN_TRACK_DEGREES),
+    )
+    parts = (
+        *broken.parts,
+        *(
+            replace(part, transform=knocked @ part.transform)
+            for part in heavily_damaged_turret(turret(0)).parts
+        ),
+        thrown,
+    )
+    hatch = (knocked @ translate(*CUPOLA_HATCH_AT)).translation
+    fire = (Point("turret_fire", PointKind.FIRE, hatch),)
+    heavy = {point.name for point in HEAVY_EMITTERS}
+    burning = tuple(point for point in broken.points if point.name in heavy)
+    model = emitters(Model(parts, burning), fire, WRECK_SEED)
+    return scorch(model, paint_names(model), WRECK_SCORCH, WRECK_SEED)
+
+
+def variant(
+    name: str, hull_damage: Callable[[Model], Model], turret_damage: Callable[[Model], Model]
+) -> Variant:
+    moves = tuple(hull_damage(hull(frame)) for frame in range(MOVE_FRAMES))
+    fires = tuple(turret_damage(turret(step * RECOIL_LENGTH)) for step in RECOIL_STEPS)
     return Variant(
-        "pristine",
+        name,
         (
-            Sheet(HULL, IDLE, (hull(0),)),
-            Sheet(HULL, MOVE, tuple(hull(frame) for frame in range(MOVE_FRAMES))),
-            Sheet(TURRET, IDLE, (turret(0),)),
-            Sheet(TURRET, FIRE, tuple(turret(step * RECOIL_LENGTH) for step in RECOIL_STEPS)),
+            Sheet(HULL, IDLE, (hull_damage(hull(0)),)),
+            Sheet(HULL, MOVE, moves),
+            Sheet(TURRET, IDLE, (turret_damage(turret(0)),)),
+            Sheet(TURRET, FIRE, fires),
         ),
     )
 
 
 def item() -> Item:
-    return Item(NAME, (pristine(),))
+    return Item(
+        NAME,
+        (
+            variant("pristine", unharmed, unharmed),
+            variant("damaged", damaged, unharmed),
+            variant("heavily_damaged", heavily_damaged, heavily_damaged_turret),
+            Variant("wreck", (Sheet(WRECK, IDLE, (wreck(),)),)),
+        ),
+    )
