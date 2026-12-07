@@ -1,4 +1,4 @@
-# SYSTEM keeps our warning set out of SDL's headers. A version bump also updates
+# Static and pinned (ADR 0002). SYSTEM keeps our warning set out of SDL's headers. A version bump also updates
 # third_party/VERSIONS.md and third_party/licenses/.
 
 include(FetchContent)

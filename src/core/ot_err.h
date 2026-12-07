@@ -1,4 +1,5 @@
-/* Clang accepts `(void)f();` on an OT_MUST_USE function; GCC and tools/lint/c_rules.py reject it. */
+/* Clang accepts `(void)f();` on an OT_MUST_USE function; GCC and tools/lint/c_rules.py reject it.
+ * Add a value in the PR that first returns it. */
 #ifndef OT_ERR_H
 #define OT_ERR_H
 
