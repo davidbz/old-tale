@@ -44,3 +44,5 @@ add_test(NAME ot_must_use_rejects_ignored_result
 set_tests_properties(ot_must_use_rejects_ignored_result PROPERTIES
   PASS_REGULAR_EXPRESSION "Werror[=,](-W)?unused-result"
 )
+
+add_subdirectory(fuzz)

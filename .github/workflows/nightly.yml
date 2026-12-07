@@ -1,0 +1,41 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Every fuzz target for 30 minutes (docs/BRIEF.md §9.5). A crash input is
+  # uploaded so it can join tests/fuzz/corpus/ as a regression test.
+  fuzz-long:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Ninja and SDL3 build dependencies
+        run: bash .github/scripts/install-linux-build-deps.sh
+
+      - name: build
+        run: cmake --preset fuzz && cmake --build --preset fuzz
+
+      - name: fuzz
+        run: bash .github/scripts/run-fuzzers.sh 1800
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-crashes
+          path: build/fuzz/artifacts/
+          if-no-files-found: ignore
+          retention-days: 30
