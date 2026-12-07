@@ -121,7 +121,7 @@ def _headed(comments: list[Json], heading: str) -> list[Json]:
         body = comment.get("body")
         if not isinstance(body, str):
             raise StatsError("body")
-        if body.lstrip().startswith(heading):
+        if body.lstrip().split("\n", 1)[0].rstrip() == heading:
             found.append(comment)
     return found
 
@@ -283,9 +283,8 @@ def summarize(prs: Sequence[Pr], runs_by_pr: dict[int, list[Run]]) -> list[tuple
         ("CI failure rate by job (build / lint / tests / E2E / guardrails)", rates),
         (
             "Review comments per PR (median)",
-            f"{_median([pr.owner_reviews + pr.agent_reviews for pr in prs])}"
-            f" (owner {_median([pr.owner_reviews for pr in prs])},"
-            f" agent {_median([pr.agent_reviews for pr in prs])})",
+            f"owner {_median([pr.owner_reviews for pr in prs])},"
+            f" agent {_median([pr.agent_reviews for pr in prs])}",
         ),
         (
             "Pushes after the first review (median)",

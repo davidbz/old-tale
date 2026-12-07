@@ -80,15 +80,21 @@ class ParsePrTest(unittest.TestCase):
             {"body": "## Agent review\n\n1. Missing test.", "createdAt": stamp(9, 20)},
             {"body": "## Owner review (from chat)\n\nRename it.", "createdAt": stamp(9, 30)},
             {"body": "Pushed the fix.", "createdAt": stamp(9, 40)},
+            {"body": "## Agent reviewer notes", "createdAt": stamp(9, 50)},
         ]
         reviews = [
             {"submittedAt": stamp(11), "body": "please rename"},
             {"submittedAt": stamp(10), "body": ""},
         ]
         data = pr_json(1, "b", 9, 12, comments=comments, reviews=reviews)
-        pr = parse_pr(data, DETAIL | {"comments": 3, "review_comments": 3})
+        pr = parse_pr(data, DETAIL | {"comments": 4, "review_comments": 3})
         self.assertEqual((pr.owner_reviews, pr.agent_reviews), (5, 1))
         self.assertEqual(pr.first_review, at(9, 20))
+
+    def test_an_agent_review_alone_starts_the_first_review(self) -> None:
+        comments = [{"body": "## Agent review\n\nNone.", "createdAt": stamp(9, 15)}]
+        pr = parse_pr(pr_json(1, "b", 9, 10, comments=comments), DETAIL | {"comments": 1})
+        self.assertEqual((pr.owner_reviews, pr.agent_reviews, pr.first_review), (0, 1, at(9, 15)))
 
     def test_a_truncated_list_or_a_missing_field_is_an_error(self) -> None:
         with self.assertRaises(StatsError):
@@ -193,13 +199,15 @@ class MainTest(unittest.TestCase):
                 13,
                 title="revert(ci): undo PR 1",
                 labels=[{"name": "approved-exception"}],
+                comments=[{"body": "## Agent review\n\nNone.", "createdAt": stamp(9, 5)}],
             ),
         ]
         (folder / "prs.json").write_text(json.dumps(prs), encoding="utf-8")
         (folder / "pulls").mkdir()
         (folder / "jobs").mkdir()
-        for number in (1, 2):
-            (folder / "pulls" / f"{number}.json").write_text(json.dumps(DETAIL))
+        for number, comment_count in ((1, 0), (2, 1)):
+            detail = DETAIL | {"comments": comment_count}
+            (folder / "pulls" / f"{number}.json").write_text(json.dumps(detail))
 
         def run(run_id: int, name: str, branch: str, sha: str, minute: int) -> dict[str, object]:
             created = stamp(9 + minute // 60, minute % 60)
@@ -253,8 +261,8 @@ class MainTest(unittest.TestCase):
                     "build 0/2 (0%) / lint 0/1 (0%) / tests 1/2 (50%) / E2E 0/0"
                     " / guardrails 1/1 (100%)"
                 ),
-                "Review comments per PR (median)": "0.5 (owner 0.5, agent 0)",
-                "Pushes after the first review (median)": "1 (1 reviewed PRs)",
+                "Review comments per PR (median)": "owner 0.5, agent 0.5",
+                "Pushes after the first review (median)": "1 (2 reviewed PRs)",
                 "Reverted PRs (revert PRs merged)": "1",
                 "`approved-exception` labels requested / granted": "2 / 2",
             },
