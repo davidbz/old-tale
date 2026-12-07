@@ -21,6 +21,7 @@ tools/lint/py_lint.sh
 
 step golden-diff
 python3 -m unittest discover --start-directory tools/assets --pattern 'test_*.py'
+tools/assets/build_test.sh
 golden_page="$(mktemp)"
 tools/assets/golden_diff.sh main HEAD "$golden_page"
 rm -f "$golden_page"
