@@ -24,6 +24,7 @@ from tbl import (
 
 FORMAT_VERSION = 1
 SHADES = 8
+MAX_RAMPS = 31
 TRANSPARENT = "000000"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PNG_CHUNK = struct.Struct(">I4s")
@@ -73,6 +74,7 @@ class Problem(Enum):
     RAMP = "needs either shades or a faction"
     FACTION = "needs exactly one ramp with a faction key"
     COLOR = "repeats a color or uses the transparent one"
+    SIZE = "has more ramps than the 256 colors of an indexed PNG hold"
     UNKNOWN = "names something its file doesn't define"
     PNG = "is not a whole PNG with correct CRCs that ends at IEND"
     PNG_FORMAT = "is not an 8-bit indexed, non-interlaced PNG of its sheet's size"
@@ -151,6 +153,7 @@ def read_palette(path: Path) -> Palette:
     require(len(set(listed)) == len(listed), Problem.COLOR, path)
     factions = {name: hex_colors(section) for name, section in named(sections, "faction").items()}
     ramps = named(sections, "ramp")
+    require(len(ramps) <= MAX_RAMPS, Problem.SIZE, path)
     for name, section in ramps.items():
         require(len(section.fields) == 1, Problem.RAMP, f"{path}: ramp {name}")
     painted = [name for name, section in ramps.items() if "faction" in section.fields]

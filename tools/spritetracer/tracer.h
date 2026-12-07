@@ -15,6 +15,11 @@ enum {
 	TRACER_AXES = 3,
 	TRACER_AFFINE_COLUMNS = 4,
 	TRACER_TRANSLATION = 3,
+	TRACER_TRANSPARENT = 0,
+	TRACER_FIRST_RAMP_COLOR = 1,
+	TRACER_SHADES = 8,
+	TRACER_MAX_COLORS = 256,
+	TRACER_MAX_RAMPS = (TRACER_MAX_COLORS - TRACER_FIRST_RAMP_COLOR) / TRACER_SHADES,
 };
 
 extern const char k_tracer_fire_ramp[];
@@ -81,6 +86,18 @@ typedef struct tracer_model {
 	tracer_vec3 point_at[TRACER_MAX_POINTS];
 } tracer_model;
 
+/* The master palette, as 0xRRGGBB colors. color[TRACER_TRANSPARENT] is 000000,
+ * and shade s of ramp r is color[TRACER_FIRST_RAMP_COLOR + TRACER_SHADES × r + s],
+ * with the ramps in file order and each one's shades from dark to light, so
+ * color_count is TRACER_FIRST_RAMP_COLOR + TRACER_SHADES × ramp_count. Every
+ * color is unique. */
+typedef struct tracer_palette {
+	int32_t ramp_count;
+	core_str ramp_name[TRACER_MAX_RAMPS];
+	int32_t color_count;
+	uint32_t color[TRACER_MAX_COLORS];
+} tracer_palette;
+
 typedef struct tracer_ray {
 	tracer_vec3 origin;
 	tracer_vec3 dir;
@@ -96,6 +113,12 @@ typedef struct tracer_hit {
  * 1-based line at fault, or 1 when the file lacks its [model] section or a
  * part. On success, *error_line is untouched. */
 OT_MUST_USE ot_err tracer_model_load(const char *text, int32_t len, tracer_model *out, int32_t *error_line);
+
+/* Reads the palette file (docs/asset-formats.md). Ramp names are views into
+ * text, so text must outlive out. On failure, out is untouched and *error_line
+ * is the 1-based line at fault, or 1 when the file lacks its [palette]
+ * section. On success, *error_line is untouched. */
+OT_MUST_USE ot_err tracer_palette_load(const char *text, int32_t len, tracer_palette *out, int32_t *error_line);
 
 /* The first crossing of the part's surface at a t above 0, the point
  * ray->origin + t × ray->dir, with the surface's outward unit normal in model

@@ -20,6 +20,9 @@ target_link_libraries(test_tracer_model PRIVATE ot_tracer)
 ot_add_test(test_tracer_hit unit/test_tracer_hit.c)
 target_link_libraries(test_tracer_hit PRIVATE ot_tracer)
 
+ot_add_test(test_tracer_palette unit/test_tracer_palette.c)
+target_link_libraries(test_tracer_palette PRIVATE ot_tracer)
+
 foreach(case IN ITEMS "video;nosuchdriver;" "render;offscreen;nosuchdriver")
   list(GET case 0 name)
   list(GET case 1 video)
