@@ -1,0 +1,12 @@
+[palette]
+version = 1
+[ramp grey]
+shades = 161718 2d3033 45484e 5c6168 747a83 8e949b a9adb3 c4c6ca
+[ramp faction]
+faction = west
+[ramp ally]
+faction = west_alt
+[faction west]
+shades = 060a0e 0e1621 162233 1e2f45 263b58 2d486a 35547c 3d618f
+[faction west_alt]
+shades = 060609 0f1017 181925 202333 292c40 32364e 3b3f5c 44496a
