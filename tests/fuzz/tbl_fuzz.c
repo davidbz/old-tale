@@ -80,6 +80,9 @@ static bool is_parse_error(ot_err err)
 	case OT_ERR_MODEL_UNKNOWN_RAMP:
 	case OT_ERR_PNG_SAVE:
 	case OT_ERR_PALETTE_NO_WEATHERING_RAMP:
+	case OT_ERR_SHEET_GROUND:
+	case OT_ERR_SHEET_POINTS:
+	case OT_ERR_SHEET_TOO_LARGE:
 		return false;
 	}
 	abort();

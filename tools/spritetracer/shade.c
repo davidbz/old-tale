@@ -215,6 +215,35 @@ static bool ground_shadowed(const scene *s, int32_t x, int32_t y)
 	return (bool)(rays_blocked(s, ground_under(s, x, y), up) >= SHADOWING_RAYS);
 }
 
+static tracer_screen_box grown(tracer_screen_box box, tracer_vec2 at)
+{
+	return (tracer_screen_box){
+		.min = { .x = at.x < box.min.x ? at.x : box.min.x, .y = at.y < box.min.y ? at.y : box.min.y },
+		.max = { .x = at.x > box.max.x ? at.x : box.max.x, .y = at.y > box.max.y ? at.y : box.max.y },
+	};
+}
+
+/* A shadowed ground point is a corner hull point moved back along a shadow
+ * ray to just above the ground, then down by the lift that rays_blocked adds,
+ * so these points' hull holds it. */
+tracer_screen_box tracer_shadow_bounds(const tracer_model *model, const tracer_camera *camera)
+{
+	tracer_vec3 corners[TRACER_MAX_CORNERS];
+	const int32_t count = tracer_model_corners(model, corners);
+	const light l = light_for(camera->turn);
+	const tracer_vec3 down = { { 0.0, 0.0, -k_shadow_lift_m } };
+	const double lifted_ground = model->ground + k_shadow_lift_m;
+	tracer_screen_box box = { .min = { DBL_MAX, DBL_MAX }, .max = { -DBL_MAX, -DBL_MAX } };
+	for (int32_t i = 0; i < count; i++) {
+		for (int32_t r = 0; r < TRACER_SHADOW_RAYS; r++) {
+			const double back = (corners[i].xyz[AXIS_Z] - lifted_ground) / l.ray[r].xyz[AXIS_Z];
+			const tracer_vec3 lifted = combine(1.0, corners[i], -back, l.ray[r]);
+			box = grown(box, tracer_project(camera, combine(1.0, lifted, 1.0, down)));
+		}
+	}
+	return box;
+}
+
 static double ray_start(const tracer_model *model, const tracer_camera *camera)
 {
 	tracer_vec3 corners[TRACER_MAX_CORNERS];
