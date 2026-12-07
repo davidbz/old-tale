@@ -1,0 +1,12 @@
+[model]
+version = 1
+ground = 0
+[material m]
+ramp = grey
+pattern = solid
+seed = 1
+mud = 0
+dust = 0
+rust = 0
+scorch = 0
+shade = 3

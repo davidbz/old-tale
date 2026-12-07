@@ -1,0 +1,6 @@
+[model]
+version = 1
+ground = 0
+[part hull]
+shape = wedge
+size = 1 0 1

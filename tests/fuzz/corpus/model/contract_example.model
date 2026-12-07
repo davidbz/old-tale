@@ -1,0 +1,23 @@
+[model]
+version = 1
+ground = -1.15
+
+[material hull_paint]
+ramp = faction
+pattern = camo
+pattern_ramp = olive
+seed = 17
+mud = 0.6
+dust = 0.3
+rust = 0.2
+scorch = 0
+
+[part hull]
+shape = box
+size = 4.6 2.4 1.1
+transform = 1 0 0 0 0 1 0 0 0 0 1 0.55
+material = hull_paint
+
+[point turret_mount]
+kind = mount
+at = 0.2 0 1.15

@@ -1,0 +1,16 @@
+[model]
+version = 1
+ground = 0
+[material m]
+ramp = grey
+pattern = solid
+seed = 1
+mud = 0
+dust = 0
+rust = 0
+scorch = 0
+[part sliver]
+shape = box
+size = 1 1 1
+transform = 0.6 0.8 0.0001 12345.6789 0.7999 0.6001 0 -5.5 0.3333 0.6667 0.0001 9.87
+material = m

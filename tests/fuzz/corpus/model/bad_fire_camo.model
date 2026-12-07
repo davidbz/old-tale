@@ -1,0 +1,7 @@
+[model]
+version = 1
+ground = 0
+[material flame]
+ramp = fire
+pattern = camo
+pattern_ramp = mud
