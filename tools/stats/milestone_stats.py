@@ -29,6 +29,7 @@ JOB_CATEGORIES = (
     ("hygiene", "lint"),
     ("lint", "lint"),
     ("sanitizers", "tests"),
+    ("coverage", "tests"),
     ("fuzz", "tests"),
     ("window-smoke", "tests"),
     ("e2e", "E2E"),

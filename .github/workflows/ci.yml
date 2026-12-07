@@ -114,6 +114,28 @@ jobs:
           SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum -s "-screen $XVFB_SCREEN" \
             build/asan/src/old-tale-sandbox --max-frames "$SMOKE_FRAMES"
 
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Ninja and SDL3 build dependencies
+        run: bash .github/scripts/install-linux-build-deps.sh
+
+      - name: Install pinned LLVM 23
+        run: |
+          bash .github/scripts/install-c-lint-tools.sh
+          echo "/usr/lib/llvm-23/bin" >> "$GITHUB_PATH"
+
+      - name: Install Xvfb
+        run: sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri
+
+      - name: coverage
+        run: tools/lint/coverage.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
   fuzz-short:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

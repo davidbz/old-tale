@@ -148,6 +148,7 @@ CONFIG_PATHS = frozenset(
         "cmake/warnings.cmake",
         "cmake/sanitizers.cmake",
         "cmake/fuzz.cmake",
+        "cmake/coverage.cmake",
         "tools/requirements-lint.txt",
     }
 )
