@@ -10,18 +10,20 @@ The owner develops on Arch Linux, which ships current tool versions, such as LLV
 
 ## Decision
 
-CI installs one pinned version of every lint tool. Each version matches the version that Arch Linux ships when the pin is set, so the owner gets the same version from `pacman`. A PR moves each pin.
+CI installs one pinned version of every lint tool, and the owner's machine runs the same versions. A PR moves each pin.
+
+- `shellcheck`, `actionlint`, `editorconfig-checker`, LLVM, and `cppcheck` match the versions that Arch Linux ships when the pin is set, so the owner gets them from `pacman`.
+- `ruff` and `mypy` come from one hashed requirements file, installed into `.venv` both locally and in CI, so the two can't differ.
 
 | Tool | Version | Installed by |
 |---|---|---|
 | `shellcheck` | 0.11.0 | `.github/scripts/install-hygiene-tools.sh`, SHA-256 checked |
 | `actionlint` | 1.7.12 | the same script |
 | `editorconfig-checker` | 4.0.2 | the same script |
-
 | LLVM: `clang-format`, `clang-tidy`, `analyze-build` | 23 | `apt.llvm.org`, through `.github/scripts/install-c-lint-tools.sh`, with the signing key's fingerprint checked |
 | `cppcheck` | 2.22.0 | built from its source archive by the same script, SHA-256 checked, and cached in CI |
-
-M0 PR 8 adds `ruff` and `mypy` from `tools/requirements-lint.txt`, with hashes.
+| `ruff` | 0.17.6 | `tools/requirements-lint.txt`, installed with `pip --require-hashes` into `.venv`, locally and in CI |
+| `mypy` | 2.4.1 | the same file |
 
 `apt.llvm.org` pins the LLVM major version only, and its patch release moves forward on its own. Formatting and lint output change between major versions, not between patch releases.
 

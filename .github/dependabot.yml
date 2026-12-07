@@ -6,3 +6,10 @@ updates:
       interval: weekly
     commit-message:
       prefix: chore(ci)
+  # The pinned ruff and mypy in tools/requirements-lint.txt.
+  - package-ecosystem: pip
+    directory: /tools
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(lint)
