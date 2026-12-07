@@ -1,5 +1,3 @@
-/* Fails on purpose. tests/CMakeLists.txt checks that the output names the
- * failed expression and the failing case. */
 #include "ot_test.h"
 
 static int test_fails_on_purpose(void)

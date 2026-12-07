@@ -12,6 +12,5 @@ const char *ot_err_str(ot_err err)
 	case OT_ERR_PLATFORM:
 		return "OT_ERR_PLATFORM";
 	}
-	/* Only a value outside the enum gets here: a programmer error. */
 	abort();
 }

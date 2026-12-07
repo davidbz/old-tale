@@ -10,13 +10,10 @@
 
 enum {
 	DECIMAL_BASE = 10,
-	/* UINT32_MAX, 4294967295, has 10 digits. */
 	U32_MAX_DIGITS = 10,
 };
 
-/* Parses a decimal integer from 1 to UINT32_MAX. No sign, no spaces, no
- * leading zeros, and nothing after the digits. */
-static OT_MUST_USE ot_err parse_u32(const char *text, uint32_t *out)
+static OT_MUST_USE ot_err parse_positive_u32(const char *text, uint32_t *out)
 {
 	const size_t len = strlen(text);
 	if (len == 0 || len > U32_MAX_DIGITS || text[0] == '0') {
@@ -38,7 +35,7 @@ static OT_MUST_USE ot_err parse_u32(const char *text, uint32_t *out)
 
 ot_err plat_args_parse(int argc, const char *const *argv, plat_args *out)
 {
-	plat_args args = { .max_frames = 0 };
+	plat_args args = { .max_frames = PLAT_RUN_UNTIL_QUIT };
 	bool seen_max_frames = false;
 	for (int i = 1; i < argc; i++) {
 		assert(argv[i] != NULL);
@@ -49,7 +46,7 @@ ot_err plat_args_parse(int argc, const char *const *argv, plat_args *out)
 			return OT_ERR_ARGS;
 		}
 		i++;
-		const ot_err err = parse_u32(argv[i], &args.max_frames);
+		const ot_err err = parse_positive_u32(argv[i], &args.max_frames);
 		if (err != OT_OK) {
 			return err;
 		}

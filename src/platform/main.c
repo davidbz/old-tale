@@ -1,10 +1,3 @@
-/*
- * main.c: entry point of old-tale-sandbox. Opens an empty window and runs
- * until the window is closed, or for --max-frames frames.
- *
- * Errors are returned up to main(), which logs them once and exits non-zero
- * (docs/BRIEF.md §9.2).
- */
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
@@ -16,6 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "core/ot_err.h"
 #include "platform/args.h"
@@ -24,17 +18,15 @@ enum {
 	WINDOW_WIDTH = 1280,
 	WINDOW_HEIGHT = 720,
 	FRAME_DELAY_MS = 16,
-	/* The empty window's colour: a dark grey, fully opaque. */
+	EXIT_USAGE = 2,
 	BACKGROUND_RED = 0x26,
 	BACKGROUND_GREEN = 0x28,
 	BACKGROUND_BLUE = 0x2a,
 	BACKGROUND_ALPHA = 0xff,
 };
 
-/* What the event queue reported since the window opened. */
 typedef struct window_events {
 	bool quit;
-	/* The window system asked for the window to be drawn, so it is on screen. */
 	bool exposed;
 } window_events;
 
@@ -65,13 +57,11 @@ static OT_MUST_USE ot_err draw_frame(SDL_Renderer *renderer)
 	return OT_OK;
 }
 
-/* Draws frames until quit, or for max_frames frames when it is not 0. A
- * bounded run fails if the window system never exposed the window, so the
- * CI window check can't pass without a window on screen. */
+/* A bounded run fails without an expose event, so the CI window check needs a real window. */
 static OT_MUST_USE ot_err run_frames(SDL_Renderer *renderer, uint32_t max_frames)
 {
 	window_events events = { .quit = false, .exposed = false };
-	for (uint32_t frame = 0; max_frames == 0 || frame < max_frames; frame++) {
+	for (uint32_t frame = 0; max_frames == PLAT_RUN_UNTIL_QUIT || frame < max_frames; frame++) {
 		poll_events(&events);
 		if (events.quit) {
 			return OT_OK;
@@ -89,7 +79,6 @@ static OT_MUST_USE ot_err run_frames(SDL_Renderer *renderer, uint32_t max_frames
 	return OT_OK;
 }
 
-/* Runs the window until quit or max_frames. SDL must be initialized. */
 static OT_MUST_USE ot_err run_window(const plat_args *args)
 {
 	SDL_Window *window = NULL;
@@ -123,17 +112,17 @@ int main(int argc, char *argv[])
 	const ot_err args_err = plat_args_parse(argc, (const char *const *)argv, &args);
 	if (args_err != OT_OK) {
 		(void)fprintf(stderr, "old-tale-sandbox: %s\nusage: old-tale-sandbox [--max-frames N]\n", ot_err_str(args_err));
-		return 2;
+		return EXIT_USAGE;
 	}
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
 		(void)fprintf(stderr, "old-tale-sandbox: %s: %s\n", ot_err_str(OT_ERR_PLATFORM), SDL_GetError());
-		return 1;
+		return EXIT_FAILURE;
 	}
 	const ot_err err = run_window(&args);
-	/* SDL_Quit() clears SDL_GetError(), so the error is printed first. */
+	/* SDL_Quit() clears SDL_GetError(). */
 	if (err != OT_OK) {
 		(void)fprintf(stderr, "old-tale-sandbox: %s: %s\n", ot_err_str(err), SDL_GetError());
 	}
 	SDL_Quit();
-	return err == OT_OK ? 0 : 1;
+	return err == OT_OK ? EXIT_SUCCESS : EXIT_FAILURE;
 }
