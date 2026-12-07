@@ -1,25 +1,25 @@
-name: weekly
+name: nightly
 
 on:
   schedule:
-    - cron: "17 2 * * 0"
+    - cron: "17 2 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  FUZZ_SECONDS: 300
+  FUZZ_SECONDS: 1800
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  # The timeout fits about ten targets. A failure opens an issue: nobody watches a scheduled run.
+  # The timeout fits about three targets; GitHub's limit is 360 minutes. A failure opens an issue: nobody watches a scheduled run.
   fuzz-long:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 120
     permissions:
       contents: read
       issues: write
@@ -58,5 +58,5 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh issue create --repo "$GITHUB_REPOSITORY" \
-            --title "Weekly fuzzing failed ($(date -u +%Y-%m-%d))" \
-            --body "The weekly fuzz run failed: $RUN_URL. Crash inputs are in its fuzz-crashes artifact. Add each to tests/fuzz/corpus/ and fix the bug in the same PR (tests/fuzz/README.md)."
+            --title "Nightly fuzzing failed ($(date -u +%Y-%m-%d))" \
+            --body "The nightly fuzz run failed: $RUN_URL. Crash inputs are in its fuzz-crashes artifact. Add each to tests/fuzz/corpus/ and fix the bug in the same PR (tests/fuzz/README.md)."

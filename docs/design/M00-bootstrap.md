@@ -32,7 +32,7 @@ These items are out of scope, and the brief places each one later:
 	CODEOWNERS                 exists; gains the new protected paths
 	workflows/ci.yml           every PR and push check except the guardrails
 	workflows/guardrails.yml   pull_request only, also on labeled and unlabeled
-	workflows/weekly.yml       weekly fuzz run
+	workflows/nightly.yml      nightly fuzz run
 	pull_request_template.md
 	dependabot.yml             GitHub Actions and the pinned Python lint tools
 CMakeLists.txt
@@ -118,7 +118,7 @@ Each job starts from `permissions: contents: read`. Every Action is pinned to a 
 | `fuzz-short` | Ubuntu 24.04 | every fuzz target for 60 s | 10 |
 | `guardrails` | Ubuntu 24.04 | `guardrails.py` on the PR, from its own workflow | 11 |
 
-`ci.yml` runs on `pull_request` and on `push` to `main`. `guardrails.yml` runs on `pull_request` only, for the `opened`, `synchronize`, `reopened`, `labeled`, and `unlabeled` events. A push to `main` carries no labels, so a guardrail run there would fail on every merged exception. The weekly workflow runs each fuzz target for 5 minutes.
+`ci.yml` runs on `pull_request` only; after M0 the owner dropped the run on `push` to `main`. `guardrails.yml` runs on `pull_request` only, for the `opened`, `synchronize`, `reopened`, `labeled`, and `unlabeled` events. A push to `main` carries no labels, so a guardrail run there would fail on every merged exception. The nightly workflow runs each fuzz target for 30 minutes.
 
 `analyze-build`, `clang-tidy`, and `cppcheck` skip the SDL3 sources in `build/_deps`.
 

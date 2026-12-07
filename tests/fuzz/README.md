@@ -8,7 +8,7 @@ Every parser of outside input has a libFuzzer target here, with a committed seed
 2. Add seed inputs to `tests/fuzz/corpus/<name>/`: a few valid inputs and a few invalid ones.
 3. Register it in `tests/fuzz/CMakeLists.txt`: `ot_add_fuzz_target(<name> <name>_fuzz.c LIBS <library>)`.
 
-`ctest` then replays the corpus on every OS, and `.github/scripts/run-fuzzers.sh` fuzzes the target in CI: 60 seconds on every PR, 5 minutes once a week.
+`ctest` then replays the corpus on every OS, and `.github/scripts/run-fuzzers.sh` fuzzes the target in CI: 60 seconds on every PR, 30 minutes every night.
 
 ## Run it locally
 
