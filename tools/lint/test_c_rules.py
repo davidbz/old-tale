@@ -118,6 +118,8 @@ class MainTest(unittest.TestCase):
             return main(args)
 
     def test_exit_codes(self) -> None:
+        # The files must be inside the repository; build/ is git-ignored.
+        (ROOT / "build").mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
             clean = Path(folder) / "clean.c"
             clean.write_text("int x;\n", encoding="utf-8")
