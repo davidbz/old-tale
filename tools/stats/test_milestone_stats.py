@@ -75,8 +75,9 @@ class ParsePrTest(unittest.TestCase):
         detail = DETAIL | {"changed_files": 2}
         self.assertEqual(parse_pr(pr_json(1, "b", 9, 10, files=files), detail).changed_lines, 12)
 
-    def test_review_comments_are_chat_reviews_reviews_with_a_body_and_inline_comments(self) -> None:
+    def test_owner_and_agent_reviews_are_counted_apart(self) -> None:
         comments = [
+            {"body": "## Agent review\n\n1. Missing test.", "createdAt": stamp(9, 20)},
             {"body": "## Owner review (from chat)\n\nRename it.", "createdAt": stamp(9, 30)},
             {"body": "Pushed the fix.", "createdAt": stamp(9, 40)},
         ]
@@ -85,9 +86,9 @@ class ParsePrTest(unittest.TestCase):
             {"submittedAt": stamp(10), "body": ""},
         ]
         data = pr_json(1, "b", 9, 12, comments=comments, reviews=reviews)
-        pr = parse_pr(data, DETAIL | {"comments": 2, "review_comments": 3})
-        self.assertEqual(pr.comments, 5)
-        self.assertEqual(pr.first_review, at(9, 30))
+        pr = parse_pr(data, DETAIL | {"comments": 3, "review_comments": 3})
+        self.assertEqual((pr.owner_reviews, pr.agent_reviews), (5, 1))
+        self.assertEqual(pr.first_review, at(9, 20))
 
     def test_a_truncated_list_or_a_missing_field_is_an_error(self) -> None:
         with self.assertRaises(StatsError):
@@ -252,7 +253,7 @@ class MainTest(unittest.TestCase):
                     "build 0/2 (0%) / lint 0/1 (0%) / tests 1/2 (50%) / E2E 0/0"
                     " / guardrails 1/1 (100%)"
                 ),
-                "Review comments per PR (median)": "0.5",
+                "Review comments per PR (median)": "0.5 (owner 0.5, agent 0)",
                 "Pushes after the first review (median)": "1 (1 reviewed PRs)",
                 "Reverted PRs (revert PRs merged)": "1",
                 "`approved-exception` labels requested / granted": "2 / 2",

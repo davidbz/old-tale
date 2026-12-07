@@ -119,8 +119,8 @@ What each row counts:
 - **CI runs** belong to the merged PR that was open on their branch when they started, since GitHub leaves `pull_requests` empty for stacked PRs. A cancelled or skipped job isn't counted; a timeout is a failure.
 - **Tests** count each job's `ctest` step that ran. The job's other steps count toward its own category.
 - **CI runs per PR** are attempts of the `ci` workflow with at least one counted job.
-- **Review comments** are the owner's chat reviews (PR comments headed `## Owner review (from chat)`), GitHub reviews with a body, and inline review comments. Other comments aren't counted: the agent posts as the owner's GitHub user.
-- **Pushes after the first review** are first-attempt `ci` runs that started after the first chat or GitHub review, which a rebase can't rewrite.
+- **Review comments** are shown as a total, then owner and agent apart. Owner: chat reviews (PR comments headed `## Owner review (from chat)`), GitHub reviews with a body, and inline review comments. Agent: independent reviews posted as PR comments headed `## Agent review`. Other comments aren't counted.
+- **Pushes after the first review** are first-attempt `ci` runs that started after the first review of either kind, which a rebase can't rewrite.
 - **Reverted PRs** are merged PRs titled `revert:`, `revert(…):`, or `Revert "`.
 - **Labels requested** are PRs whose final commit failed a guardrails or test-list job, or that carry `approved-exception`. **Granted** are PRs merged with it.
 
