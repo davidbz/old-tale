@@ -24,6 +24,7 @@ PREFIXES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("src/render/", ("ren_",)),
     ("src/ui/", ("ui_",)),
     ("src/net/", ("net_",)),
+    ("tools/spritetracer/", ("tracer_",)),
     ("tests/", ("ot_",)),
 )
 

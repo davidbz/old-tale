@@ -14,6 +14,9 @@ target_link_libraries(test_plat_args PRIVATE ot_platform_args)
 ot_add_test(test_core_tbl unit/test_core_tbl.c)
 target_link_libraries(test_core_tbl PRIVATE ot_core)
 
+ot_add_test(test_tracer_model unit/test_tracer_model.c)
+target_link_libraries(test_tracer_model PRIVATE ot_tracer)
+
 foreach(case IN ITEMS "video;nosuchdriver;" "render;offscreen;nosuchdriver")
   list(GET case 0 name)
   list(GET case 1 video)
