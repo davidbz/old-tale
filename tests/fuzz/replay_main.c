@@ -9,16 +9,28 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
+#include "fuzz_target.h"
 
 enum {
-	/* Corpus files are small; a larger one is a mistake in the corpus. */
-	MAX_INPUT = 1 << 20,
+	/* 1 MiB. Corpus files are small; a larger one is a mistake in the corpus. */
+	MAX_INPUT = 1048576,
 };
+
+/* Opens path for binary reading. The Windows C runtime deprecates fopen in
+ * favor of fopen_s, which other C libraries don't have. */
+static FILE *open_binary(const char *path)
+{
+#ifdef _WIN32
+	FILE *file = NULL;
+	return fopen_s(&file, path, "rb") == 0 ? file : NULL;
+#else
+	return fopen(path, "rb");
+#endif
+}
 
 static int replay(const char *path)
 {
-	FILE *file = fopen(path, "rb");
+	FILE *file = open_binary(path);
 	if (file == NULL) {
 		(void)fprintf(stderr, "%s: cannot open\n", path);
 		return 1;

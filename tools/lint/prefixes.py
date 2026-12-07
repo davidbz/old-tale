@@ -44,6 +44,10 @@ PREFIXES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("tests/", ("ot_",)),
 )
 
+# Names fixed by an outside interface, allowed in any header. libFuzzer calls
+# every fuzz target's LLVMFuzzerTestOneInput (tests/fuzz/fuzz_target.h).
+EXTERNAL_NAMES = frozenset({"LLVMFuzzerTestOneInput"})
+
 DECL_KINDS = frozenset(
     {"FunctionDecl", "VarDecl", "TypedefDecl", "RecordDecl", "EnumDecl", "EnumConstantDecl"}
 )
@@ -246,6 +250,8 @@ def check(header: str, names: list[Name]) -> list[Finding]:
         return [Finding(header, 1, "no module prefix is defined for this folder in prefixes.py")]
     findings: list[Finding] = []
     for name in names:
+        if name.text in EXTERNAL_NAMES:
+            continue
         prefixes = allowed + tuple(f"k_{p}" for p in allowed) if name.is_const else allowed
         if not name.text.lower().startswith(prefixes):
             message = f"{name.kind} '{name.text}' must start with {' or '.join(prefixes)}"

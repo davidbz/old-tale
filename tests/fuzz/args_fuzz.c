@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "core/ot_err.h"
+#include "fuzz_target.h"
 #include "platform/args.h"
 
 enum {
@@ -21,8 +22,6 @@ enum {
 	/* A value no successful parse leaves in max_frames without --max-frames. */
 	UNTOUCHED = 7,
 };
-
-int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
