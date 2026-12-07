@@ -10,6 +10,6 @@
 - **Before opening or updating a PR,** run the full local gate: build, `lint`, and `ctest`, plus the E2E smoke suite once it exists. Don't open a PR that you know is red.
 - **Independent review:** before asking the owner to review, have a fresh subagent review the diff against `AGENTS.md`, `.claude/rules/`, and the relevant sections of the brief, without seeing your reasoning. Fix what it finds, and put a summary of its findings in the PR description.
 - **You never merge PRs, approve them, or add or remove labels.** You run as the owner's GitHub user, so these rules are what separate your actions from theirs. The owner's merge is the approval.
-- **Protected paths** (CI, lint configs, golden images, fuzz corpora, balance tables, agent rules, the brief) are listed in `.github/CODEOWNERS`. Edits to them don't prompt locally; the owner chose that on 2026-12-07. Name every protected path a PR changes, and why, in its description, so the owner's review sees each one.
+- **Protected paths** (CI, lint configs, golden images, fuzz corpora, balance tables, agent rules, the brief) are listed in `.github/CODEOWNERS`. Edits to them don't prompt locally, by the owner's choice (PR #22). Name every protected path a PR changes, and why, in the PR template's "Protected paths changed" section, so the owner's review sees each one.
 - **When stuck** after two attempts at the same failure, stop and report what you tried. Don't keep changing things at random.
 - Keep `docs/retros/` and the milestone stats honest. They are the record of how this experiment went.
