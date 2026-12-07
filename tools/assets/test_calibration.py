@@ -6,6 +6,7 @@ from pathlib import Path
 from item import write_item
 from model import Glow, Paint, Part, PointKind, Ramp, Shape, Transform, flatten
 from models import calibration
+from sprites import ITEM_KINDS
 from tbl import Kind, check_schema, parse, read_decimal, read_integer, read_name
 
 FIGURE_HEIGHT = 1.8
@@ -23,12 +24,6 @@ MODEL_KINDS = {
     ),
     "part": Kind(named=True, required=frozenset({"shape", "size", "transform", "material"})),
     "point": Kind(named=True, required=frozenset({"kind", "at"})),
-}
-ITEM_KINDS = {
-    "item": Kind(named=False, required=frozenset({"version", "variants"})),
-    "layer": Kind(named=True, required=frozenset({"parent"}), optional=frozenset({"mount"})),
-    "variant": Kind(named=True, any_key=True),
-    "animation": Kind(named=True, required=frozenset({"frame_ms", "loop"})),
 }
 TYPES: dict[str, tuple[Callable[[str], object], int | None]] = {
     "version": (read_integer, 1),
