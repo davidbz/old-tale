@@ -15,8 +15,8 @@ enum {
 	 * error path can match one of them by chance, but not both. */
 	SENTINEL_A = 7,
 	SENTINEL_B = 0x5a5a5a5a,
-	U32_DECIMAL_DIGITS = 10,
-	U32_TEXT_SIZE = U32_DECIMAL_DIGITS + 1,
+	U32_MAX_DIGITS = 10,
+	U32_TEXT_SIZE = U32_MAX_DIGITS + 1,
 };
 
 static void fail(const char *check, ot_err err, uint32_t max_frames)

@@ -11,6 +11,8 @@ USAGE = (
     "usage: prefixes.py flags <compile_commands.json>\n"
     "       prefixes.py check [--root <dir>] <dump-dir> <header>..."
 )
+EXIT_FINDINGS = 1
+EXIT_USAGE = 2
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -239,25 +241,25 @@ def check_dumps(dump_dir: str, headers: list[str], root: str = "") -> list[Findi
 def main(argv: list[str]) -> int:
     if len(argv) < USAGE_ARGS or argv[0] not in ("flags", "check"):
         print(USAGE, file=sys.stderr)
-        return 2
+        return EXIT_USAGE
     if argv[0] == "flags":
         try:
             print("\n".join(include_flags(argv[1])))
         except CompileDbError as error:
             print(error, file=sys.stderr)
-            return 2
+            return EXIT_USAGE
         return 0
     args = argv[1:]
     root = ""
     if args[:1] == ["--root"]:
         if len(args) < USAGE_ARGS + 1:
             print(USAGE, file=sys.stderr)
-            return 2
+            return EXIT_USAGE
         root, args = args[1], args[2:]
     findings = check_dumps(args[0], args[1:], root)
     for finding in findings:
         print(finding)
-    return 1 if findings else 0
+    return EXIT_FINDINGS if findings else 0
 
 
 if __name__ == "__main__":

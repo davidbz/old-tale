@@ -17,6 +17,7 @@ mkdir "$work/pulls" "$work/jobs"
 # ISO timestamps compare as strings, and a bare date sorts before its day's times.
 # One query for every PR's files exceeds GitHub's GraphQL node limit.
 limit=1000
+per_page=100
 gh pr list --state merged --limit "$limit" --json number,mergedAt >"$work/merged.json"
 if [[ "$(jq length "$work/merged.json")" -ge "$limit" ]]; then
   echo "$limit merged PRs or more: raise the limit, or the oldest are missed" >&2
@@ -38,10 +39,10 @@ done
 jq -s . "$work"/pr-*.json >"$work/prs.json"
 start="$(jq -r 'map(.createdAt) | min' "$work/prs.json")"
 gh api --paginate --slurp \
-  "repos/{owner}/{repo}/actions/runs?event=pull_request&per_page=100&created=$start..$until" \
+  "repos/{owner}/{repo}/actions/runs?event=pull_request&per_page=$per_page&created=$start..$until" \
   >"$work/runs.json"
 for id in $(jq -r '.[].workflow_runs[].id' "$work/runs.json"); do
-  gh api --paginate --slurp "repos/{owner}/{repo}/actions/runs/$id/jobs?filter=all&per_page=100" \
+  gh api --paginate --slurp "repos/{owner}/{repo}/actions/runs/$id/jobs?filter=all&per_page=$per_page" \
     >"$work/jobs/$id.json"
 done
 

@@ -13,6 +13,9 @@ from pathlib import Path
 from typing import Literal
 
 USAGE = "usage: milestone_stats.py <folder>"
+EXIT_ERROR = 1
+EXIT_USAGE = 2
+SECONDS_PER_HOUR = 3600
 
 type Json = dict[str, object]
 type Outcome = Literal["pass", "fail", "uncounted"]
@@ -256,7 +259,7 @@ def summarize(prs: Sequence[Pr], runs_by_pr: dict[int, list[Run]]) -> list[tuple
         + (f" ({failures[c] / totals[c]:.0%})" if totals[c] else "")
         for c in CATEGORIES
     )
-    hours = [(pr.merged - pr.opened).total_seconds() / 3600 for pr in prs]
+    hours = [(pr.merged - pr.opened).total_seconds() / SECONDS_PER_HOUR for pr in prs]
     return [
         ("PRs merged", str(len(prs))),
         ("Changed lines (excluding generated files)", str(sum(pr.changed_lines for pr in prs))),
@@ -318,16 +321,16 @@ def load(folder: Path) -> tuple[list[Pr], list[Run]]:
 def main(argv: list[str]) -> int:
     if len(argv) != 1:
         print(USAGE, file=sys.stderr)
-        return 2
+        return EXIT_USAGE
     try:
         prs, runs = load(Path(argv[0]))
         rows = summarize(prs, assign_runs(prs, runs)) if prs else []
     except (StatsError, OSError, json.JSONDecodeError) as error:
         print(f"milestone_stats: {error}", file=sys.stderr)
-        return 1
+        return EXIT_ERROR
     if not rows:
         print("milestone_stats: no PRs in the folder", file=sys.stderr)
-        return 1
+        return EXIT_ERROR
     print(f"PRs: {', '.join(f'#{pr.number}' for pr in prs)}\n")
     print(render(rows))
     return 0

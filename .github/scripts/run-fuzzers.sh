@@ -7,6 +7,7 @@ if [[ $# -ne 1 || ! "$1" =~ ^[1-9][0-9]*$ ]]; then
   exit 2
 fi
 seconds="$1"
+per_input_timeout_seconds=10
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
 build="build/fuzz"
@@ -30,7 +31,7 @@ for corpus in "${corpora[@]}"; do
   mkdir -p "$work" "$artifacts"
   cp -R "$corpus"/. "$work"/
   echo "== fuzz_$name for ${seconds}s"
-  "$exe" -max_total_time="$seconds" -timeout=10 -print_final_stats=1 \
+  "$exe" -max_total_time="$seconds" -timeout="$per_input_timeout_seconds" -print_final_stats=1 \
     -artifact_prefix="$artifacts/" "$work"
 done
 echo "Fuzzing passed"

@@ -7,6 +7,8 @@
 
 enum {
 	MAX_INPUT_BYTES = 1024 * 1024,
+	MIN_ARGC = 2,
+	EXIT_USAGE = 2,
 };
 
 /* The Windows C runtime deprecates fopen; other C libraries lack fopen_s. */
@@ -47,15 +49,15 @@ static int replay(const char *path)
 
 int main(int argc, char **argv)
 {
-	if (argc < 2) {
+	if (argc < MIN_ARGC) {
 		(void)fprintf(stderr, "usage: %s <input>...\n", argv[0]);
-		return 2;
+		return EXIT_USAGE;
 	}
 	for (int i = 1; i < argc; i++) {
 		if (replay(argv[i]) != 0) {
-			return 1;
+			return EXIT_FAILURE;
 		}
 		(void)printf("replayed %s\n", argv[i]);
 	}
-	return 0;
+	return EXIT_SUCCESS;
 }
