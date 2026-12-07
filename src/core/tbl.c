@@ -12,11 +12,20 @@
 #define FIELD_SEPARATOR " = "
 
 enum {
+	DECIMAL_BASE = 10,
+	HEX_BASE = 16,
+	HEX_LETTER_OFFSET = 10,
+	COLOR_DIGITS = 6,
 	FIELD_SEPARATOR_LEN = sizeof(FIELD_SEPARATOR) - 1,
 	MIN_HEADER_LEN = 2,
 	FIRST_PRINTABLE = 0x20,
 	DELETE = 0x7f,
 };
+
+static bool is_digit(char c)
+{
+	return (bool)(c >= '0' && c <= '9');
+}
 
 static bool is_name_char(char c)
 {
@@ -195,4 +204,182 @@ ot_err core_tbl_parse(const char *text, int32_t len, core_tbl *tbl, int32_t *err
 		*error_line = line_number;
 	}
 	return err;
+}
+
+static OT_MUST_USE ot_err parse_magnitude(core_str digits, int64_t limit, int64_t *out)
+{
+	if (digits.len == 0 || (digits.len > 1 && digits.ptr[0] == '0')) {
+		return OT_ERR_TBL_VALUE;
+	}
+	int64_t value = 0;
+	for (int32_t i = 0; i < digits.len; i++) {
+		if (!is_digit(digits.ptr[i])) {
+			return OT_ERR_TBL_VALUE;
+		}
+		const int64_t digit = digits.ptr[i] - '0';
+		if (value > (limit - digit) / DECIMAL_BASE) {
+			return OT_ERR_TBL_RANGE;
+		}
+		value = (value * DECIMAL_BASE) + digit;
+	}
+	*out = value;
+	return OT_OK;
+}
+
+static core_str strip_sign(core_str value, bool *negative)
+{
+	*negative = (bool)(value.len > 0 && value.ptr[0] == '-');
+	return *negative ? core_str_slice(value, 1, value.len) : value;
+}
+
+ot_err core_tbl_int(core_str value, int64_t *out)
+{
+	bool negative = false;
+	int64_t magnitude = 0;
+	const ot_err err = parse_magnitude(strip_sign(value, &negative), INT64_MAX, &magnitude);
+	if (err != OT_OK) {
+		return err;
+	}
+	if (negative && magnitude == 0) {
+		return OT_ERR_TBL_VALUE;
+	}
+	*out = negative ? -magnitude : magnitude;
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err parse_fraction(core_str digits, int64_t *out)
+{
+	if (digits.len == 0 || digits.len > CORE_TBL_DECIMAL_DIGITS) {
+		return OT_ERR_TBL_VALUE;
+	}
+	int64_t fraction = 0;
+	int64_t unit = CORE_TBL_DECIMAL_SCALE;
+	for (int32_t i = 0; i < digits.len; i++) {
+		if (!is_digit(digits.ptr[i])) {
+			return OT_ERR_TBL_VALUE;
+		}
+		unit /= DECIMAL_BASE;
+		fraction += (digits.ptr[i] - '0') * unit;
+	}
+	*out = fraction;
+	return OT_OK;
+}
+
+ot_err core_tbl_decimal(core_str value, int64_t *out)
+{
+	bool negative = false;
+	const core_str unsigned_value = strip_sign(value, &negative);
+	const int32_t dot = core_str_find(unsigned_value, '.');
+	const int32_t whole_end = dot < 0 ? unsigned_value.len : dot;
+	int64_t whole = 0;
+	ot_err err =
+		parse_magnitude(core_str_slice(unsigned_value, 0, whole_end), INT64_MAX / CORE_TBL_DECIMAL_SCALE, &whole);
+	if (err != OT_OK) {
+		return err;
+	}
+	int64_t fraction = 0;
+	if (dot >= 0) {
+		err = parse_fraction(core_str_slice(unsigned_value, dot + 1, unsigned_value.len), &fraction);
+		if (err != OT_OK) {
+			return err;
+		}
+	}
+	const int64_t magnitude = (whole * CORE_TBL_DECIMAL_SCALE) + fraction;
+	if (negative && magnitude == 0) {
+		return OT_ERR_TBL_VALUE;
+	}
+	*out = negative ? -magnitude : magnitude;
+	return OT_OK;
+}
+
+static int32_t hex_digit(char c)
+{
+	if (is_digit(c)) {
+		return c - '0';
+	}
+	if (c >= 'a' && c <= 'f') {
+		return c - 'a' + HEX_LETTER_OFFSET;
+	}
+	return -1;
+}
+
+ot_err core_tbl_color(core_str value, uint32_t *out)
+{
+	if (value.len != COLOR_DIGITS) {
+		return OT_ERR_TBL_VALUE;
+	}
+	uint32_t color = 0;
+	for (int32_t i = 0; i < value.len; i++) {
+		const int32_t digit = hex_digit(value.ptr[i]);
+		if (digit < 0) {
+			return OT_ERR_TBL_VALUE;
+		}
+		color = (color * HEX_BASE) + (uint32_t)digit;
+	}
+	*out = color;
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err split_items(core_str value, core_str *items, int32_t count)
+{
+	int32_t start = 0;
+	for (int32_t i = 0; i < count; i++) {
+		const int32_t space = core_str_find(core_str_slice(value, start, value.len), ' ');
+		const bool last = (bool)(i == count - 1);
+		if (last != (bool)(space < 0)) {
+			return OT_ERR_TBL_VALUE;
+		}
+		const int32_t end = last ? value.len : start + space;
+		items[i] = core_str_slice(value, start, end);
+		start = end + 1;
+	}
+	return OT_OK;
+}
+
+ot_err core_tbl_decimals(core_str value, int64_t *out, int32_t count)
+{
+	assert(count > 0 && count <= CORE_TBL_MAX_ITEMS);
+	core_str items[CORE_TBL_MAX_ITEMS];
+	int64_t parsed[CORE_TBL_MAX_ITEMS];
+	ot_err err = split_items(value, items, count);
+	for (int32_t i = 0; err == OT_OK && i < count; i++) {
+		err = core_tbl_decimal(items[i], &parsed[i]);
+	}
+	if (err != OT_OK) {
+		return err;
+	}
+	memcpy(out, parsed, sizeof(parsed[0]) * (size_t)count);
+	return OT_OK;
+}
+
+ot_err core_tbl_colors(core_str value, uint32_t *out, int32_t count)
+{
+	assert(count > 0 && count <= CORE_TBL_MAX_ITEMS);
+	core_str items[CORE_TBL_MAX_ITEMS];
+	uint32_t parsed[CORE_TBL_MAX_ITEMS];
+	ot_err err = split_items(value, items, count);
+	for (int32_t i = 0; err == OT_OK && i < count; i++) {
+		err = core_tbl_color(items[i], &parsed[i]);
+	}
+	if (err != OT_OK) {
+		return err;
+	}
+	memcpy(out, parsed, sizeof(parsed[0]) * (size_t)count);
+	return OT_OK;
+}
+
+ot_err core_tbl_ints(core_str value, int64_t *out, int32_t count)
+{
+	assert(count > 0 && count <= CORE_TBL_MAX_ITEMS);
+	core_str items[CORE_TBL_MAX_ITEMS];
+	int64_t parsed[CORE_TBL_MAX_ITEMS];
+	ot_err err = split_items(value, items, count);
+	for (int32_t i = 0; err == OT_OK && i < count; i++) {
+		err = core_tbl_int(items[i], &parsed[i]);
+	}
+	if (err != OT_OK) {
+		return err;
+	}
+	memcpy(out, parsed, sizeof(parsed[0]) * (size_t)count);
+	return OT_OK;
 }

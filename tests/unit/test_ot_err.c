@@ -21,6 +21,7 @@ static const named_err k_names[] = {
 	{ OT_ERR_TBL_DUPLICATE_KEY, "OT_ERR_TBL_DUPLICATE_KEY" },
 	{ OT_ERR_TBL_FULL, "OT_ERR_TBL_FULL" },
 	{ OT_ERR_TBL_VALUE, "OT_ERR_TBL_VALUE" },
+	{ OT_ERR_TBL_RANGE, "OT_ERR_TBL_RANGE" },
 };
 
 static int test_names_match_the_enumerators(void)

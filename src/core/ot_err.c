@@ -27,6 +27,8 @@ const char *ot_err_str(ot_err err)
 		return "OT_ERR_TBL_FULL";
 	case OT_ERR_TBL_VALUE:
 		return "OT_ERR_TBL_VALUE";
+	case OT_ERR_TBL_RANGE:
+		return "OT_ERR_TBL_RANGE";
 	}
 	abort();
 }
