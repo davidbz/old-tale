@@ -1,96 +1,148 @@
-"""Tests for c_rules.py: for each rule, one source that passes and one that fails."""
+"""Tests for c_rules.py: for each rule, sources that pass and sources that fail."""
 
+import contextlib
+import io
+import tempfile
 import unittest
+from pathlib import Path
 
-from c_rules import check_file, must_use_functions
+from c_rules import ROOT, check_file, main
 
 NONE: frozenset[str] = frozenset()
 
 
 def rules(path: str, source: str, must_use: frozenset[str] = NONE) -> list[str]:
-    return [finding.rule for finding in check_file(path, source, must_use)]
+    return sorted(finding.rule for finding in check_file(path, source, must_use))
 
 
 class BannedTest(unittest.TestCase):
-    def test_banned_call_is_reported(self) -> None:
-        self.assertEqual(rules("src/core/a.c", "int f(void) { return atoi(s); }"), ["banned"])
+    def test_banned_calls_are_reported(self) -> None:
+        source = "int f(void) { return atoi(s) + atof (s); }"
+        self.assertEqual(rules("src/core/a.c", source), ["banned", "banned"])
 
-    def test_names_in_comments_strings_and_identifiers_pass(self) -> None:
-        source = '// atoi(x)\nconst char *s = "sprintf(";\nint timeout(void);\nint time_left;\n'
+    def test_banned_call_in_a_macro_body_is_reported(self) -> None:
+        source = "#define COPY(a, b) \\\n    strcpy(a, b)\n"
+        self.assertEqual(rules("src/core/a.c", source), ["banned"])
+
+    def test_names_in_comments_strings_identifiers_and_members_pass(self) -> None:
+        source = (
+            '// atoi(x)\nconst char *s = "sprintf(";\nchar q = \'"\';\n'
+            "int timeout(void);\nint time_left;\nint g(struct c *c) { return c->time(c); }\n"
+        )
         self.assertEqual(rules("src/core/a.c", source), [])
 
 
 class SimTest(unittest.TestCase):
-    def test_malloc_and_float_in_sim_are_reported(self) -> None:
-        source = "void f(void) { float x = 1; void *p = malloc(4); free(p); }"
-        self.assertEqual(
-            sorted(rules("src/sim/a.c", source)), ["sim-alloc", "sim-alloc", "sim-float"]
-        )
+    def test_allocation_is_reported(self) -> None:
+        source = "void f(void) { void *p = malloc(4); free(p); char *d = strdup(s); }"
+        self.assertEqual(rules("src/sim/a.c", source), ["sim-alloc"] * 3)
 
-    def test_malloc_and_float_outside_sim_pass(self) -> None:
-        source = "void f(void) { float x = 1; void *p = malloc(4); free(p); }"
+    def test_allocation_in_a_header_or_macro_is_reported(self) -> None:
+        self.assertEqual(rules("src/sim/a.h", "#define SIM_NEW(n) malloc(n)\n"), ["sim-alloc"])
+
+    def test_member_named_free_passes(self) -> None:
+        self.assertEqual(rules("src/sim/a.c", "void f(struct p *p) { p->free(p); }"), [])
+
+    def test_floating_point_is_reported(self) -> None:
+        cases = [
+            "float x;",
+            "int f(int x) { return (int)(double)x; }",
+            "int f(int x) { return x > 0.5; }",
+            "int f(int x) { return x * 1e3; }",
+            "int f(int x) { return x * 1e+3; }",
+            "int f(int x) { return x * .5f; }",
+            "int f(int x) { return x * 0x1p4; }",
+            "#define SIM_REAL double\n",
+        ]
+        for source in cases:
+            self.assertEqual(rules("src/sim/a.c", source), ["sim-float"], source)
+
+    def test_integer_literals_pass(self) -> None:
+        source = "int f(int x) { return x * 10 + 0x1E + 0xff + 7UL + 1000000; }"
+        self.assertEqual(rules("src/sim/a.c", source), [])
+
+    def test_forbidden_includes_are_reported(self) -> None:
+        source = (
+            "#include <stdio.h>\n#include <math.h>\n#include <SDL3/SDL.h>\n#include <stdint.h>\n"
+        )
+        self.assertEqual(rules("src/sim/a.c", source), ["sim-include"] * 3)
+
+    def test_rules_apply_only_in_sim(self) -> None:
+        source = "#include <stdio.h>\nvoid f(void) { float x = 0.5; free(malloc(4)); }"
         self.assertEqual(rules("src/render/a.c", source), [])
 
 
 class NolintTest(unittest.TestCase):
-    def test_bare_nolint_is_reported(self) -> None:
-        self.assertEqual(rules("src/core/a.c", "int x; // NOLINT\n"), ["nolint"])
-
-    def test_nolint_without_reason_is_reported(self) -> None:
-        self.assertEqual(rules("src/core/a.c", "int x; // NOLINT(bugprone-foo)\n"), ["nolint"])
+    def test_nolint_without_check_or_reason_is_reported(self) -> None:
+        cases = [
+            "int x; // NOLINT\n",
+            "int x; // NOLINT(bugprone-foo)\n",
+            "int x; // NOLINT(*): reason\n",
+            "int x; // NOLINT(bugprone-*): reason\n",
+            "int x; // NOLINT(a): reason. NOLINT\n",
+            "int x; /* NOLINTNEXTLINE */\n",
+        ]
+        for source in cases:
+            self.assertEqual(rules("src/core/a.c", source), ["nolint"], source)
 
     def test_nolint_with_check_and_reason_passes(self) -> None:
-        source = "int x; // NOLINTNEXTLINE(bugprone-foo): the reason\n"
+        source = "// NOLINTNEXTLINE(bugprone-foo,cert-err33-c): the reason\nint x;\n"
         self.assertEqual(rules("src/core/a.c", source), [])
 
 
-class PrefixTest(unittest.TestCase):
-    def test_prefixed_header_passes(self) -> None:
-        source = (
-            "#ifndef PLAT_X_H\n#define PLAT_X_H\n"
-            "typedef enum plat_mode { PLAT_MODE_A, PLAT_MODE_B = 2, } plat_mode;\n"
-            "typedef struct plat_x { int a; } plat_x;\n"
-            '_Static_assert(PLAT_MODE_A == 0, "zero");\n'
-            "int plat_run(int (*cb)(void), plat_x *x);\n"
-            "static inline int plat_one(void) { return 1; }\n"
-            "#endif\n"
-        )
-        self.assertEqual(rules("src/platform/x.h", source), [])
-
-    def test_each_kind_of_unprefixed_name_is_reported(self) -> None:
-        source = (
-            "#define WIDTH 4\n"
-            "typedef enum plat_mode { MODE_A } plat_mode;\n"
-            "typedef struct point { int x; } point;\n"
-            "int run(void);\n"
-            "extern int counter;\n"
-        )
-        found = [str(f).split(": ", 2)[2] for f in check_file("src/platform/x.h", source, NONE)]
-        for name in ("WIDTH", "MODE_A", "point", "run", "counter"):
-            self.assertTrue(any(f"'{name}'" in message for message in found), name)
-
-    def test_source_files_are_not_checked_for_prefixes(self) -> None:
-        self.assertEqual(rules("src/platform/x.c", "static int run(void) { return 0; }"), [])
-
-    def test_header_in_unmapped_folder_is_reported(self) -> None:
-        self.assertEqual(rules("src/audio/x.h", "int aud_run(void);"), ["prefix"])
-
-    def test_core_may_use_the_project_prefix(self) -> None:
-        self.assertEqual(rules("src/core/e.h", "typedef enum ot_err { OT_OK } ot_err;"), [])
-
-
 class VoidResultTest(unittest.TestCase):
-    def test_void_cast_of_must_use_call_is_reported(self) -> None:
-        sources = {"src/core/a.h": "OT_MUST_USE ot_err core_load(void);"}
-        must_use = must_use_functions(sources)
-        self.assertEqual(must_use, frozenset({"core_load"}))
-        self.assertEqual(
-            rules("src/core/b.c", "void f(void) { (void)core_load(); }", must_use), ["void-result"]
-        )
+    MUST_USE = frozenset({"core_load"})
 
-    def test_void_cast_of_other_call_passes(self) -> None:
-        must_use = frozenset({"core_load"})
-        self.assertEqual(rules("src/core/b.c", 'void f(void) { (void)printf("x"); }', must_use), [])
+    def test_discarded_must_use_result_is_reported(self) -> None:
+        for call in [
+            "(void)core_load();",
+            "(void) core_load ();",
+            "(void)!core_load();",
+            "(void)(core_load());",
+        ]:
+            source = f"void f(void) {{ {call} }}"
+            self.assertEqual(rules("src/core/b.c", source, self.MUST_USE), ["void-result"], call)
+
+    def test_static_must_use_function_in_the_same_file_is_reported(self) -> None:
+        source = "static OT_MUST_USE int load(void);\nvoid f(void) { (void)load(); }"
+        self.assertEqual(rules("src/core/b.c", source), ["void-result"])
+
+    def test_discarding_other_results_passes(self) -> None:
+        source = 'void f(void) { (void)printf("x"); }'
+        self.assertEqual(rules("src/core/b.c", source, self.MUST_USE), [])
+
+
+class MainTest(unittest.TestCase):
+    def run_main(self, args: list[str]) -> int:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return main(args)
+
+    def test_exit_codes(self) -> None:
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
+            clean = Path(folder) / "clean.c"
+            clean.write_text("int x;\n", encoding="utf-8")
+            dirty = Path(folder) / "dirty.c"
+            dirty.write_text("int f(void) { return atoi(s); }\n", encoding="utf-8")
+            self.assertEqual(self.run_main([str(clean)]), 0)
+            self.assertEqual(self.run_main([str(dirty)]), 1)
+        self.assertEqual(self.run_main([]), 2)
+        self.assertEqual(self.run_main(["/etc/hostname"]), 2)
+
+    def test_sim_rules_apply_however_the_path_is_written(self) -> None:
+        sim = ROOT / "src" / "sim"
+        sim.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", suffix=".c", dir=sim, delete=False) as file:
+            file.write("void f(void) { free(0); }\n")
+        path = Path(file.name)
+        try:
+            relative = path.relative_to(ROOT).as_posix()
+            self.assertEqual(self.run_main([str(path)]), 1)
+            with contextlib.chdir(ROOT):
+                self.assertEqual(self.run_main(["./" + relative]), 1)
+        finally:
+            path.unlink()
+            if not any(sim.iterdir()):
+                sim.rmdir()
 
 
 if __name__ == "__main__":

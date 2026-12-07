@@ -2,42 +2,36 @@
 
 - **Status:** accepted
 - **Date (UTC):** 2026-12-07
-- **Source:** `docs/design/M00-bootstrap.md`, `docs/BRIEF.md` §9.1 and §9.5
+- **Source:** `docs/design/M00-bootstrap.md`, `docs/BRIEF.md` §9.1 and §9.5, `.claude/rules/sim.md`
 
 ## Context
 
 Some C rules in the brief have no clang-tidy check:
 
 - the banned functions list in §9.5,
-- no `malloc`, `free`, `float`, or `double` in `src/sim/` (`AGENTS.md` hard rules),
-- a check name and a reason on every `NOLINT` (§9.5),
-- module prefixes on every public symbol (§9.1). `readability-identifier-naming` checks case style, but it can't choose a prefix by folder.
+- no heap allocation, floating point, I/O, clock, or SDL in `src/sim/` (`AGENTS.md` and `.claude/rules/sim.md`),
+- a check name and a reason on every `NOLINT` (§9.5).
 
-`OT_MUST_USE` has one gap too: Clang accepts `(void)f();` on an `OT_MUST_USE` function without a warning, though GCC rejects it.
+`OT_MUST_USE` has one gap too: Clang accepts `(void)f();` on an `OT_MUST_USE` function without a warning, and both compilers accept `(void)!f();`.
 
 ## Decision
 
 `tools/lint/c_rules.py` checks these rules on every C file in the repository except `tests/compile_fail/`. `tools/lint/c_lint.sh` runs it after `clang-format`, locally and in CI. It needs only the Python standard library.
 
-- It tokenizes each file and drops comments, strings, and preprocessor lines, so a banned name in a comment or a string doesn't count. `clang-format` fixes the layout, so a small tokenizer finds every file-scope declaration in a header. No compiler is needed.
-- **Module prefixes.** Every name a header declares at file scope must start with its folder's prefix: functions, typedefs, struct and enum tags, enum constants, variables, and macros. Macros and enum constants use the uppercase form.
+- It works on tokens. Comments, strings, and character literals don't count, and macro bodies are checked like code. A name called as a member, such as `p->free(p)`, isn't a call to the banned function.
+- **`banned`.** No call to `strcpy`, `strcat`, `sprintf`, `gets`, `atoi`, `atof`, `rand`, `srand`, `time`, `localtime`, or `mktime`.
+- **`sim-alloc`, `sim-float`, `sim-include`.** In `src/sim/`, the script reports these:
+  - calls to `malloc`, `calloc`, `realloc`, `free`, `aligned_alloc`, `strdup`, and `strndup`;
+  - `float`, `double`, and floating-point literals;
+  - including `stdio.h`, `time.h`, `math.h`, `float.h`, `threads.h`, or any SDL header.
+- **`nolint`.** Every `NOLINT`, `NOLINTNEXTLINE`, `NOLINTBEGIN`, and `NOLINTEND` names its checks without wildcards and gives a reason: `// NOLINT(check-name): reason`.
+- **`void-result`.** No `(void)` cast discards the result of a function declared with `OT_MUST_USE`. That includes casts through `!` or parentheses.
+- Paths are taken relative to the repository root, so the `src/sim/` rules apply however a path is written. A path outside the repository is an error.
+- Its tests, in `tools/lint/test_c_rules.py`, cover a passing and a failing case for each rule, plus the exit codes. `tools/lint/py_lint.sh` runs them with the pinned Python tools in the CI `lint` job, not in `ctest`. They need Python 3.10, and the build runners don't all have it.
 
-  | Folder | Prefix |
-  |---|---|
-  | `src/core/` | `core_`, or `ot_` for the project's error type (`ot_err`, BRIEF §9.2) |
-  | `src/platform/` | `plat_` |
-  | `src/sim/` | `sim_` |
-  | `src/render/` | `ren_` |
-  | `src/ui/` | `ui_` |
-  | `src/net/` | `net_` |
-  | `tests/` | `ot_` (the test harness) |
-
-  A header in a folder with no entry fails the check. A new module adds its folder and prefix to `PREFIXES` in the same PR.
-- **`void-result`.** It collects every function declared with `OT_MUST_USE` and reports `(void)name(…)` on any of them.
-- Its tests are in `tools/lint/test_c_rules.py`, one passing and one failing case per rule. `tools/lint/py_lint.sh` runs them with the pinned Python tools.
+Module prefixes (§9.1) are not checked here. A token scanner can't find every file-scope declaration in a header. Function-pointer typedefs and anonymous structs defeat it. The prefix rule will use Clang's own syntax tree, in a later PR with its own ADR.
 
 ## Consequences
 
-- The C rules from §9.1 and §9.5 that clang-tidy misses now fail the lint job.
-- `.claude/rules/c-style.md` lists module prefixes without `ot_`. This ADR adds `ot_` for the error type and the test harness only.
-- The tokenizer is not a C parser. It relies on `clang-format`'s layout, and code that `clang-format` would reject can confuse it. `c_lint.sh` runs `clang-format` first, so such code never reaches it.
+- The rules from §9.5 and `.claude/rules/sim.md` that clang-tidy misses now fail the lint job.
+- The script relies on the layout that `clang-format` enforces, and `c_lint.sh` runs `clang-format` first.

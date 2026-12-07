@@ -54,9 +54,9 @@ tests/
 	fuzz/corpus/args/          its seed corpus
 tools/
 	requirements-lint.txt      pinned ruff and mypy, with hashes
-	lint/c_rules.py            banned functions, module prefixes, NOLINT reasons
+	lint/c_rules.py            banned functions, sim rules, NOLINT reasons
 	lint/guardrails.py         §14 guardrail check
-	lint/test_*.py, fixtures/  tests for both scripts, run by ctest
+	lint/test_*.py             tests for the lint scripts, run by py_lint.sh
 	stats/milestone_stats.py
 third_party/VERSIONS.md      SDL3 version and checksum
 docs/
@@ -93,7 +93,7 @@ Every build type that CI tests keeps `assert()` on. `CMakeLists.txt` removes `ND
 
 `tests/ot_test.h` is our own harness, about 100 lines. It has no third-party code, which §4.1 prefers. It provides `OT_EXPECT(cond)`, `OT_EXPECT_EQ_I64(a, b)`, and `ot_test_run()`, which runs a table of cases built with `OT_TEST_CASE(fn)`. A test that is never added to the table fails the build through `-Wunused-function`. Each test file builds one executable that returns non-zero on the first failed expectation and prints the file, line, and expression. The CMake function `ot_add_test()` registers the executable with `ctest`.
 
-The Python lint scripts have `unittest` tests that `ctest` runs too, so `ctest` is the one command for every test.
+The Python lint scripts have `unittest` tests. `tools/lint/py_lint.sh` runs them in the CI `lint` job, not `ctest`. They need Python 3.10 or newer, and the build runners don't all have it (ADR 0005).
 
 A compile-fail test proves that `OT_MUST_USE` works. It is a `ctest` entry that compiles a file which ignores an `ot_err` result. The test passes only when the compiler output matches the unused-result diagnostic (`PASS_REGULAR_EXPRESSION`), so a typo in the file can't make it pass.
 
