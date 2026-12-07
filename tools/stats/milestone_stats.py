@@ -21,6 +21,8 @@ type Json = dict[str, object]
 type Outcome = Literal["pass", "fail", "uncounted"]
 
 EXCEPTION_LABEL = "approved-exception"
+OWNER_REVIEW_HEADING = "## Owner review (from chat)"
+AGENT_REVIEW_HEADING = "## Agent review"
 # Verbatim license text counts as generated (M00 design note, decision 5).
 GENERATED = ("third_party/licenses/",)
 CATEGORIES = ("build", "lint", "tests", "E2E", "guardrails")
@@ -57,7 +59,8 @@ class Pr:
     merged: datetime
     changed_lines: int
     labels: frozenset[str]
-    comments: int
+    owner_reviews: int
+    agent_reviews: int
     first_review: datetime | None
 
 
@@ -112,12 +115,15 @@ def _str(data: Json, key: str) -> str:
     return value
 
 
-def _is_person(comment: Json) -> bool:
-    author = comment.get("author")
-    login = author.get("login") if isinstance(author, dict) else None
-    if not isinstance(login, str):
-        raise StatsError("author")
-    return not login.endswith("[bot]") and not login.startswith("app/")
+def _headed(comments: list[Json], heading: str) -> list[Json]:
+    found = []
+    for comment in comments:
+        body = comment.get("body")
+        if not isinstance(body, str):
+            raise StatsError("body")
+        if body.lstrip().split("\n", 1)[0].rstrip() == heading:
+            found.append(comment)
+    return found
 
 
 def parse_pr(data: Json, detail: Json) -> Pr:
@@ -133,7 +139,12 @@ def parse_pr(data: Json, detail: Json) -> Pr:
         if not _str(f, "path").startswith(GENERATED)
     )
     reviews = _items(data, "reviews")
-    review_times = sorted(utc(r.get("submittedAt")) for r in reviews)
+    owner_comments = _headed(comments, OWNER_REVIEW_HEADING)
+    agent_comments = _headed(comments, AGENT_REVIEW_HEADING)
+    review_times = sorted(
+        [utc(r.get("submittedAt")) for r in reviews]
+        + [utc(c.get("createdAt")) for c in owner_comments + agent_comments]
+    )
     return Pr(
         number=_int(data, "number"),
         title=_str(data, "title"),
@@ -143,9 +154,10 @@ def parse_pr(data: Json, detail: Json) -> Pr:
         merged=utc(data.get("mergedAt")),
         changed_lines=changed,
         labels=frozenset(_str(label, "name") for label in _items(data, "labels")),
-        comments=sum(map(_is_person, comments))
+        owner_reviews=len(owner_comments)
         + sum(bool(r.get("body")) for r in reviews)
         + _int(detail, "review_comments"),
+        agent_reviews=len(agent_comments),
         first_review=review_times[0] if review_times else None,
     )
 
@@ -269,7 +281,11 @@ def summarize(prs: Sequence[Pr], runs_by_pr: dict[int, list[Run]]) -> list[tuple
         ("Median time from PR open to merge", f"{statistics.median(hours):.1f} h"),
         ("CI runs per PR (median)", _median(ci_runs)),
         ("CI failure rate by job (build / lint / tests / E2E / guardrails)", rates),
-        ("Review comments per PR (median)", _median([pr.comments for pr in prs])),
+        (
+            "Review comments per PR (median)",
+            f"owner {_median([pr.owner_reviews for pr in prs])},"
+            f" agent {_median([pr.agent_reviews for pr in prs])}",
+        ),
         (
             "Pushes after the first review (median)",
             f"{_median(pushes_after_review)} ({len(pushes_after_review)} reviewed PRs)",
