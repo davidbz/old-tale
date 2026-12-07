@@ -2,6 +2,7 @@
 set -euo pipefail
 
 export SMOKE_FRAMES=120 FUZZ_SECONDS=60 XVFB_SCREEN="0 1280x720x24"
+ASSETS_BUILD=build/linux-clang-assets
 
 cd "$(git rev-parse --show-toplevel)"
 
@@ -54,6 +55,14 @@ step fuzz
 cmake --preset fuzz >/dev/null
 cmake --build --preset fuzz
 .github/scripts/run-fuzzers.sh "$FUZZ_SECONDS"
+
+step assets
+cmake --preset linux-clang -B "$ASSETS_BUILD" -DOT_ASSETS=ON >/dev/null
+cmake --build "$ASSETS_BUILD" --target assets
+rm -rf "$ASSETS_BUILD/first-assets"
+mv "$ASSETS_BUILD/assets" "$ASSETS_BUILD/first-assets"
+cmake --build "$ASSETS_BUILD" --target assets
+diff --recursive "$ASSETS_BUILD/first-assets" "$ASSETS_BUILD/assets"
 
 echo
 echo "Gate passed"
