@@ -21,6 +21,7 @@ type Json = dict[str, object]
 type Outcome = Literal["pass", "fail", "uncounted"]
 
 EXCEPTION_LABEL = "approved-exception"
+CHAT_REVIEW_HEADING = "## Owner review (from chat)"
 # Verbatim license text counts as generated (M00 design note, decision 5).
 GENERATED = ("third_party/licenses/",)
 CATEGORIES = ("build", "lint", "tests", "E2E", "guardrails")
@@ -112,12 +113,11 @@ def _str(data: Json, key: str) -> str:
     return value
 
 
-def _is_person(comment: Json) -> bool:
-    author = comment.get("author")
-    login = author.get("login") if isinstance(author, dict) else None
-    if not isinstance(login, str):
-        raise StatsError("author")
-    return not login.endswith("[bot]") and not login.startswith("app/")
+def _is_chat_review(comment: Json) -> bool:
+    body = comment.get("body")
+    if not isinstance(body, str):
+        raise StatsError("body")
+    return body.startswith(CHAT_REVIEW_HEADING)
 
 
 def parse_pr(data: Json, detail: Json) -> Pr:
@@ -133,7 +133,11 @@ def parse_pr(data: Json, detail: Json) -> Pr:
         if not _str(f, "path").startswith(GENERATED)
     )
     reviews = _items(data, "reviews")
-    review_times = sorted(utc(r.get("submittedAt")) for r in reviews)
+    chat_reviews = [c for c in comments if _is_chat_review(c)]
+    review_times = sorted(
+        [utc(r.get("submittedAt")) for r in reviews]
+        + [utc(c.get("createdAt")) for c in chat_reviews]
+    )
     return Pr(
         number=_int(data, "number"),
         title=_str(data, "title"),
@@ -143,7 +147,7 @@ def parse_pr(data: Json, detail: Json) -> Pr:
         merged=utc(data.get("mergedAt")),
         changed_lines=changed,
         labels=frozenset(_str(label, "name") for label in _items(data, "labels")),
-        comments=sum(map(_is_person, comments))
+        comments=len(chat_reviews)
         + sum(bool(r.get("body")) for r in reviews)
         + _int(detail, "review_comments"),
         first_review=review_times[0] if review_times else None,

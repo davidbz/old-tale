@@ -75,8 +75,11 @@ class ParsePrTest(unittest.TestCase):
         detail = DETAIL | {"changed_files": 2}
         self.assertEqual(parse_pr(pr_json(1, "b", 9, 10, files=files), detail).changed_lines, 12)
 
-    def test_comments_count_people_reviews_with_a_body_and_inline_comments(self) -> None:
-        comments = [{"author": {"login": "owner"}}, {"author": {"login": "dependabot[bot]"}}]
+    def test_review_comments_are_chat_reviews_reviews_with_a_body_and_inline_comments(self) -> None:
+        comments = [
+            {"body": "## Owner review (from chat)\n\nRename it.", "createdAt": stamp(9, 30)},
+            {"body": "Pushed the fix.", "createdAt": stamp(9, 40)},
+        ]
         reviews = [
             {"submittedAt": stamp(11), "body": "please rename"},
             {"submittedAt": stamp(10), "body": ""},
@@ -84,7 +87,7 @@ class ParsePrTest(unittest.TestCase):
         data = pr_json(1, "b", 9, 12, comments=comments, reviews=reviews)
         pr = parse_pr(data, DETAIL | {"comments": 2, "review_comments": 3})
         self.assertEqual(pr.comments, 5)
-        self.assertEqual(pr.first_review, at(10))
+        self.assertEqual(pr.first_review, at(9, 30))
 
     def test_a_truncated_list_or_a_missing_field_is_an_error(self) -> None:
         with self.assertRaises(StatsError):
