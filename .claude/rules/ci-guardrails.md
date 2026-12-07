@@ -35,7 +35,7 @@ The guardrail check (`tools/lint/guardrails.py`) fails a PR without the label fo
 ## Required jobs (grow with milestones)
 - Build on Linux (GCC and Clang), Windows, and macOS, with warnings as errors.
 - `clang-tidy`, `cppcheck`, the Clang static analyzer (`analyze-build`), format check, banned-function check, guardrail check.
-- Unit, scenario, and determinism tests; ASan and UBSan.
+- Unit, scenario, and determinism tests; ASan and UBSan; line coverage of `src/` at or above `tools/lint/coverage-threshold.txt`.
 - Assets, golden images, and gallery; performance benchmark.
 - E2E smoke tests; fuzzing (60 s on every PR, 5 min weekly).
 - Bot-vs-bot, from M8.

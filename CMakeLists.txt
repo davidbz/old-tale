@@ -13,6 +13,7 @@ string(REGEX REPLACE "[-/]DNDEBUG" "" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FL
 include(cmake/warnings.cmake)
 include(cmake/fuzz.cmake)
 include(cmake/sanitizers.cmake)
+include(cmake/coverage.cmake)
 include(cmake/testing.cmake)
 # A static C runtime, so the sandbox runs without the Visual C++ runtime DLLs.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

@@ -42,6 +42,9 @@ ctest --preset asan
 SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum -s "-screen $xvfb_screen" \
   build/asan/src/old-tale-sandbox --max-frames "$smoke_frames"
 
+step coverage
+tools/lint/coverage.sh
+
 step fuzz
 cmake --preset fuzz >/dev/null
 cmake --build --preset fuzz

@@ -48,6 +48,12 @@
       "cacheVariables": { "CMAKE_C_COMPILER": "clang", "OT_SANITIZE": "ON" }
     },
     {
+      "name": "coverage",
+      "displayName": "Linux Clang with source-based coverage on our targets",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_C_COMPILER": "clang", "OT_COVERAGE": "ON" }
+    },
+    {
       "name": "fuzz",
       "displayName": "Linux Clang with libFuzzer, ASan, and UBSan on the fuzz targets",
       "inherits": "base",
@@ -61,6 +67,7 @@
     { "name": "windows-clang-cl", "configurePreset": "windows-clang-cl" },
     { "name": "macos-clang", "configurePreset": "macos-clang" },
     { "name": "asan", "configurePreset": "asan" },
+    { "name": "coverage", "configurePreset": "coverage" },
     { "name": "fuzz", "configurePreset": "fuzz" }
   ],
   "testPresets": [
@@ -80,6 +87,7 @@
       "inherits": "base",
       "configurePreset": "asan",
       "environment": { "UBSAN_OPTIONS": "print_stacktrace=1" }
-    }
+    },
+    { "name": "coverage", "inherits": "base", "configurePreset": "coverage" }
   ]
 }
