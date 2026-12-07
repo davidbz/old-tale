@@ -12,6 +12,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 string(REGEX REPLACE "[-/]DNDEBUG" "" CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO}")
 
 include(cmake/warnings.cmake)
+include(cmake/sanitizers.cmake)
 include(cmake/testing.cmake)
 include(cmake/lint.cmake)
 # Link the C runtime statically on Windows, for SDL3 and our code alike, so

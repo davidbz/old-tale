@@ -40,6 +40,12 @@
       "name": "macos-clang",
       "inherits": "base",
       "cacheVariables": { "CMAKE_C_COMPILER": "clang" }
+    },
+    {
+      "name": "asan",
+      "displayName": "Linux Clang with ASan and UBSan on our targets",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_C_COMPILER": "clang", "OT_SANITIZE": "ON" }
     }
   ],
   "buildPresets": [
@@ -47,7 +53,8 @@
     { "name": "linux-gcc", "configurePreset": "linux-gcc" },
     { "name": "linux-clang", "configurePreset": "linux-clang" },
     { "name": "windows-clang-cl", "configurePreset": "windows-clang-cl" },
-    { "name": "macos-clang", "configurePreset": "macos-clang" }
+    { "name": "macos-clang", "configurePreset": "macos-clang" },
+    { "name": "asan", "configurePreset": "asan" }
   ],
   "testPresets": [
     {
@@ -60,6 +67,12 @@
     { "name": "linux-gcc", "inherits": "base", "configurePreset": "linux-gcc" },
     { "name": "linux-clang", "inherits": "base", "configurePreset": "linux-clang" },
     { "name": "windows-clang-cl", "inherits": "base", "configurePreset": "windows-clang-cl" },
-    { "name": "macos-clang", "inherits": "base", "configurePreset": "macos-clang" }
+    { "name": "macos-clang", "inherits": "base", "configurePreset": "macos-clang" },
+    {
+      "name": "asan",
+      "inherits": "base",
+      "configurePreset": "asan",
+      "environment": { "UBSAN_OPTIONS": "print_stacktrace=1" }
+    }
   ]
 }

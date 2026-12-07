@@ -3,7 +3,7 @@
 
 function(ot_add_test name)
   add_executable(${name} ${ARGN})
-  ot_set_warnings(${name})
+  ot_configure_target(${name})
   target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/tests)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
@@ -13,7 +13,7 @@ endfunction()
 # matches <pattern> (cmake/expect_failure.cmake).
 function(ot_add_failing_test name pattern)
   add_executable(${name} ${ARGN})
-  ot_set_warnings(${name})
+  ot_configure_target(${name})
   target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/tests)
   add_test(NAME ${name}
     COMMAND ${CMAKE_COMMAND}
