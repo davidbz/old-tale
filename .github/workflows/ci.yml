@@ -80,12 +80,16 @@ jobs:
       - name: c_lint
         run: tools/lint/c_lint.sh
 
+      # The Python steps also run when c_lint fails, so one failure doesn't
+      # hide the other's findings.
       - name: Install pinned ruff and mypy
+        if: ${{ !cancelled() }}
         run: |
           python3 -m venv .venv
-          .venv/bin/pip install --require-hashes -r tools/requirements-lint.txt
+          .venv/bin/pip install --require-hashes --only-binary :all: -r tools/requirements-lint.txt
 
       - name: py_lint
+        if: ${{ !cancelled() }}
         run: tools/lint/py_lint.sh
 
   build:

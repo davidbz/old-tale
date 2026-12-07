@@ -8,6 +8,7 @@ paths:
   - "ruff.toml"
   - "mypy.ini"
   - "tools/lint/**"
+  - "tools/requirements-lint.txt"
   - "data/*.tbl"
   - "**/CMakeLists.txt"
   - "CMakePresets.json"

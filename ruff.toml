@@ -9,19 +9,27 @@ line-length = 100
 select = [
   "A",    # builtins shadowed
   "ANN",  # type annotations everywhere (with mypy --strict)
+  "ARG",  # unused arguments
   "B",    # bugbear: likely bugs
+  "BLE",  # blind `except Exception`: fail fast, never swallow errors (§9.2)
   "C4",   # comprehensions
+  "DTZ",  # naive datetimes: UTC only (§9.1)
   "E",    # pycodestyle errors
   "ERA",  # commented-out code
   "F",    # pyflakes
+  "FURB", # refurb: modern idioms
   "I",    # import order
   "N",    # naming
+  "PERF", # performance anti-patterns
+  "PGH",  # blanket `# noqa` and `# type: ignore`: suppressions name a rule (§14)
+  "PIE",  # unnecessary code
   "PL",   # pylint
   "PTH",  # pathlib over os.path and open()
   "RET",  # return statements
   "RUF",  # ruff's own rules
   "S",    # security (bandit)
   "SIM",  # simplifications
+  "TRY",  # exception handling
   "UP",   # modern syntax for the target version
   "W",    # pycodestyle warnings
 ]

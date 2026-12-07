@@ -10,10 +10,10 @@ The owner develops on Arch Linux, which ships current tool versions, such as LLV
 
 ## Decision
 
-CI installs one pinned version of every lint tool, and the owner's machine runs the same versions. A PR moves each pin.
+CI installs one pinned version of every lint tool, the same versions the owner's machine has when each pin is set. A PR moves each pin.
 
 - `shellcheck`, `actionlint`, `editorconfig-checker`, LLVM, and `cppcheck` match the versions that Arch Linux ships when the pin is set, so the owner gets them from `pacman`.
-- `ruff` and `mypy` come from one hashed requirements file, installed into `.venv` both locally and in CI, so the two can't differ.
+- `ruff` and `mypy` come from one hashed requirements file, installed from wheels into `.venv` both locally and in CI, so the two can't differ. `uv pip compile` regenerates the file (see its header), and `tools/lint/py_lint.sh` reads the expected versions from it, so a Dependabot bump passes the version check.
 
 | Tool | Version | Installed by |
 |---|---|---|
