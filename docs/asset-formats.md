@@ -188,4 +188,4 @@ shades = 060609 0f1017 181925 202333 292c40 32364e 3b3f5c 44496a
 | | `faction` | name | A `[faction]` section, whose shades fill this ramp. Exactly one ramp has this key. |
 | `[faction NAME]` | `shades` | 8 colors | One side's shades. Every `[faction]` section is a faction that a sprite can be repainted in, the `_alt` sections included. |
 
-The master palette is index 0, `000000`, then the 8 shades of each ramp in the order the file lists the ramps. It has `1 + 8 × ramps` colors. Every color in the file is unique, and none is `000000`.
+The master palette is index 0, `000000`, then the 8 shades of each ramp in the order the file lists the ramps. It has `1 + 8 × ramps` colors. Every color in the file is unique, and none is `000000`. The file has at most 31 ramps, so the master palette fits the 256 colors of an indexed PNG.
