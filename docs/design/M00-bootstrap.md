@@ -142,13 +142,12 @@ The check fails the PR, unless the PR has the `approved-exception` label, when i
 
 - **Suppressions.** It adds `NOLINT`, `cppcheck-suppress`, `# noqa`, `# type: ignore`, `# shellcheck disable`, or a `#pragma GCC diagnostic` or `#pragma clang diagnostic` line.
 - **Tests.** It deletes a file under `tests/`. It removes an `ot_add_test()`, `ot_add_fuzz_target()`, or `add_test()` call. It adds `DISABLED`, `WILL_FAIL`, or `SKIP_RETURN_CODE` to a test property.
-- **Timeouts and durations.** It lowers a `timeout` in a `tests/e2e/*.scn` file, a `ctest` timeout, a workflow `timeout-minutes`, or a fuzz duration.
-- **Warnings and sanitizers.** It removes a flag from `cmake/warnings.cmake`, adds a `-Wno-` flag in any CMake file, or removes a `-fsanitize=` value.
-- **Lint configs.** It removes a check from `.clang-tidy`, adds a `-check` exclusion, or removes a `WarningsAsErrors` entry. It adds an ignore or a per-file ignore in `ruff.toml`, or loosens a setting in `mypy.ini`.
-- **CI.** It removes a job, adds `continue-on-error`, or removes an entry from an OS matrix.
-- **Performance.** It lowers a value in a performance threshold file. The rule is ready in M0, and the file arrives in M3.
+- **Check configs.** It changes a check config at all, tightening included: `.clang-tidy`, `.cppcheck`, `.editorconfig`, ruff and mypy configs at any depth, `cmake/warnings.cmake`, `cmake/sanitizers.cmake`, `cmake/fuzz.cmake`, `CMakePresets.json`, `tools/requirements-lint.txt`, `tools/lint/`, `.github/scripts/`, and threshold files.
+- **Workflows.** It removes or edits a line of a workflow, keyed by its job, or adds a line that can switch a check off (`if:`, `continue-on-error:`, a path or branch filter, a matrix `exclude:`).
+- **Warnings in other CMake files.** It adds `-Wno-`, `-w`, `-fno-sanitize`, or `-fsanitize-recover`, edits `OT_WARNINGS`/`OT_SANITIZE` through `$<...>` or a list operation, or drops an `ot_configure_target()` call.
+- **Test timeouts.** It lowers or removes a test `TIMEOUT` or an E2E scenario timeout.
 
-PR 12 compares structure, not text, where it can: `tomllib` for `ruff.toml`, `configparser` for `mypy.ini`, the `Checks` list of `.clang-tidy`, the job ids of each workflow, and the sorted numbers of each timeout. Every parse is a plain loop or a bounded regex, and a test runs each rule on large hostile input, so a PR can't make the check hang.
+The owner chose "any change" for configs and workflows after a review of PR 12 got eleven kinds of loosening past rules that tried to spot only weakening. Replayed over the first 20 merged PRs, the rules would have asked for the label on 14, all of them CI, lint, or build configuration work, which M0 is mostly made of.
 
 The check never fails on a change to a protected path alone. It writes a warning annotation for each protected path in the PR, using the base branch's `CODEOWNERS`.
 

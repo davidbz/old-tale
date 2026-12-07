@@ -607,10 +607,13 @@ The usual way an AI-built project goes bad: a test fails, and the fix is to chan
 - **Locally, Claude Code is blocked** from force-pushing (other than `--force-with-lease` on its own branches), pushing to `main`, skipping hooks, admin merges, and label commands (`.claude/settings.json` deny rules). Edits to protected paths don't prompt locally, by the owner's choice. Each PR names the protected paths it changes in the PR template's "Protected paths changed" section, and the guardrail check below also flags them (from M0 PR 11). CI and branch protection are the real enforcement.
 - **Golden-image updates go in their own PR,** and only there. The PR shows the old and new images side by side (CI generates an HTML diff page) and explains why the change is intended.
 - **Guardrail check in CI** (`tools/lint/guardrails.py`). It fails a PR that does any of these:
-  - adds a `NOLINT` or a `cppcheck-suppress`;
-  - deletes or skips a test, a scenario, or a fuzz target, or lowers a timeout;
-  - disables or loosens a compiler warning, a `clang-tidy` check, or a sanitizer;
-  - lowers a performance threshold.
+  - adds a suppression: `NOLINT`, `cppcheck-suppress`, a diagnostic pragma, `noqa`, `type: ignore`, or `shellcheck disable`;
+  - deletes or skips a test, a scenario, or a fuzz target, or lowers a test timeout;
+  - turns a compiler warning or a sanitizer off for a target;
+  - changes a check config at all, tightening included: a lint config, the warning, sanitizer, or fuzz CMake files, the presets, the lint and CI scripts, or a performance threshold file;
+  - removes or edits a line of a CI workflow, or adds one that can switch a check off (`if:`, `continue-on-error:`, a path or branch filter, or a matrix `exclude:`).
+
+  The owner chose "any change" for configs and workflows: rules that try to tell a loosening from a tightening by text had too many ways around them.
 
   It passes only with the **`approved-exception`** label, which only the project owner applies. The agent is denied label, merge, and review commands locally (`.claude/settings.json`), and its token has no admin rights.
 - **When the agent believes a check is wrong:** stop, write the reasoning in the PR, and wait. Never work around it.
