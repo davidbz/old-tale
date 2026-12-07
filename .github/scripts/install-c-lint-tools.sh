@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Usage: install-c-lint-tools.sh <cppcheck-dir>   (versions: ADR 0004)
+# Versions: ADR 0004. Without <cppcheck-dir>, only LLVM is installed.
 set -euo pipefail
 
-if [[ $# -ne 1 ]]; then
-  echo "usage: $0 <cppcheck-install-dir>" >&2
+if [[ $# -gt 1 ]]; then
+  echo "usage: $0 [cppcheck-install-dir]" >&2
   exit 2
 fi
 
-cppcheck_dir="$1"
+cppcheck_dir="${1:-}"
 llvm_major=23
 llvm_key_fingerprint="6084F3CF814B57C1CF12EFD515CF4D18AF4F7421"
 cppcheck_version=2.22.0
@@ -34,6 +34,9 @@ sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
   "clang-${llvm_major}" "clang-format-${llvm_major}" "clang-tidy-${llvm_major}" "clang-tools-${llvm_major}" "llvm-${llvm_major}" "libclang-rt-${llvm_major}-dev"
 
+if [[ -z "$cppcheck_dir" ]]; then
+  exit 0
+fi
 if [[ -x "$cppcheck_dir/bin/cppcheck" ]] && "$cppcheck_dir/bin/cppcheck" --version | grep -qx "Cppcheck ${cppcheck_version}"; then
   echo "cppcheck ${cppcheck_version} found in $cppcheck_dir"
   exit 0

@@ -71,7 +71,7 @@ It runs every Linux check from CI's `ci.yml`, one after the other, and stops at 
 6. **coverage:** line coverage of `src/` must stay at or above the floor in `tools/lint/coverage-threshold.txt`. Lowering the floor needs the owner's label.
 7. **fuzz:** each fuzz target for 60 seconds.
 
-With the builds already warm, one run took 73 seconds, 60 of them fuzzing. A first run also builds SDL3 for each of the four presets it builds.
+A first run builds SDL3 for each preset it uses, which takes a few minutes.
 
 Each part also runs on its own:
 

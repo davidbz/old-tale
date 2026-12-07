@@ -125,14 +125,9 @@ jobs:
       - name: Install Ninja and SDL3 build dependencies
         run: bash .github/scripts/install-linux-build-deps.sh
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/cppcheck
-          key: cppcheck-2.22.0-${{ runner.os }}-${{ hashFiles('.github/scripts/install-c-lint-tools.sh') }}
-
       - name: Install pinned LLVM 23
         run: |
-          bash .github/scripts/install-c-lint-tools.sh "$RUNNER_TEMP/cppcheck"
+          bash .github/scripts/install-c-lint-tools.sh
           echo "/usr/lib/llvm-23/bin" >> "$GITHUB_PATH"
 
       - name: Install Xvfb
