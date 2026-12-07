@@ -1,11 +1,5 @@
-# AddressSanitizer and UndefinedBehaviorSanitizer for our own targets
-# (docs/BRIEF.md §9.5), turned on by the asan preset (OT_SANITIZE) and by the
-# fuzz preset (OT_FUZZ, cmake/fuzz.cmake). Third-party code is not
-# instrumented (AGENTS.md: third-party code is a black box), so ASan and UBSan
-# findings point at our code. LeakSanitizer still sees every allocation in the
-# process, so a leak report can point into SDL3 or a system driver.
-# -fno-sanitize-recover=all makes every UBSan finding fatal; by default UBSan
-# prints and carries on.
+# Our targets only. LeakSanitizer still sees the whole process, so a leak report
+# can point into SDL3 or a system driver. UBSan otherwise prints and carries on.
 
 option(OT_SANITIZE "Build our targets with ASan and UBSan" OFF)
 
@@ -22,16 +16,12 @@ function(ot_set_sanitizers target)
   endif()
   target_compile_options(${target} PRIVATE ${OT_SANITIZE_FLAGS})
   target_link_options(${target} PRIVATE ${OT_SANITIZE_LINK_FLAGS})
-  # In the fuzz preset every target of ours carries libFuzzer's coverage
-  # instrumentation, so the fuzzer sees inside the libraries it calls, not
-  # only the fuzz target's own file.
+  # So the fuzzer sees inside our libraries, not only the target's own file.
   if(OT_FUZZ)
     target_compile_options(${target} PRIVATE -fsanitize=fuzzer-no-link)
   endif()
 endfunction()
 
-# Every target of ours calls this once: the warning set and, in the asan and
-# fuzz presets, the sanitizers.
 function(ot_configure_target target)
   ot_set_warnings(${target})
   ot_set_sanitizers(${target})

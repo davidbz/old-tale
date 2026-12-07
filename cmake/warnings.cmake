@@ -1,6 +1,4 @@
-# The warning set from docs/BRIEF.md §9.5, as errors. Apply it to our own
-# targets with ot_set_warnings(<target>); never through CMAKE_C_FLAGS, so
-# third-party code keeps its own flags.
+# Per target, never through CMAKE_C_FLAGS, so third-party code keeps its own flags.
 
 set(OT_WARNINGS_COMMON
   -Wextra
@@ -23,10 +21,8 @@ if(CMAKE_C_COMPILER_ID STREQUAL "MSVC")
 endif()
 
 function(ot_set_warnings target)
-  # clang-cl reads -Wall as /Wall, which means -Weverything. /W4 gives the
-  # -Wall -Wextra baseline there, and the common list adds the rest. clang-cl
-  # also reads -Wvla as the cl option /Wv and drops it without a message, so
-  # that flag goes through /clang: to reach the compiler.
+  # clang-cl reads -Wall as -Weverything, so /W4 is the baseline. It also reads
+  # -Wvla as the cl option /Wv and drops it silently, so -Wvla goes through /clang:.
   if(CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
     set(flags ${OT_WARNINGS_COMMON})
     list(TRANSFORM flags REPLACE "^-Wvla$" "/clang:-Wvla")

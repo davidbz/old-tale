@@ -1,24 +1,12 @@
 #!/usr/bin/env bash
-# The test-list part of the guardrail check (docs/BRIEF.md §14). It lists the
-# tests CMake really registers, with `ctest --preset linux-clang
-# --show-only=json-v1` (exactly what CI runs), and compares the base's list
-# with the head's using `guardrails.py test-lists`. That sees what reading
-# text can't: a registration inside if(FALSE), a shorter foreach list, or a
-# test made DISABLED.
-#
-# Usage:
-#   tools/lint/guardrails_tests.sh list <ref> <out.json>
-#       Configures <ref> in a throwaway worktree and writes its test list.
-#   tools/lint/guardrails_tests.sh compare <base-ref> <head.json> [labels-json]
-#       Lists <base-ref> and compares it with <head.json>, using <base-ref>'s
-#       guardrails.py. CI lists the head in a separate job, so the PR's CMake
-#       code never runs where the comparison happens.
-#   tools/lint/guardrails_tests.sh local <base-ref> <head-ref> [labels-json]
-#       Both, for a local run.
+# CI lists the head in its own job, so the PR's CMake never runs where lists are compared.
 set -euo pipefail
 
 usage() {
-  sed -n '12,20p' "$0" >&2
+  printf 'usage: %s %s\n' \
+    "$0" "list <ref> <out.json>" \
+    "$0" "compare <base-ref> <head.json> [labels-json]" \
+    "$0" "local <base-ref> <head-ref> [labels-json]" >&2
   exit 2
 }
 
@@ -32,7 +20,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# list <ref> <out.json>
 list() {
   local ref="$1" out="$2" tree
   tree="$work/tree-$((${#trees[@]} + 1))"
@@ -40,12 +27,10 @@ list() {
   git worktree add --quiet --detach "$tree" "$ref"
   echo "== configure $ref"
   (cd "$tree" && cmake --preset linux-clang >/dev/null && ctest --preset linux-clang --show-only=json-v1) >"$out"
-  # The listing holds the worktree's path; a fixed placeholder keeps two
-  # listings comparable.
+  # The listing holds the worktree path, which differs between the two lists.
   sed -i "s|$tree|<tree>|g" "$out"
 }
 
-# compare <base-ref> <head.json> <labels-json>
 compare() {
   local base_ref="$1" head_json="$2" labels_json="$3" trusted
   list "$base_ref" "$work/base.json"

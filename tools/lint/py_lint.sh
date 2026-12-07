@@ -1,15 +1,5 @@
 #!/usr/bin/env bash
-# Runs the Python linters from docs/BRIEF.md §9.5 on every tracked Python file,
-# the same way CI does, and stops at the first failure: ruff check, ruff
-# format, and mypy --strict. The versions are pinned in
-# tools/requirements-lint.txt. Install them into a venv once, from wheels only:
-#
-#   python3 -m venv .venv
-#   .venv/bin/pip install --require-hashes --only-binary :all: -r tools/requirements-lint.txt
-#
-# Usage: tools/lint/py_lint.sh   (from anywhere in the repository; uses
-# .venv/bin when it exists, PATH otherwise). It lints tracked files and new
-# ones that aren't ignored.
+# Usage: tools/lint/py_lint.sh   (uses .venv/bin when it exists; see docs/ENGINEERING.md)
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
@@ -18,8 +8,6 @@ if [[ -d .venv/bin ]]; then
   PATH="$root/.venv/bin:$PATH"
 fi
 
-# The expected versions come from the lock, so a Dependabot bump of the lock
-# moves the check with it.
 pinned() {
   sed -n "s/^$1==\([^ ]*\).*/\1/p" tools/requirements-lint.txt
 }
@@ -56,8 +44,7 @@ ruff format --no-cache --check "${py_files[@]}"
 echo "== mypy --strict"
 mypy --config-file mypy.ini --no-incremental "${py_files[@]}"
 
-# The lint and stats tools' own tests. They run here, with the pinned Python
-# tools, not in ctest: the build runners don't all have Python 3.12.
+# Not in ctest: the build runners don't all have Python 3.12.
 echo "== lint tool tests"
 python3 -m unittest discover --start-directory tools/lint --pattern 'test_*.py'
 

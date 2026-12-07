@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Installs Ninja and the X11, Wayland, and audio headers SDL3 builds against,
-# on the Ubuntu CI runners. Every Linux job that configures the project uses it.
 set -euo pipefail
 
 sudo apt-get update

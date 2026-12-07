@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Installs the pinned hygiene tools for CI into the directory given as $1.
-# Each version matches Arch Linux, as docs/decisions/0004-pinned-lint-tools.md says.
-# The checksums live here only. A mismatch stops the script with a non-zero exit code.
+# Usage: install-hygiene-tools.sh <bin-dir>   (versions: ADR 0004)
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then

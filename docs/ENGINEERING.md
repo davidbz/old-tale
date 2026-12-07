@@ -114,6 +114,15 @@ Each retro's Numbers table (`docs/retros/TEMPLATE.md`) comes from one command, g
 tools/stats/milestone_stats.sh 2026-12-06 2026-12-08
 ```
 
+What each row counts:
+- **CI runs** belong to the merged PR that was open on their branch when they started, since GitHub leaves `pull_requests` empty for stacked PRs. A cancelled or skipped job isn't counted; a timeout is a failure.
+- **Tests** count each job's `ctest` step that ran. The job's other steps count toward its own category.
+- **CI runs per PR** are attempts of the `ci` workflow with at least one counted job.
+- **Review comments** are comments by people, reviews with a body, and inline review comments.
+- **Pushes after the first review** are first-attempt `ci` runs that started after it, which a rebase can't rewrite.
+- **Reverted PRs** are merged PRs titled `revert:`, `revert(…):`, or `Revert "`.
+- **Labels requested** are PRs whose final commit failed a guardrails or test-list job, or that carry `approved-exception`. **Granted** are PRs merged with it.
+
 ## Getting a change to `main`
 
 1. **Each milestone starts with a design note**, `docs/design/MNN-title.md`. Its PR merges before any code.

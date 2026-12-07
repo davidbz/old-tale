@@ -1,22 +1,4 @@
-"""The guardrail check (docs/BRIEF.md §14): a PR must not weaken a check.
-
-Usage:
-    guardrails.py --labels-json '["a", "b"]' <changes> <base-dir> <head-dir> <codeowners>
-
-<changes> lists the changed paths, NUL-separated, as `git diff -z --name-only`
-prints them, so any file name survives. <base-dir>/<path> and
-<head-dir>/<path> hold the file before and after the PR, and a missing file
-means it doesn't exist on that side.
-tools/lint/guardrails.sh gathers all of these with git; this script only
-reads them.
-
-Each rule compares a file's base and head text. A finding is an error that
-fails the check, unless the PR has the owner's `approved-exception` label;
-then it is printed as a warning, so the owner still sees every exception.
-Every changed path that CODEOWNERS protects gets a warning either way.
-
-Output is GitHub workflow annotations. Exits 1 on any error, 2 on bad usage.
-"""
+"""The guardrail check (docs/BRIEF.md §14): a PR must not weaken a check."""
 
 import argparse
 import io
@@ -59,10 +41,7 @@ class TestListError(ValueError):
 
 
 def _added_lines(change: Change, pattern: re.Pattern[str]) -> list[tuple[int, str]]:
-    """Returns the head lines that match pattern and have no identical line in base.
-
-    Comparing whole lines, not counts, keeps a moved line from counting as new.
-    """
+    """Whole lines, not counts, so a moved line isn't new."""
     if change.head is None:
         return []
     base_lines = Counter(line.strip() for line in (change.base or "").splitlines())
@@ -78,16 +57,13 @@ def _added_lines(change: Change, pattern: re.Pattern[str]) -> list[tuple[int, st
     return added
 
 
-# Suppressions, by file type. clang-tidy honors NOLINT anywhere on a line,
-# string literals and comment continuation lines included, so any NOLINT
-# counts. Pragmas cover GCC, Clang, _Pragma, system_header, and MSVC.
+# clang-tidy honors NOLINT anywhere on a line, string literals included.
 C_SUPPRESSION = re.compile(
     r"\bNOLINT|\bcppcheck-suppress"
     r"|(?:#\s*pragma\b|_Pragma\s*\()\s*\(?\s*\"?\s*"
     r"(?:(?:GCC|clang)\s+(?:diagnostic|system_header)|warning\b)"
 )
-# Searched in Python comments only; ruff, flake8, and mypy match their
-# directives case-insensitively.
+# ruff, flake8, and mypy match their directives case-insensitively.
 PY_SUPPRESSION = re.compile(
     r"#\s*(?:noqa\b|type:\s*ignore\b|(?:ruff|flake8|mypy)\s*:)", re.IGNORECASE
 )
@@ -125,8 +101,6 @@ def _new_python_suppressions(change: Change) -> list[tuple[int, str]]:
 
 
 def suppressions(change: Change) -> list[Finding]:
-    """A new suppression comment: NOLINT, cppcheck-suppress, a diagnostic pragma,
-    noqa, type: ignore, or shellcheck disable."""
     if change.path.endswith(PY_FILES):
         try:
             added = _new_python_suppressions(change)
@@ -154,10 +128,7 @@ def tests(change: Change) -> list[Finding]:
     return []
 
 
-# --- Check configs -------------------------------------------------------------
-# A file that decides what gets checked, and how strictly. Any change to one,
-# tightening included, needs the owner's label: telling a loosening from a
-# tightening by text has too many ways around it. Names match at any depth.
+# Any change, tightening included, needs the label: text can't tell a loosening from a tightening.
 CONFIG_NAMES = frozenset(
     {
         ".clang-tidy",
@@ -178,9 +149,7 @@ CONFIG_PATHS = frozenset(
         "tools/requirements-lint.txt",
     }
 )
-# The scripts that run the checks: a change to one can drop a step.
 CONFIG_FOLDERS = ("tools/lint/", ".github/scripts/")
-# A pyproject.toml configures ruff or mypy with these sections.
 PYPROJECT_TOOL = re.compile(r"^\s*\[tool\.(?:ruff|mypy)\b", re.MULTILINE)
 
 
@@ -197,8 +166,6 @@ def _is_check_config(change: Change) -> bool:
 
 
 def check_configs(change: Change) -> list[Finding]:
-    """Any change to a check config: a lint config, the warning, sanitizer, or
-    fuzz CMake files, the presets, the lint scripts, or a threshold file."""
     if not _is_check_config(change):
         return []
     if change.base is None:
@@ -210,9 +177,6 @@ def check_configs(change: Change) -> list[Finding]:
     return [Finding("check-config", change.path, 1, f"{what} a check config")]
 
 
-# --- Workflows -------------------------------------------------------------------
-# Workflows may only grow. A deleted or edited line, or an added line that can
-# switch a check off, is a finding. New workflow files are fine.
 WORKFLOW = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
 SWITCH_OFF = re.compile(
     r"^\s*(?:-\s*)?(?:if|continue-on-error|paths|paths-ignore|branches|branches-ignore|exclude)\s*:"
@@ -220,8 +184,6 @@ SWITCH_OFF = re.compile(
 
 
 def workflows(change: Change) -> list[Finding]:
-    """A workflow deleted, an existing workflow line removed or edited, or an
-    added line that can switch a job or step off."""
     if not WORKFLOW.search(change.path):
         return []
     if change.head is None:
@@ -250,11 +212,7 @@ JOB_KEY = re.compile(r"^  ([^\s:#][^:]*):")
 
 
 def _keyed_lines(text: str) -> list[tuple[int, tuple[str, str]]]:
-    """Returns (line number, (section, line)) for each non-blank workflow line.
-
-    The section is the top-level key, or the job id inside `jobs:`, so the same
-    line moved from one job to another counts as an edit.
-    """
+    """Keyed by top-level key or job id, so a line moved between jobs is an edit."""
     keyed: list[tuple[int, tuple[str, str]]] = []
     top = section = ""
     for number, line in enumerate(text.splitlines(), start=1):
@@ -268,12 +226,8 @@ def _keyed_lines(text: str) -> list[tuple[int, tuple[str, str]]]:
     return keyed
 
 
-# --- Warnings and sanitizers in other CMake files ----------------------------
-# cmake/warnings.cmake and cmake/sanitizers.cmake are check configs above. In
-# every other CMake file, these turn a warning or sanitizer off for a target.
+# Compiler flags are case-sensitive (-w turns warnings off); CMake command names are not.
 CMAKE_FILES = re.compile(r"(^|/)(CMakeLists\.txt|[^/]*\.cmake)$")
-# Compiler flags are case-sensitive (-w turns warnings off, -W does nothing on
-# its own); CMake command names are not.
 WEAKENING = re.compile(
     r"(?<![\w-])(?:-Wno-[\w=+-]+|-w|/w|-fno-sanitize[=\w,-]*|-fsanitize-recover[=\w,-]*)(?![\w-])"
     r"|\$<.*\b(?:OT_WARN|OT_SANITIZ)"
@@ -283,8 +237,6 @@ CONFIGURE_CALL = re.compile(r"\bot_configure_target\s*\(\s*([\w${}.-]+)", re.IGN
 
 
 def cmake_warnings(change: Change) -> list[Finding]:
-    """A flag that turns a warning or sanitizer off, an edit of our warning or
-    sanitizer lists, or a target that no longer gets ot_configure_target()."""
     if not CMAKE_FILES.search(change.path) or change.path in CONFIG_PATHS:
         return []
     base = CMAKE_COMMENT.sub("", change.base or "")
@@ -301,14 +253,8 @@ def cmake_warnings(change: Change) -> list[Finding]:
     return findings
 
 
-# --- Test lists ------------------------------------------------------------------
-# The tests CMake really registers, from `ctest --show-only=json-v1` on the
-# base and the head (tools/lint/guardrails_tests.sh). This sees what text
-# can't: a registration inside if(FALSE), or a shorter foreach list.
 SKIPPING = ("DISABLED", "WILL_FAIL")
-# Any change to these can make a test pass without testing anything: a looser
-# pattern, `COMMAND true`, or ASAN_OPTIONS=detect_leaks=0. The label covers a
-# change that is meant.
+# A changed command, environment, or pattern can make a test pass without testing anything.
 COMPARED = (
     "COMMAND",
     "ENVIRONMENT",
@@ -342,9 +288,6 @@ def _ctest_tests(listing: Json) -> dict[str, dict[str, object]]:
 
 
 def compare_test_lists(base: Json, head: Json) -> list[Finding]:
-    """A test no longer registered, newly disabled or expected to fail, with a
-    lower or no TIMEOUT, or with a changed command, environment, working
-    directory, or pass, fail, or skip condition."""
     before, after = _ctest_tests(base), _ctest_tests(head)
     messages: list[str] = []
     for name in sorted(before):
@@ -367,7 +310,7 @@ def _weakened(was: dict[str, object], now: dict[str, object]) -> list[str]:
         not isinstance(new_timeout, int | float) or new_timeout < old_timeout
     ):
         changes.append("lowers the TIMEOUT")
-    # TIMEOUT 0 means no limit at all, which also defeats the preset's timeout.
+    # TIMEOUT 0 means no limit, which also defeats the preset's timeout.
     if new_timeout == 0 and old_timeout != 0:
         changes.append("turns off the time limit (TIMEOUT 0)")
     changes.extend(f"changes {key}" for key in COMPARED if was.get(key) != now.get(key))
@@ -384,12 +327,6 @@ RULES: tuple[Rule, ...] = (
 
 
 def codeowners_patterns(text: str) -> list[re.Pattern[str]]:
-    """Turns CODEOWNERS path patterns into regular expressions over repository paths.
-
-    Supports what .github/CODEOWNERS uses: a leading / anchors at the root, a
-    trailing / matches a folder and everything in it, * matches within one
-    path part, and a pattern without a / matches at any depth.
-    """
     patterns: list[re.Pattern[str]] = []
     for line in text.splitlines():
         fields = line.split("#", 1)[0].split()

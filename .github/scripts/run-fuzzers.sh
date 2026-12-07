@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-# Runs every fuzz target for the given number of seconds (docs/BRIEF.md §9.5):
-# 60 on every PR, 300 once a week. Each target fuzzes in
-# build/fuzz/corpus/<name>/, which starts with the seeds of
-# tests/fuzz/corpus/<name>/ and keeps what earlier runs found there (the
-# weekly job restores it from the Actions cache). New inputs never land in
-# the repository. The time must be at least 1 second: libFuzzer reads 0 as
-# no limit. A
-# crash, leak, or sanitizer finding fails the run, and its input is saved in
-# build/fuzz/artifacts/<name>/ for the CI artifact.
-#
-# Usage: .github/scripts/run-fuzzers.sh <seconds>   (after building the fuzz preset)
 set -euo pipefail
 
 if [[ $# -ne 1 || ! "$1" =~ ^[1-9][0-9]*$ ]]; then
