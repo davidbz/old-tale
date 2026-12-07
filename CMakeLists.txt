@@ -21,4 +21,5 @@ include(cmake/sdl3.cmake)
 
 enable_testing()
 add_subdirectory(src)
+add_subdirectory(tools/spritetracer)
 add_subdirectory(tests)

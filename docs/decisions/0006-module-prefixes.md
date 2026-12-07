@@ -25,6 +25,7 @@
   | `src/render/` | `ren_` |
   | `src/ui/` | `ui_` |
   | `src/net/` | `net_` |
+  | `tools/spritetracer/` | `tracer_`, the sprite tracer |
   | `tests/` | `ot_`, the test harness |
 
   A header in a path with no entry fails. A new module adds its folder and prefix to `PREFIXES` in the same PR.

@@ -50,6 +50,14 @@ static bool is_parse_error(ot_err err)
 	case OT_ERR_PLATFORM:
 	case OT_ERR_TBL_VALUE:
 	case OT_ERR_TBL_RANGE:
+	case OT_ERR_MODEL_UNKNOWN_SECTION:
+	case OT_ERR_MODEL_SECTION_NAME:
+	case OT_ERR_MODEL_UNKNOWN_KEY:
+	case OT_ERR_MODEL_MISSING_KEY:
+	case OT_ERR_MODEL_VERSION:
+	case OT_ERR_MODEL_NO_MODEL_SECTION:
+	case OT_ERR_MODEL_FULL:
+	case OT_ERR_MODEL_UNKNOWN_POINT_KIND:
 		return false;
 	}
 	abort();

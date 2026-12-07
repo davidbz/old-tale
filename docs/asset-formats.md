@@ -110,7 +110,7 @@ at = 0.2 0 1.15
 | `[point NAME]` | `kind` | name | `mount` for a child layer's pivot, `muzzle` for a gun's muzzle, or `fire` or `smoke` for an emitter. |
 | | `at` | 3 decimals | The position in model space. |
 
-A file has exactly one `[model]` section, at least one part, and any number of materials and points. Python flattens the part hierarchy before it writes the file.
+A file has exactly one `[model]` section, at least one part, any number of materials, and at most 32 points. Python flattens the part hierarchy before it writes the file.
 
 The tracer sees one layer at a time, so Python checks the rules that span layers:
 
