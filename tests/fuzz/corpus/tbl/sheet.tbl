@@ -1,0 +1,8 @@
+[sheet]
+cell = 56 48
+anchor = 28 36
+directions = 32
+frames = 4
+[point turret_mount]
+kind = mount
+d00 = 12 -20

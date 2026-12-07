@@ -1,0 +1,24 @@
+[palette]
+version = 1
+[ramp grey]
+shades = 161718 2d3033 45484e 5c6168 747a83 8e949b a9adb3 c4c6ca
+[ramp mud]
+shades = 171412 2e2822 453c32 5d4f42 746352 8c7761 a18a74 b19e8b
+[ramp olive]
+shades = 171811 2c2e21 414431 555a41 6a7051 7f8661 939973 a4a989
+[ramp rust]
+shades = 191210 30221c 463129 5d4134 75503f 8d5e4a a66d54 b58069
+[ramp faction]
+faction = west
+[ramp fire]
+shades = 3d0b0b 6e140c a52809 e04e06 ff8c1a ffc247 ffeb85 fffbcc
+[ramp snow]
+shades = 454d54 555f68 66727c 778490 8b96a0 9fa8b0 b3bac1 c7ccd1
+[faction west]
+shades = 060a0e 0e1621 162233 1e2f45 263b58 2d486a 35547c 3d618f
+[faction east]
+shades = 7f5e39 987144 b08350 bc9569 c7a782 d2b99b decab5 e9dcce
+[faction west_alt]
+shades = 060609 0f1017 181925 202333 292c40 32364e 3b3f5c 44496a
+[faction east_alt]
+shades = a69959 b1a66f bdb384 c8c099 d4cdae dfdbc4 ebe8d9 f6f5ee

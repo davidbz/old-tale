@@ -1,0 +1,7 @@
+[model]
+version = 1
+[part hull]
+shape = box
+size = 4.6 2.4 1.1
+transform = 1 0 0 0 0 1 0 0 0 0 1 0.6
+material = hull_paint
