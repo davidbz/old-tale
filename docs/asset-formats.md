@@ -1,12 +1,64 @@
 # Asset formats
 
-The files that pass between the asset models (Python), the sprite tracer (C), and the gallery and game that read its output. Every file uses the text-table format of ADR 0007. A reader rejects an unknown section kind, an unknown key, a missing key, and a value of the wrong type. Numbers marked *decimal* have at most 4 fraction digits.
+These are the files that pass between the asset models (Python), the sprite tracer (C), and the gallery and game that read the tracer's output. Every file uses the text-table format of ADR 0007. A reader rejects an unknown section kind, an unknown key, a missing required key, and a value of the wrong type. `[item]`, `[model]`, and `[sheet]` take no name. Every other section requires one.
+
+## Value types
+
+| Type | Grammar |
+|---|---|
+| name | `a` to `z`, `0` to `9`, and `_`, at least one character |
+| integer | `-?[0-9]+`, with no leading zero and no `-0` |
+| decimal | `-?[0-9]+(\.[0-9]{1,4})?`, with no leading zero in the whole part and no `-0`. `1` and `-1.15` are decimals. `+1`, `.5`, and `1.` are not. |
+| list | Values of one type, separated by single spaces, with a fixed count where the table gives one |
 
 ## Coordinates
 
-Model space is in meters. `+x` points forward, `+y` to the model's left, and `+z` up. The origin is the model's pivot. For a hull or a wreck, the origin is on the ground at the model's center. For a turret, it is the turret's pivot.
+- Model space is in meters. `+x` points forward, `+y` to the model's left, and `+z` up, which makes a right-handed frame.
+- The origin is the model's pivot. For a hull or a wreck, it is on the ground at the model's center. For a turret, it is the turret's pivot.
+- **Directions.** A model faces direction 0, map north, when its `+x` points north. Direction `d` turns the model by `d × 11.25°` clockwise, seen from above. Direction 8 faces map east, which is down and to the right on screen (`docs/art-direction.md`).
 
-A model faces direction 0, map north, when its `+x` points north. The 32 directions step clockwise by 11.25° (`docs/art-direction.md`).
+## Item manifest: `ITEM.item`
+
+Python writes one manifest per item. The gallery and the game read it to find every sheet of the item. Each sheet's files are named `ITEM.VARIANT.LAYER.ANIMATION`, where each of the four parts is a name.
+
+```
+[item]
+version = 1
+variants = pristine damaged heavily_damaged wreck
+
+[layer hull]
+parent = none
+
+[layer turret]
+parent = hull
+mount = turret_mount
+
+[layer wreck]
+parent = none
+
+[variant pristine]
+hull = idle move
+turret = idle fire
+
+[variant wreck]
+wreck = idle
+
+[animation fire]
+frame_ms = 40 60 80 120
+loop = 0
+```
+
+| Section | Key | Type | Meaning |
+|---|---|---|---|
+| `[item]` | `version` | integer | `1` |
+| | `variants` | list of names | Every variant, in display order. Each one has a `[variant]` section. |
+| `[layer NAME]` | `parent` | name | Another layer, or `none`. |
+| | `mount` | name | Required when `parent` isn't `none`: the parent's `mount` point that this layer's anchor sits on. |
+| `[variant NAME]` | one key per layer | list of names | The layer's animations in this variant. A layer drawn in the variant has a key here. |
+| `[animation NAME]` | `frame_ms` | list of integers | Each frame's duration in milliseconds. The count equals the frame count of every sheet of this animation. |
+| | `loop` | integer | `1` when the animation repeats, `0` when it plays once. |
+
+The game advances `move` by the distance a unit travels, not by time. `frame_ms` only sets the gallery's playback speed for it.
 
 ## Model file: `*.model`
 
@@ -20,8 +72,12 @@ ground = -1.15
 [material hull_paint]
 ramp = faction
 pattern = camo
-pattern_ramp = mud
+pattern_ramp = olive
 seed = 17
+mud = 0.6
+dust = 0.3
+rust = 0.2
+scorch = 0
 
 [part hull]
 shape = box
@@ -37,27 +93,39 @@ at = 0.2 0 1.15
 | Section | Key | Type | Meaning |
 |---|---|---|---|
 | `[model]` | `version` | integer | `1` |
-| | `ground` | decimal | The height of the ground in model space. `0` for a hull, `-1.15` for a turret whose pivot is 1.15 m up. Shadows fall on this plane. |
-| `[material NAME]` | `ramp` | name | A ramp of `data/palette.tbl`, or `faction`. |
-| | `pattern` | name | `solid`, `camo`, `mud`, `rust`, or `scorch`. |
-| | `pattern_ramp` | name | The ramp of the pattern's second color. Required for `camo`, `mud`, and `rust`. Not allowed for `solid` and `scorch`. |
-| | `seed` | integer | Seeds the pattern's noise. |
-| | `shade` | integer | Only for the `fire` ramp, and required there: the one shade, 0 to 7, that the material shows. |
+| | `ground` | decimal | The height of the ground in model space. It is `0` for a hull. For a turret, it is minus the z of the parent's mount point, for example `-1.15`. Shadows fall on this plane. |
+| `[material NAME]` | `ramp` | name | A ramp of `data/palette.tbl`: `grey`, `mud`, `olive`, `rust`, `faction`, `fire`, or `snow`. |
+| | `pattern` | name | `solid` or `camo`. It must be `solid` when `ramp` is `fire`. |
+| | `pattern_ramp` | name | Required for `camo`, and not allowed for `solid`: the ramp of the camo's second color. It can't be `fire`. |
+| | `seed` | integer | From 0 to 2147483647. Seeds the material's noise. |
+| | `mud`, `dust`, `rust`, `scorch` | decimal | Required unless `ramp` is `fire`, and not allowed when it is. Each is an amount from 0 to 1. Mud uses the `mud` ramp and gets heavier toward the ground, measured in model space. Dust uses the light shades of `mud` on upward-facing surfaces. Rust uses the `rust` ramp in streaks that run down. Scorch darkens toward the bottom of the `grey` ramp. |
+| | `shade` | integer | Required when `ramp` is `fire`, and not allowed otherwise: the one shade, from 0 to 7, that the material shows. |
 | `[part NAME]` | `shape` | name | `box`, `cylinder`, `ellipsoid`, or `wedge`. |
-| | `size` | 3 decimals | The full extents along local x, y, and z, each above 0. A cylinder's axis is local z. A wedge is a box whose top face slopes down from the `-x` edge to the `+x` bottom edge. |
-| | `transform` | 12 decimals | Local to model space, row by row: `r00 r01 r02 tx r10 r11 r12 ty r20 r21 r22 tz`. The local origin is the shape's center. The matrix must be invertible. |
+| | `size` | 3 decimals | The full extents of the shape's bounding box along local x, y, and z. Each is above 0. A cylinder's axis is local z, and unequal x and y sizes make it elliptical. A wedge is its bounding box cut by the plane through the top edge at `x = -size_x / 2` and the bottom edge at `x = +size_x / 2`. |
+| | `transform` | 12 decimals | `r00 r01 r02 tx r10 r11 r12 ty r20 r21 r22 tz`, row by row. A local point maps to model space as `p_model = R · p_local + t`, with column vectors. The local origin is the center of the shape's bounding box. `R` is a rotation, written with four fraction digits. The tracer rejects a matrix whose determinant is 0 or less, and it transforms normals by the inverse transpose of `R`. |
 | | `material` | name | A `[material]` of this file. |
-| `[point NAME]` | `kind` | name | `mount` for a child layer's pivot, `fire` or `smoke` for an emitter. |
+| `[point NAME]` | `kind` | name | `mount` for a child layer's pivot, `muzzle` for a gun's muzzle, or `fire` or `smoke` for an emitter. |
 | | `at` | 3 decimals | The position in model space. |
 
 A file has exactly one `[model]` section, at least one part, and any number of materials and points. Python flattens the part hierarchy before it writes the file.
 
+The tracer sees one layer at a time, so Python checks the rules that span layers. A layer's `ground` equals minus the z of its parent's mount point, and every `mount` named in the manifest exists.
+
+## Running the tracer
+
+```
+old-tale-spritetracer PALETTE OUTDIR NAME MODEL...
+```
+
+The tracer reads the master palette from `PALETTE` and the model files of one sheet, in frame order. It writes `OUTDIR/NAME.png`, `OUTDIR/NAME.shadow.png`, and `OUTDIR/NAME.sheet`, and exits 0.
+
+Every frame must have the same `ground` and the same point names and kinds. On any error, the tracer prints the error once to stderr, writes no file, and exits non-zero.
+
 ## Sprite sheet: `NAME.png`, `NAME.shadow.png`, `NAME.sheet`
 
-The tracer renders the model files of one sheet, in frame order, into three files. `NAME` is `ITEM.VARIANT.LAYER.ANIMATION`, for example `light_tank.pristine.turret.fire`.
-
-- **`NAME.png`** is an 8-bit indexed PNG with the master palette. Index 0 is transparent. Columns are the 32 directions, from direction 0 on the left, and rows are the frames. Every cell has the same size.
-- **`NAME.shadow.png`** has the same grid. Index 0 is transparent and index 1 is shadow. The game and the gallery draw shadow pixels in the darkest `grey` shade at 50% opacity.
+- **`NAME.png`** is an 8-bit indexed PNG with the master palette. Index 0 is transparent, with color `000000`. Columns are the 32 directions, from direction 0 on the left, and rows are the frames. Every cell has the same size. The image is `32 × cell width` pixels wide and `frames × cell height` pixels tall.
+- **`NAME.shadow.png`** has the same grid and the same master palette. It uses only index 0, transparent, and index 1, the darkest `grey` shade. The cell size fits both the model and its ground shadow.
+- **Drawing shadows.** The game and the gallery draw the shadow pixels of all of a unit's layers into one mask first, then blend the mask once at 50% opacity, so overlapping layers don't darken twice.
 - **`NAME.sheet`** describes the grid:
 
 ```
@@ -80,8 +148,8 @@ d01 = 4 -14
 | | `directions` | integer | `32` |
 | | `frames` | integer | The number of rows, 1 or more. |
 | | `cell` | 2 integers | A cell's width and height in pixels. |
-| | `anchor` | 2 integers | The pixel, inside each cell, where the model's origin projects. The same in every cell. |
+| | `anchor` | 2 integers | A pixel, counted from the cell's top-left corner with `+y` down. The tracer shifts the projection so that the model's origin falls on this pixel's top-left corner, in every cell. |
 | `[point NAME]` | `kind` | name | As in the model file. |
-| | `d00` to `d31` | 2 integers | The point's pixel offset from the anchor in that direction, taken from the first frame. `+y` is down. |
+| | `d00` to `d31` | 2 integers | The point's offset in whole pixels from the anchor in that direction, with `+y` down. It is taken from the first frame and rounded half away from zero. |
 
-A layer that sits on another is drawn with its anchor on the parent's projected `mount` point. For example, the turret's anchor goes on the hull's `turret_mount`.
+A child layer is drawn with its anchor on the parent's projected `mount` point, which the manifest names. For example, the turret's anchor goes on the hull's `turret_mount`.
