@@ -8,6 +8,7 @@ build="build/lint"
 llvm_major=23
 cppcheck_version=2.22.0
 
+# Another version formats and warns differently, so a mismatch stops before any check runs.
 require_version() {
   local tool="$1" expected="$2" actual
   actual="$("$tool" --version | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1 || true)"

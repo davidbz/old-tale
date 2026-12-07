@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# libFuzzer reads 0 seconds as no limit.
 if [[ $# -ne 1 || ! "$1" =~ ^[1-9][0-9]*$ ]]; then
   echo "usage: $0 <seconds>" >&2
   exit 2
