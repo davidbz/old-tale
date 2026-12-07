@@ -45,6 +45,14 @@ const char *ot_err_str(ot_err err)
 		return "OT_ERR_MODEL_FULL";
 	case OT_ERR_MODEL_UNKNOWN_POINT_KIND:
 		return "OT_ERR_MODEL_UNKNOWN_POINT_KIND";
+	case OT_ERR_MODEL_RANGE:
+		return "OT_ERR_MODEL_RANGE";
+	case OT_ERR_MODEL_KEY_NOT_ALLOWED:
+		return "OT_ERR_MODEL_KEY_NOT_ALLOWED";
+	case OT_ERR_MODEL_UNKNOWN_PATTERN:
+		return "OT_ERR_MODEL_UNKNOWN_PATTERN";
+	case OT_ERR_MODEL_FIRE_CAMO:
+		return "OT_ERR_MODEL_FIRE_CAMO";
 	}
 	abort();
 }

@@ -7,9 +7,26 @@
 #include "core/str.h"
 
 enum {
+	TRACER_MAX_MATERIALS = 32,
 	TRACER_MAX_POINTS = 32,
+	TRACER_FIRE_SHADE_MAX = 7,
 	TRACER_AXES = 3,
 };
+
+extern const char k_tracer_fire_ramp[];
+
+typedef enum tracer_pattern {
+	TRACER_PATTERN_SOLID,
+	TRACER_PATTERN_CAMO,
+} tracer_pattern;
+
+typedef enum tracer_weathering {
+	TRACER_WEATHERING_MUD,
+	TRACER_WEATHERING_DUST,
+	TRACER_WEATHERING_RUST,
+	TRACER_WEATHERING_SCORCH,
+	TRACER_WEATHERING_COUNT,
+} tracer_weathering;
 
 typedef enum tracer_point_kind {
 	TRACER_POINT_MOUNT,
@@ -22,8 +39,19 @@ typedef struct tracer_vec3 {
 	double xyz[TRACER_AXES];
 } tracer_vec3;
 
+/* A fire-ramp material glows in its one fire_shade and has no weathering or
+ * pattern ramp. Any other material has weathering amounts from 0 to 1, a fire
+ * shade of 0, and a pattern ramp exactly when its pattern is camo. */
 typedef struct tracer_model {
 	double ground;
+
+	int32_t material_count;
+	core_str material_ramp[TRACER_MAX_MATERIALS];
+	tracer_pattern material_pattern[TRACER_MAX_MATERIALS];
+	core_str material_pattern_ramp[TRACER_MAX_MATERIALS];
+	uint32_t material_seed[TRACER_MAX_MATERIALS];
+	double material_weathering[TRACER_MAX_MATERIALS][TRACER_WEATHERING_COUNT];
+	int32_t material_fire_shade[TRACER_MAX_MATERIALS];
 
 	int32_t point_count;
 	core_str point_name[TRACER_MAX_POINTS];
@@ -31,7 +59,7 @@ typedef struct tracer_model {
 	tracer_vec3 point_at[TRACER_MAX_POINTS];
 } tracer_model;
 
-/* Reads the [model] and [point] sections of a model file
+/* Reads the [model], [material], and [point] sections of a model file
  * (docs/asset-formats.md). Names are views into text, so text must outlive
  * out. On failure, out is untouched and *error_line is the 1-based line at
  * fault, or 1 when the file lacks its [model] section. On success,

@@ -10,8 +10,15 @@
 #include "spritetracer/tracer.h"
 
 #define HEADER "[model]\nversion = 1\nground = -1.15\n"
+#define PAINT_FIELDS "ramp = olive\npattern = solid\nseed = 17\nmud = 0.6\ndust = 0.3\nrust = 0.2\nscorch = 0\n"
+#define PAINT "[material paint]\n" PAINT_FIELDS
 #define POINT_FIELDS "kind = smoke\nat = 0 0 0\n"
+#define FLAME_HEAD HEADER "[material flame]\nramp = fire\npattern = solid\nseed = 1\n"
+#define OLIVE_HEAD HEADER "[material paint]\nramp = olive\npattern = solid\n"
 #define CONTRACT_MODEL "[model]\nversion = 1\nground = -1.15\n\n"
+#define CONTRACT_MATERIAL \
+	"[material hull_paint]\nramp = faction\npattern = camo\npattern_ramp = olive\n" \
+	"seed = 17\nmud = 0.6\ndust = 0.3\nrust = 0.2\nscorch = 0\n\n"
 #define CONTRACT_POINT "[point turret_mount]\nkind = mount\nat = 0.2 0 1.15\n"
 
 enum {
@@ -20,8 +27,13 @@ enum {
 	NO_FAILED_CASE = -1,
 	FULL_TEXT = 8192,
 	HEADER_LINES = 3,
+	PAINT_LINES = 8,
 	POINT_LINES = 3,
 	AFTER_HEADER_LINE = HEADER_LINES + 1,
+	AFTER_PAINT_LINE = AFTER_HEADER_LINE + PAINT_LINES,
+	FIRE_SHADE = 5,
+	FIRE_SEED = 3,
+	CONTRACT_SEED = 17,
 };
 
 typedef struct load_case {
@@ -48,20 +60,38 @@ static const load_case k_errors[] = {
 	{ "[model]\nversion = 2\nground = 0\n", OT_ERR_MODEL_VERSION, 2 },
 	{ CONTRACT_POINT, OT_ERR_MODEL_NO_MODEL_SECTION, 1 },
 	{ HEADER "[point gun]\nkind = light\n", OT_ERR_MODEL_UNKNOWN_POINT_KIND, AFTER_HEADER_LINE + 1 },
+	{ HEADER PAINT "pattern_ramp = mud\n", OT_ERR_MODEL_KEY_NOT_ALLOWED, AFTER_PAINT_LINE },
+	{ HEADER PAINT "shade = 3\n", OT_ERR_MODEL_KEY_NOT_ALLOWED, AFTER_PAINT_LINE },
+	{ FLAME_HEAD "shade = 5\nmud = 0\n", OT_ERR_MODEL_KEY_NOT_ALLOWED, 9 },
+	{ HEADER "[material paint]\nramp = olive\npattern = camo\nseed = 1\n", OT_ERR_MODEL_MISSING_KEY, 4 },
+	{ HEADER "[material paint]\nramp = olive\npattern = stripes\n", OT_ERR_MODEL_UNKNOWN_PATTERN, 6 },
+	{ HEADER "[material flame]\nramp = fire\npattern = camo\n", OT_ERR_MODEL_FIRE_CAMO, 6 },
+	{ HEADER "[material paint]\nramp = olive\npattern = camo\npattern_ramp = fire\n", OT_ERR_MODEL_FIRE_CAMO, 7 },
+	{ OLIVE_HEAD "seed = 2147483648\n", OT_ERR_MODEL_RANGE, 7 },
+	{ OLIVE_HEAD "seed = -1\n", OT_ERR_MODEL_RANGE, 7 },
+	{ OLIVE_HEAD "seed = 1\nmud = 1.0001\n", OT_ERR_MODEL_RANGE, 8 },
+	{ OLIVE_HEAD "seed = 1\nmud = -0.5\n", OT_ERR_MODEL_RANGE, 8 },
+	{ FLAME_HEAD "shade = 8\n", OT_ERR_MODEL_RANGE, 8 },
 	{ "[model]\nversion = one\nground = 0\n", OT_ERR_TBL_VALUE, 2 },
+	{ HEADER "[material paint]\nramp = Olive\n", OT_ERR_TBL_VALUE, 5 },
+	{ OLIVE_HEAD "seed = 99999999999999999999\n", OT_ERR_TBL_RANGE, 7 },
 	{ HEADER "[point gun]\nkind = muzzle\nat = 1 1\n", OT_ERR_TBL_VALUE, AFTER_HEADER_LINE + 2 },
 	{ HEADER CONTRACT_POINT CONTRACT_POINT, OT_ERR_TBL_DUPLICATE_SECTION, AFTER_HEADER_LINE + POINT_LINES },
 };
 
 static const full_case k_full[] = {
+	{ HEADER, HEADER_LINES, "material", PAINT_FIELDS, PAINT_LINES, TRACER_MAX_MATERIALS },
 	{ HEADER, HEADER_LINES, "point", POINT_FIELDS, POINT_LINES, TRACER_MAX_POINTS },
 };
 
-static const char k_example[] = CONTRACT_MODEL CONTRACT_POINT;
+static const char k_example[] = CONTRACT_MODEL CONTRACT_MATERIAL CONTRACT_POINT;
 static const tracer_vec3 k_example_mount = { { 0.2, 0, 1.15 } };
 static const double k_example_ground = -1.15;
+static const double k_example_weathering[TRACER_WEATHERING_COUNT] = { 0.6, 0.3, 0.2, 0 };
+static const double k_no_weathering[TRACER_WEATHERING_COUNT] = { 0 };
 
 static const char k_bad_point_text[] = HEADER "[point gun]\nkind = light\n";
+static const char k_fire_text[] = HEADER "[material paint]\nramp = fire\npattern = solid\nseed = 3\nshade = 5\n";
 
 static ot_err load(const char *text, tracer_model *model, int32_t *line)
 {
@@ -170,12 +200,46 @@ static int test_reads_a_point(void)
 	return 0;
 }
 
+static int test_reads_the_contract_ramps(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load_ok(k_example, &model), 0);
+	OT_EXPECT(core_str_eq(model.material_ramp[0], "faction"));
+	OT_EXPECT_EQ_I64(model.material_pattern[0], TRACER_PATTERN_CAMO);
+	OT_EXPECT(core_str_eq(model.material_pattern_ramp[0], "olive"));
+	return 0;
+}
+
+static int test_reads_the_contract_seed_and_weathering(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load_ok(k_example, &model), 0);
+	OT_EXPECT_EQ_I64(model.material_count, 1);
+	OT_EXPECT_EQ_I64(model.material_seed[0], CONTRACT_SEED);
+	OT_EXPECT(same_doubles(model.material_weathering[0], k_example_weathering, TRACER_WEATHERING_COUNT));
+	return 0;
+}
+
+static int test_reads_a_fire_material(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load_ok(k_fire_text, &model), 0);
+	OT_EXPECT_EQ_I64(model.material_fire_shade[0], FIRE_SHADE);
+	OT_EXPECT_EQ_I64(model.material_seed[0], FIRE_SEED);
+	OT_EXPECT_EQ_I64(model.material_pattern_ramp[0].len, 0);
+	OT_EXPECT(same_doubles(model.material_weathering[0], k_no_weathering, TRACER_WEATHERING_COUNT));
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_each_error_names_its_line),
 	OT_TEST_CASE(test_rejects_one_section_past_capacity),
 	OT_TEST_CASE(test_an_error_leaves_the_model_untouched),
 	OT_TEST_CASE(test_reads_the_ground),
 	OT_TEST_CASE(test_reads_a_point),
+	OT_TEST_CASE(test_reads_the_contract_ramps),
+	OT_TEST_CASE(test_reads_the_contract_seed_and_weathering),
+	OT_TEST_CASE(test_reads_a_fire_material),
 };
 
 int main(void)

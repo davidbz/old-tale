@@ -58,6 +58,10 @@ static bool is_parse_error(ot_err err)
 	case OT_ERR_MODEL_NO_MODEL_SECTION:
 	case OT_ERR_MODEL_FULL:
 	case OT_ERR_MODEL_UNKNOWN_POINT_KIND:
+	case OT_ERR_MODEL_RANGE:
+	case OT_ERR_MODEL_KEY_NOT_ALLOWED:
+	case OT_ERR_MODEL_UNKNOWN_PATTERN:
+	case OT_ERR_MODEL_FIRE_CAMO:
 		return false;
 	}
 	abort();
