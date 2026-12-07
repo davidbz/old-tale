@@ -29,6 +29,8 @@
 	"[part slab]\nshape = box\nsize = 4 3 0.2\ntransform = 1 0 0 0 0 0.9397 0.342 0 0 -0.342 0.9397 0.6\n" \
 	"material = paint\n"
 #define WALL_ON_SLAB HEAD MATERIALS SLAB_TILTED_20_WEST PART("wall", "box", "4 0.2 2", "0", "1.2", "1.25", "paint")
+/* 2000 m toward the camera of direction 0 from the origin, 2 px below it on screen. */
+#define FAR_BOX HEAD MATERIALS PART("box", "box", "2 2 2", "-1225", "-1225", "1000", "paint")
 
 enum {
 	PAINT_RAMP = 2,
@@ -50,6 +52,7 @@ enum {
 	WINDOW = 4,
 	WINDOW_PIXELS = WINDOW * WINDOW,
 	EDGE_ROW = -15,
+	FAR_BOX_ROW = 2,
 	NORTH = 0,
 	OBLIQUE = 5,
 };
@@ -261,6 +264,14 @@ static int test_ground_is_shadowed_when_half_the_rays_are_blocked(void)
 	return 0;
 }
 
+static int test_geometry_far_toward_the_camera_renders(void)
+{
+	render r;
+	OT_EXPECT_EQ_I64(render_model(FAR_BOX, r.color, r.shadow), 0);
+	OT_EXPECT(r.color[at(0, FAR_BOX_ROW)] != TRACER_TRANSPARENT);
+	return 0;
+}
+
 static bool is_shifted(const uint8_t *moved, const uint8_t *original)
 {
 	for (int32_t y = 0; y < CELL_HEIGHT; y++) {
@@ -319,6 +330,7 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_a_part_casts_a_soft_shadow),
 	OT_TEST_CASE(test_ground_is_shadowed_when_half_the_rays_are_blocked),
 	OT_TEST_CASE(test_moving_the_anchor_moves_the_same_image),
+	OT_TEST_CASE(test_geometry_far_toward_the_camera_renders),
 };
 
 int main(void)

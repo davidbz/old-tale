@@ -37,6 +37,8 @@ static const double k_sky_share = 0.65;
 static const double k_half = 0.5;
 static const double k_three_quarters = 0.75;
 static const double k_shadow_lift_m = 1e-4;
+/* A hit counts only at t above 0, so rays start before the nearest corner. */
+static const double k_ray_lead_m = 1.0;
 static const double k_shadow_rays = TRACER_SHADOW_RAYS;
 static const double k_shade_steps = SHADE_STEPS;
 
@@ -49,6 +51,7 @@ typedef struct scene {
 	const tracer_model *model;
 	const tracer_ramps *ramps;
 	const tracer_camera *camera;
+	double ray_start;
 	light light;
 } scene;
 
@@ -163,7 +166,7 @@ static bool pixel_surface(const scene *s, int32_t x, int32_t y, tracer_surface *
 	int32_t hits = 0;
 	int32_t nearest_rims = MORE_RIMS_THAN_ANY_SAMPLE;
 	for (int32_t sample = 0; sample < TRACER_SAMPLES; sample++) {
-		const tracer_ray ray = tracer_sample_ray(s->camera, x, y, sample);
+		const tracer_ray ray = tracer_sample_ray(s->camera, s->ray_start, x, y, sample);
 		tracer_surface hit;
 		if (!first_hit(s->model, &ray, &hit)) {
 			continue;
@@ -212,12 +215,30 @@ static bool ground_shadowed(const scene *s, int32_t x, int32_t y)
 	return (bool)(rays_blocked(s, ground_under(s, x, y), up) >= SHADOWING_RAYS);
 }
 
+static double ray_start(const tracer_model *model, const tracer_camera *camera)
+{
+	tracer_vec3 corners[TRACER_MAX_CORNERS];
+	const int32_t count = tracer_model_corners(model, corners);
+	double nearest = DBL_MAX;
+	for (int32_t i = 0; i < count; i++) {
+		const double depth = dot(camera->view, corners[i]);
+		nearest = depth < nearest ? depth : nearest;
+	}
+	return nearest - k_ray_lead_m;
+}
+
 void tracer_render(
 	const tracer_model *model, const tracer_ramps *ramps, const tracer_camera *camera, const tracer_cell *cell)
 {
 	assert(cell->width > 0 && cell->height > 0 && cell->width <= cell->stride);
 	assert(cell->color != NULL && cell->shadow != NULL);
-	const scene s = { .model = model, .ramps = ramps, .camera = camera, .light = light_for(camera->turn) };
+	const scene s = {
+		.model = model,
+		.ramps = ramps,
+		.camera = camera,
+		.ray_start = ray_start(model, camera),
+		.light = light_for(camera->turn),
+	};
 	const uint8_t ground_shadow = color_index(ramps->grey, DARKEST_SHADE);
 	for (int32_t row = 0; row < cell->height; row++) {
 		for (int32_t col = 0; col < cell->width; col++) {

@@ -206,3 +206,25 @@ bool tracer_part_hit(const tracer_model *model, int32_t part, const tracer_ray *
 	out->normal = normal_to_model(from_model, starts_inside ? s.exit_normal : s.enter_normal);
 	return true;
 }
+
+static tracer_vec3 box_corner(const tracer_vec3 *half, uint32_t corner)
+{
+	tracer_vec3 out;
+	for (int32_t axis = 0; axis < TRACER_AXES; axis++) {
+		const bool high = (bool)(((corner >> (uint32_t)axis) & 1U) != 0U);
+		out.xyz[axis] = high ? half->xyz[axis] : -half->xyz[axis];
+	}
+	return out;
+}
+
+int32_t tracer_model_corners(const tracer_model *model, tracer_vec3 out[TRACER_MAX_CORNERS])
+{
+	int32_t count = 0;
+	for (int32_t p = 0; p < model->part_count; p++) {
+		for (uint32_t corner = 0; corner < TRACER_BOX_CORNERS; corner++) {
+			out[count] = place(&model->part_to_model[p], box_corner(&model->part_half_size[p], corner));
+			count++;
+		}
+	}
+	return count;
+}
