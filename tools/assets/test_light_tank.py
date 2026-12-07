@@ -1,9 +1,11 @@
+import functools
 import itertools
+import math
 import tempfile
 import unittest
 from pathlib import Path
 
-from item import write_item
+from item import Item, Variant, write_item
 from model import Model, Paint, Part, Point, PointKind, Transform, dot, flatten
 from models import light_tank
 from sprites import ITEM_KINDS
@@ -15,12 +17,26 @@ LONGEST_VEHICLE = 7
 HALF = 0.5
 QUARTER = 0.25
 LINK = "_link_"
+LAYER_SHEETS = (
+    ("hull", "idle", 1),
+    ("hull", "move", 4),
+    ("turret", "idle", 1),
+    ("turret", "fire", 4),
+)
 SHEETS = {
-    "light_tank.pristine.hull.idle": 1,
-    "light_tank.pristine.hull.move": 4,
-    "light_tank.pristine.turret.idle": 1,
-    "light_tank.pristine.turret.fire": 4,
+    **{
+        f"light_tank.{variant}.{layer}.{animation}": count
+        for variant in ("pristine", "damaged", "heavily_damaged")
+        for layer, animation, count in LAYER_SHEETS
+    },
+    "light_tank.wreck.wreck.idle": 1,
 }
+FENDERS = {f"{side}_{end}_fender" for side in ("left", "right") for end in ("front", "rear")}
+SKIRTS = {"left_skirt", "right_skirt"}
+TOOLS = {"shovel", "crowbar"}
+EMITTERS = {PointKind.FIRE, PointKind.SMOKE}
+BLACK = 0.8
+ASKEW_DEGREES = 15
 
 
 def write(directory: str) -> dict[str, bytes]:
@@ -28,13 +44,57 @@ def write(directory: str) -> dict[str, bytes]:
     return {path.name: path.read_bytes() for path in sorted(Path(directory).iterdir())}
 
 
-def frames(layer: str, animation: str) -> tuple[Model, ...]:
-    pristine = light_tank.item().variants[0]
+@functools.cache
+def tank() -> Item:
+    return light_tank.item()
+
+
+def variant(name: str) -> Variant:
+    return next(variant for variant in tank().variants if variant.name == name)
+
+
+def frames(layer: str, animation: str, name: str = "pristine") -> tuple[Model, ...]:
     return next(
         sheet.frames
-        for sheet in pristine.sheets
+        for sheet in variant(name).sheets
         if (sheet.layer.name, sheet.animation.name) == (layer, animation)
     )
+
+
+def layer_frames(layer: str, name: str) -> list[Model]:
+    animations = [animation for sheet_layer, animation, _ in LAYER_SHEETS if sheet_layer == layer]
+    return [frame for animation in animations for frame in frames(layer, animation, name)]
+
+
+def by_name(model: Model) -> dict[str, Part]:
+    return {part.name: part for part, _ in flatten(model.parts)}
+
+
+def paint(part: Part) -> Paint:
+    if not isinstance(part.material, Paint):
+        raise TypeError(part.name)
+    return part.material
+
+
+def dirt(part: Part) -> list[tuple[str, float]]:
+    return [(key, amount) for key, amount in paint(part).weathering.amounts() if key != "scorch"]
+
+
+def changes(before: Model, after: Model) -> tuple[set[str], set[str], set[str], set[str]]:
+    old, new = by_name(before), by_name(after)
+    kept = old.keys() & new.keys()
+    return (
+        old.keys() - new.keys(),
+        new.keys() - old.keys(),
+        {name for name in kept if old[name].transform != new[name].transform},
+        {name for name in kept if old[name].material != new[name].material},
+    )
+
+
+def over(point: Point, part: Part) -> bool:
+    spots = zip(point.at, part.transform.translation, part.size, strict=True)
+    x, y, _ = (abs(at - center) <= extent * HALF for at, center, extent in spots)
+    return x and y
 
 
 def placed(model: Model) -> dict[str, Transform]:
@@ -61,7 +121,7 @@ class LightTankTest(unittest.TestCase):
             files = write(first)
             self.assertEqual(files, write(second))
         with tempfile.TemporaryDirectory() as tmp:
-            models = write_item(light_tank.item(), Path(tmp))
+            models = write_item(tank(), Path(tmp))
             self.assertEqual({name: len(paths) for name, paths in models.items()}, SHEETS)
 
     def test_files_parse_back_with_the_contract_s_sections_keys_and_types(self) -> None:
@@ -121,7 +181,7 @@ class LightTankTest(unittest.TestCase):
         self.assertLess(recoils[-1], recoils[peak])
 
     def test_every_paint_is_dirty_and_unscorched(self) -> None:
-        for sheet in light_tank.item().variants[0].sheets:
+        for sheet in variant("pristine").sheets:
             for frame in sheet.frames:
                 for part, _ in flatten(frame.parts):
                     if not isinstance(part.material, Paint):
@@ -136,6 +196,78 @@ class LightTankTest(unittest.TestCase):
             self.assertEqual(
                 kinds, {light_tank.MOUNT: PointKind.MOUNT, "engine_smoke": PointKind.SMOKE}
             )
+
+
+class LightTankDamageTest(unittest.TestCase):
+    def test_damaged_loses_a_fender_bends_another_and_scorches_the_front_plate(self) -> None:
+        picks = set()
+        for before, after in zip(
+            layer_frames("hull", "pristine"), layer_frames("hull", "damaged"), strict=True
+        ):
+            removed, added, moved, repainted = changes(before, after)
+            self.assertEqual((len(removed), len(moved), added), (1, 1, set()))
+            self.assertLessEqual(removed | moved, FENDERS)
+            self.assertEqual(repainted, {"glacis"})
+            glacis_before, glacis_after = by_name(before)["glacis"], by_name(after)["glacis"]
+            self.assertGreater(paint(glacis_after).weathering.scorch, 0)
+            self.assertEqual(dirt(glacis_after), dirt(glacis_before))
+            self.assertEqual(after.points, before.points)
+            picks.add((frozenset(removed), frozenset(moved)))
+        self.assertEqual(len(picks), 1)
+        self.assertEqual(layer_frames("turret", "damaged"), layer_frames("turret", "pristine"))
+
+    def test_heavily_damaged_scorches_more_loses_tools_and_a_skirt_and_burns(self) -> None:
+        for before, after in zip(
+            layer_frames("hull", "damaged"), layer_frames("hull", "heavily_damaged"), strict=True
+        ):
+            removed, added, moved, repainted = changes(before, after)
+            self.assertEqual(len(removed & SKIRTS), 1)
+            self.assertEqual(removed - SKIRTS, TOOLS)
+            self.assertEqual((added, moved), (set(), set()))
+            self.assertIn("glacis", repainted)
+            self.assert_scorched_more(before, after, repainted)
+            emitters = set(after.points) - set(before.points)
+            self.assertLessEqual(set(before.points), set(after.points))
+            self.assertEqual({point.kind for point in emitters}, EMITTERS)
+            (fire,) = [point for point in emitters if point.kind == PointKind.FIRE]
+            self.assertTrue(over(fire, by_name(after)["engine_deck"]))
+        for before, after in zip(
+            layer_frames("turret", "damaged"),
+            layer_frames("turret", "heavily_damaged"),
+            strict=True,
+        ):
+            removed, added, moved, repainted = changes(before, after)
+            self.assertEqual((removed, added, moved), (set(), set(), set()))
+            self.assert_scorched_more(before, after, repainted)
+            self.assertEqual(after.points, before.points)
+
+    def assert_scorched_more(self, before: Model, after: Model, names: set[str]) -> None:
+        old, new = by_name(before), by_name(after)
+        for name in names:
+            self.assertGreater(
+                paint(new[name]).weathering.scorch, paint(old[name]).weathering.scorch
+            )
+            self.assertEqual(dirt(new[name]), dirt(old[name]))
+
+    def test_the_wreck_is_one_burnt_layer_with_its_turret_askew_and_a_track_broken(self) -> None:
+        (sheet,) = variant("wreck").sheets
+        self.assertEqual((sheet.layer.name, sheet.layer.parent), ("wreck", None))
+        self.assertEqual((sheet.animation.name, len(sheet.frames)), ("idle", 1))
+        (wreck,) = sheet.frames
+        (hull,) = frames("hull", "idle", "heavily_damaged")
+        (turret,) = frames("turret", "idle", "heavily_damaged")
+        removed, added, moved, _ = changes(hull, wreck)
+        turret_parts = by_name(turret)
+        self.assertTrue(any(name.endswith("_track") for name in removed))
+        self.assertTrue(all("track" in name or "link" in name for name in removed))
+        self.assertLessEqual(turret_parts.keys(), added)
+        self.assertTrue(all("track" in name for name in added - turret_parts.keys()))
+        self.assertEqual(moved, set())
+        (forward, _, _), (sideways, _, _), _ = by_name(wreck)["turret"].transform.rotation
+        self.assertGreaterEqual(abs(math.degrees(math.atan2(sideways, forward))), ASKEW_DEGREES)
+        for name, part in by_name(wreck).items():
+            self.assertGreaterEqual(paint(part).weathering.scorch, BLACK, name)
+        self.assertEqual({point.kind for point in wreck.points}, EMITTERS)
 
 
 if __name__ == "__main__":
