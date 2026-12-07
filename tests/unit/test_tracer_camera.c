@@ -25,6 +25,13 @@ enum {
 	QUARTER_TURN = 8,
 };
 
+typedef struct offset_case {
+	tracer_vec3 point;
+	tracer_vec2 at;
+	int64_t x;
+	int64_t y;
+} offset_case;
+
 typedef struct pixel_case {
 	int32_t x;
 	int32_t y;
@@ -72,10 +79,28 @@ static const tracer_vec3 k_tile_corners[] = { { { 2, 2, 0 } }, { { 2, -2, 0 } },
 static const tracer_vec2 k_diamond[] = { { 0, -16 }, { 32, 0 }, { 0, 16 }, { -32, 0 } };
 static const tracer_vec2 k_north_tile_edge = { 32, -16 };
 static const tracer_vec2 k_east_tile_edge = { 32, 16 };
+/* The second meter reaches furthest across the screen only in the last direction. */
+static const tracer_vec3 k_meters[] = {
+	{ { 1, 0, 0 } },
+	{ { 0.555570233019602224742831, -0.8314696123025452370787885, 0 } },
+};
 static const tracer_vec3 k_tile_ahead = { { 4, 0, 0 } };
+static const tracer_vec3 k_pole[] = { { { 0, 0, 0 } }, { { 0, 0, 1 } } };
 static const tracer_vec3 k_points[] = { { { 1.5, -0.25, 0.75 } }, { { -2, 3, 1 } }, { { 0.3, 0.7, -0.2 } } };
 static const pixel_case k_pixels[] = { { 0, 0, 0 }, { -3, 2, 0 }, { 0, -10, 1 } };
 
+static const offset_case k_offsets[] = {
+	{ { { 0.3125, 0, 0 } }, { 2.5, -1.25 }, 3, -1 },
+	{ { { -0.3125, 0, 0 } }, { -2.5, 1.25 }, -3, 1 },
+	{ { { 0.0625, 0.0625, 0 } }, { 0, -0.5 }, 0, -1 },
+	{ { { -0.0625, -0.0625, 0 } }, { 0, 0.5 }, 0, 1 },
+	{ { { 0x1.fffffffffffffp-5, 0, 0 } }, { 0x1.fffffffffffffp-2, -0x1.fffffffffffffp-3 }, 0, 0 },
+	{ { { -0x1.fffffffffffffp-5, 0, 0 } }, { -0x1.fffffffffffffp-2, 0x1.fffffffffffffp-3 }, 0, 0 },
+};
+
+static const double k_across_px_per_m = 11.313708498984760390;
+static const double k_into_px_per_m = 5.6568542494923801952;
+static const double k_height_px_per_m = 9.7979589711327123928;
 static const double k_sin_30 = 0.5;
 static const double k_cos_30_over_root_2 = 0.612372435695794524549321;
 static const double k_tolerance = 1e-9;
@@ -244,6 +269,41 @@ static int test_sample_rays_run_through_their_pixel_from_the_camera_side(void)
 	return 0;
 }
 
+static int test_bounds_over_every_direction_span_the_art_direction_scale(void)
+{
+	tracer_camera cameras[TRACER_DIRECTIONS];
+	tracer_cameras_init(cameras);
+	for (size_t i = 0; i < OT_TEST_COUNT(k_meters); i++) {
+		const tracer_screen_box circle = tracer_bounds(cameras, &k_meters[i], 1);
+		OT_EXPECT(near_vec2(circle.min, -k_across_px_per_m, -k_into_px_per_m) &&
+			near_vec2(circle.max, k_across_px_per_m, k_into_px_per_m));
+	}
+	const tracer_screen_box pole = tracer_bounds(cameras, k_pole, (int32_t)OT_TEST_COUNT(k_pole));
+	OT_EXPECT(near_vec2(pole.min, 0.0, -k_height_px_per_m));
+	OT_EXPECT(near_vec2(pole.max, 0.0, 0.0));
+	return 0;
+}
+
+static int check_offset(const tracer_camera *camera, const offset_case *c)
+{
+	const tracer_vec2 at = tracer_project(camera, c->point);
+	OT_EXPECT(at.x == c->at.x && at.y == c->at.y);
+	const tracer_pixel_offset offset = tracer_point_offset(camera, c->point);
+	OT_EXPECT_EQ_I64(offset.x, c->x);
+	OT_EXPECT_EQ_I64(offset.y, c->y);
+	return 0;
+}
+
+static int test_point_offsets_round_half_away_from_zero(void)
+{
+	tracer_camera cameras[TRACER_DIRECTIONS];
+	tracer_cameras_init(cameras);
+	for (size_t i = 0; i < OT_TEST_COUNT(k_offsets); i++) {
+		OT_EXPECT(check_offset(&cameras[NORTH], &k_offsets[i]) == 0);
+	}
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_turns_are_the_correctly_rounded_reference),
 	OT_TEST_CASE(test_a_tile_seen_along_its_diagonal_is_a_2_to_1_diamond),
@@ -252,6 +312,8 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_direction_d_plus_8_is_d_turned_a_quarter_clockwise),
 	OT_TEST_CASE(test_unproject_inverts_project),
 	OT_TEST_CASE(test_sample_rays_run_through_their_pixel_from_the_camera_side),
+	OT_TEST_CASE(test_bounds_over_every_direction_span_the_art_direction_scale),
+	OT_TEST_CASE(test_point_offsets_round_half_away_from_zero),
 };
 
 int main(void)

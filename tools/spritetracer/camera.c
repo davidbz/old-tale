@@ -47,6 +47,7 @@ static const double k_north_up_px = NORTH_UP_PX;
 static const double k_px_per_m_squared = PX_PER_M_SQUARED;
 static const double k_samples_per_side = TRACER_SAMPLES_PER_SIDE;
 static const double k_camera_distance_m = TRACER_CAMERA_DISTANCE_M;
+static const double k_int64_limit = 0x1p63;
 
 static double dot(tracer_vec3 a, tracer_vec3 b)
 {
@@ -159,4 +160,47 @@ tracer_ray tracer_sample_ray(const tracer_camera *camera, int32_t x, int32_t y, 
 		.y = (double)y + sample_center(sample / TRACER_SAMPLES_PER_SIDE),
 	};
 	return (tracer_ray){ .origin = tracer_unproject(camera, screen, -k_camera_distance_m), .dir = camera->view };
+}
+
+static double lesser(double a, double b)
+{
+	return a < b ? a : b;
+}
+
+static double greater(double a, double b)
+{
+	return a > b ? a : b;
+}
+
+tracer_screen_box tracer_bounds(
+	const tracer_camera cameras[TRACER_DIRECTIONS], const tracer_vec3 *points, int32_t count)
+{
+	assert(count > 0);
+	const tracer_vec2 first = tracer_project(&cameras[0], points[0]);
+	tracer_screen_box box = { .min = first, .max = first };
+	for (int32_t d = 0; d < TRACER_DIRECTIONS; d++) {
+		for (int32_t i = 0; i < count; i++) {
+			const tracer_vec2 at = tracer_project(&cameras[d], points[i]);
+			box.min = (tracer_vec2){ .x = lesser(box.min.x, at.x), .y = lesser(box.min.y, at.y) };
+			box.max = (tracer_vec2){ .x = greater(box.max.x, at.x), .y = greater(box.max.y, at.y) };
+		}
+	}
+	return box;
+}
+
+static int64_t whole_pixels(double px)
+{
+	const double magnitude = px < 0.0 ? -px : px;
+	double whole = floor(magnitude);
+	if (magnitude - whole >= k_half) {
+		whole += 1.0;
+	}
+	assert(whole < k_int64_limit);
+	return px < 0.0 ? -(int64_t)whole : (int64_t)whole;
+}
+
+tracer_pixel_offset tracer_point_offset(const tracer_camera *camera, tracer_vec3 point)
+{
+	const tracer_vec2 at = tracer_project(camera, point);
+	return (tracer_pixel_offset){ .x = whole_pixels(at.x), .y = whole_pixels(at.y) };
 }
