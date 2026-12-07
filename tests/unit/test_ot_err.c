@@ -50,6 +50,7 @@ static const named_err k_names[] = {
 	{ OT_ERR_PALETTE_FACTION, "OT_ERR_PALETTE_FACTION" },
 	{ OT_ERR_PALETTE_UNKNOWN_FACTION, "OT_ERR_PALETTE_UNKNOWN_FACTION" },
 	{ OT_ERR_MODEL_UNKNOWN_RAMP, "OT_ERR_MODEL_UNKNOWN_RAMP" },
+	{ OT_ERR_PNG_SAVE, "OT_ERR_PNG_SAVE" },
 };
 
 static int test_names_match_the_enumerators(void)
