@@ -162,3 +162,29 @@ d01 = 4 -14
 | | `d00` to `d31` | 2 integers | The point's offset in whole pixels from the anchor in that direction, with `+y` down. It is taken from the first frame and rounded half away from zero. |
 
 A child layer is drawn with its anchor on the parent's projected `mount` point, which the manifest names. For example, the turret's anchor goes on the hull's `turret_mount`.
+
+## Palette: `data/palette.tbl`
+
+The master palette of `docs/art-direction.md`. The tracer reads it to color the sheets, and the gallery reads it to check each PNG and to repaint the faction ramp.
+
+```
+[palette]
+version = 1
+[ramp grey]
+shades = 161718 2d3033 45484e 5c6168 747a83 8e949b a9adb3 c4c6ca
+[ramp faction]
+faction = west
+[faction west]
+shades = 060a0e 0e1621 162233 1e2f45 263b58 2d486a 35547c 3d618f
+[faction west_alt]
+shades = 060609 0f1017 181925 202333 292c40 32364e 3b3f5c 44496a
+```
+
+| Section | Key | Type | Meaning |
+|---|---|---|---|
+| `[palette]` | `version` | integer | `1` |
+| `[ramp NAME]` | `shades` | 8 colors | The ramp's shades, from dark to light. Each ramp has either `shades` or `faction`. |
+| | `faction` | name | A `[faction]` section, whose shades fill this ramp. Exactly one ramp has this key. |
+| `[faction NAME]` | `shades` | 8 colors | One side's shades. Every `[faction]` section is a faction that a sprite can be repainted in, the `_alt` sections included. |
+
+The master palette is index 0, `000000`, then the 8 shades of each ramp in the order the file lists the ramps. It has `1 + 8 × ramps` colors. Every color in the file is unique, and none is `000000`.
