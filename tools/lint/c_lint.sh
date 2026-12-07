@@ -34,10 +34,12 @@ require_version clang-tidy "$llvm_major"
 require_version clang "$llvm_major"
 require_version cppcheck "$cppcheck_version"
 
-mapfile -t format_files < <(git ls-files '*.c' '*.h')
+# Tracked files and new ones that aren't ignored, so a local run before
+# `git add` checks exactly what will be committed.
+mapfile -t format_files < <(git ls-files --cached --others --exclude-standard '*.c' '*.h')
 # Every C file in the repo is linted. tests/compile_fail/ holds files that
 # must not compile, on purpose.
-mapfile -t source_files < <(git ls-files '*.c' | grep -v '^tests/compile_fail/')
+mapfile -t source_files < <(git ls-files --cached --others --exclude-standard '*.c' | grep -v '^tests/compile_fail/')
 
 echo "== clang-format"
 clang-format --dry-run --Werror "${format_files[@]}"
@@ -80,13 +82,13 @@ dump_headers() {
 }
 fixtures="tools/lint/fixtures/prefixes"
 # The fixtures hold bad names on purpose; they are checked separately below.
-mapfile -t headers < <(git ls-files '*.h' | grep -v "^$fixtures/")
+mapfile -t headers < <(git ls-files --cached --others --exclude-standard '*.h' | grep -v "^$fixtures/")
 dump_headers "${headers[@]}"
 python3 tools/lint/prefixes.py check "$dumps" "${headers[@]}"
 
 # The check itself, on clang's real output: the fixtures must give exactly the
 # findings in expected.txt.
-mapfile -t fixture_headers < <(git ls-files "$fixtures/*.h")
+mapfile -t fixture_headers < <(git ls-files --cached --others --exclude-standard "$fixtures/*.h")
 dump_headers "${fixture_headers[@]}"
 if python3 tools/lint/prefixes.py check --root "$fixtures" "$dumps" "${fixture_headers[@]}" \
   >"$dumps/fixtures.out"; then

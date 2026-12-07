@@ -78,4 +78,7 @@ typedef struct bad_same bad_same;
 extern const int32_t *k_bad_pointer_to_const;
 extern int32_t *const k_sim_const_pointer;
 
+/* An outside interface's fixed name passes in any header. */
+int LLVMFuzzerTestOneInput(const uint8_t *data, unsigned long size);
+
 #endif

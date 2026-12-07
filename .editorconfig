@@ -30,3 +30,11 @@ indent_size = 2
 [*.{json,yml,yaml}]
 indent_style = space
 indent_size = 2
+
+# Fuzz corpus files are binary inputs (NUL bytes, no final newline), not text,
+# so the text rules don't apply to them. Every text file stays checked.
+[tests/fuzz/corpus/**]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset

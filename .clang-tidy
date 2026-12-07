@@ -45,6 +45,8 @@ CheckOptions:
   readability-function-cognitive-complexity.Threshold: 15
   readability-function-cognitive-complexity.DescribeBasicIncrements: false
   readability-identifier-naming.FunctionCase: lower_case
+  # libFuzzer calls every fuzz target by this fixed name (tests/fuzz/fuzz_target.h).
+  readability-identifier-naming.FunctionIgnoredRegexp: '^LLVMFuzzerTestOneInput$'
   readability-identifier-naming.VariableCase: lower_case
   readability-identifier-naming.ParameterCase: lower_case
   readability-identifier-naming.MemberCase: lower_case

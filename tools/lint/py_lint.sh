@@ -8,8 +8,8 @@
 #   .venv/bin/pip install --require-hashes --only-binary :all: -r tools/requirements-lint.txt
 #
 # Usage: tools/lint/py_lint.sh   (from anywhere in the repository; uses
-# .venv/bin when it exists, PATH otherwise). It lints files git tracks, so
-# `git add` a new Python file before running it.
+# .venv/bin when it exists, PATH otherwise). It lints tracked files and new
+# ones that aren't ignored.
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
@@ -41,7 +41,7 @@ require_version() {
 require_version ruff "$ruff_version"
 require_version mypy "$mypy_version"
 
-mapfile -t py_files < <(git ls-files '*.py')
+mapfile -t py_files < <(git ls-files --cached --others --exclude-standard '*.py')
 if [[ ${#py_files[@]} -eq 0 ]]; then
   echo "no Python files to lint" >&2
   exit 1

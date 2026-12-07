@@ -1,0 +1,2 @@
+# Fuzz inputs are binary: never convert their line endings, on any OS.
+tests/fuzz/corpus/** -text
