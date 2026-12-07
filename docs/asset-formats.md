@@ -134,6 +134,7 @@ Every frame must have the same `ground` and the same point names and kinds. On a
 
 - **`NAME.png`** is an 8-bit indexed PNG with the master palette. Index 0 is transparent, with color `000000`. Columns are the 32 directions, from direction 0 on the left, and rows are the frames. Every cell has the same size. The image is `32 × cell width` pixels wide and `frames × cell height` pixels tall.
 - **`NAME.shadow.png`** has the same grid and the same master palette. It uses only index 0, transparent, and index 1, the darkest `grey` shade. The cell size fits both the model and its ground shadow.
+- **PNG chunks.** In both PNGs, `IHDR` gives bit depth 8, color type 3 (indexed), and compression, filter, and interlace method 0. `PLTE` is exactly the master palette, `1 + 8 × ramps` colors. `tRNS` gives index 0 alpha 0, and alpha 255 to any other index it lists, so every other index is opaque. There's no `gAMA`, `sRGB`, `iCCP`, or `cHRM` chunk, so a browser shows the palette's colors unchanged. Every pixel's index is below the length of `PLTE`. Every chunk's CRC is correct, and `IEND` is the last chunk. The gallery rejects a sheet that breaks any of these rules.
 - **Drawing shadows.** The game and the gallery draw the shadow pixels of all of a unit's layers into one mask first, then blend the mask once at 50% opacity, so overlapping layers don't darken twice.
 - **`NAME.sheet`** describes the grid:
 
