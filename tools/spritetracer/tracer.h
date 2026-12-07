@@ -147,6 +147,13 @@ typedef struct tracer_pixel_offset {
 	int64_t y;
 } tracer_pixel_offset;
 
+/* Each material's ramp as an index into the palette's ramps, and the ramp of
+ * its camo's second color, which is its own ramp when its pattern is solid. */
+typedef struct tracer_ramps {
+	int32_t material[TRACER_MAX_MATERIALS];
+	int32_t pattern[TRACER_MAX_MATERIALS];
+} tracer_ramps;
+
 /* Reads a model file (docs/asset-formats.md). Names are views into text, so
  * text must outlive out. On failure, out is untouched and *error_line is the
  * 1-based line at fault, or 1 when the file lacks its [model] section or a
@@ -161,9 +168,10 @@ OT_MUST_USE ot_err tracer_palette_load(const char *text, int32_t len, tracer_pal
 
 /* OT_ERR_MODEL_UNKNOWN_RAMP when a material's ramp or pattern ramp is not a
  * ramp of the palette, with *unknown_ramp set to that name, a view into the
- * model's text. On success, *unknown_ramp is untouched. */
-OT_MUST_USE ot_err tracer_model_check_ramps(
-	const tracer_model *model, const tracer_palette *palette, core_str *unknown_ramp);
+ * model's text. On failure, out is untouched. On success, *unknown_ramp is
+ * untouched. */
+OT_MUST_USE ot_err tracer_ramps_init(
+	const tracer_model *model, const tracer_palette *palette, tracer_ramps *out, core_str *unknown_ramp);
 
 /* Writes pixels, width × height palette indices row by row, to path as an
  * 8-bit indexed PNG whose PLTE is the master palette, whose tRNS makes index

@@ -17,6 +17,7 @@ static const char *const k_faction_keys[] = { "shades" };
 enum {
 	PALETTE_VERSION = 1,
 	TRANSPARENT_RGB = 0x000000,
+	NO_RAMP = -1,
 	WHOLE_FILE_LINE = 1,
 	LARGEST_PALETTE_SECTIONS = 1 + TRACER_MAX_RAMPS + TRACER_MAX_FACTIONS,
 	TABLE_SECTIONS = LARGEST_PALETTE_SECTIONS + 1,
@@ -275,39 +276,46 @@ ot_err tracer_palette_load(const char *text, int32_t len, tracer_palette *out, i
 	return OT_OK;
 }
 
-static bool has_ramp(const tracer_palette *palette, core_str name)
+static int32_t find_ramp(const tracer_palette *palette, core_str name)
 {
 	for (int32_t r = 0; r < palette->ramp_count; r++) {
 		if (core_str_same(palette->ramp_name[r], name)) {
-			return true;
+			return r;
 		}
 	}
-	return false;
+	return NO_RAMP;
 }
 
-static OT_MUST_USE ot_err require_ramp(const tracer_palette *palette, core_str name, core_str *unknown_ramp)
+static OT_MUST_USE ot_err require_ramp(
+	const tracer_palette *palette, core_str name, int32_t *ramp, core_str *unknown_ramp)
 {
-	if (has_ramp(palette, name)) {
-		return OT_OK;
+	const int32_t found = find_ramp(palette, name);
+	if (found == NO_RAMP) {
+		*unknown_ramp = name;
+		return OT_ERR_MODEL_UNKNOWN_RAMP;
 	}
-	*unknown_ramp = name;
-	return OT_ERR_MODEL_UNKNOWN_RAMP;
+	*ramp = found;
+	return OT_OK;
 }
 
-ot_err tracer_model_check_ramps(const tracer_model *model, const tracer_palette *palette, core_str *unknown_ramp)
+ot_err tracer_ramps_init(
+	const tracer_model *model, const tracer_palette *palette, tracer_ramps *out, core_str *unknown_ramp)
 {
+	tracer_ramps ramps = { .material = { 0 } };
 	for (int32_t m = 0; m < model->material_count; m++) {
-		ot_err err = require_ramp(palette, model->material_ramp[m], unknown_ramp);
+		ot_err err = require_ramp(palette, model->material_ramp[m], &ramps.material[m], unknown_ramp);
 		if (err != OT_OK) {
 			return err;
 		}
+		ramps.pattern[m] = ramps.material[m];
 		if (model->material_pattern[m] != TRACER_PATTERN_CAMO) {
 			continue;
 		}
-		err = require_ramp(palette, model->material_pattern_ramp[m], unknown_ramp);
+		err = require_ramp(palette, model->material_pattern_ramp[m], &ramps.pattern[m], unknown_ramp);
 		if (err != OT_OK) {
 			return err;
 		}
 	}
+	*out = ramps;
 	return OT_OK;
 }
