@@ -127,6 +127,15 @@ OT_MUST_USE ot_err tracer_palette_load(const char *text, int32_t len, tracer_pal
 OT_MUST_USE ot_err tracer_model_check_ramps(
 	const tracer_model *model, const tracer_palette *palette, core_str *unknown_ramp);
 
+/* Writes pixels, width × height palette indices row by row, to path as an
+ * 8-bit indexed PNG whose PLTE is the master palette, whose tRNS makes index
+ * 0 transparent and every other index opaque, and which has no color space
+ * chunk (docs/asset-formats.md). Every index is below palette->color_count.
+ * On OT_ERR_PNG_SAVE, SDL_GetError() says why, and path may hold part of a
+ * file. */
+OT_MUST_USE ot_err tracer_png_save(
+	const char *path, const tracer_palette *palette, int32_t width, int32_t height, const uint8_t *pixels);
+
 /* The first crossing of the part's surface at a t above 0, the point
  * ray->origin + t × ray->dir, with the surface's outward unit normal in model
  * space. Every shape is closed, so a ray that touches an edge or a curved

@@ -78,6 +78,7 @@ static bool is_parse_error(ot_err err)
 	case OT_ERR_PALETTE_FACTION:
 	case OT_ERR_PALETTE_UNKNOWN_FACTION:
 	case OT_ERR_MODEL_UNKNOWN_RAMP:
+	case OT_ERR_PNG_SAVE:
 		return false;
 	}
 	abort();
