@@ -1,0 +1,5 @@
+[model]
+version = 1
+ground = 0
+[part hull]
+shape = cone

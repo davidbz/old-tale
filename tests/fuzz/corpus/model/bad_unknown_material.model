@@ -1,0 +1,8 @@
+[model]
+version = 1
+ground = 0
+[part hull]
+shape = box
+size = 1 1 1
+transform = 1 0 0 0 0 1 0 0 0 0 1 0
+material = steel

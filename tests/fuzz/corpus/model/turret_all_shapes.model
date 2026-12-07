@@ -1,0 +1,45 @@
+[model]
+version = 1
+ground = -1.15
+[part gun]
+shape = cylinder
+size = 0.12 0.12 2.4
+transform = 0 0 1 1.4 0 1 0 0 -1 0 0 0.3
+material = steel
+[part mantlet]
+shape = wedge
+size = 0.5 1.2 0.6
+transform = 1 0 0 0.7 0 1 0 0 0 0 1 0.3
+material = steel
+[part cupola]
+shape = ellipsoid
+size = 0.6 0.6 0.4
+transform = 0.7071 -0.7071 0 -0.4 0.7071 0.7071 0 0.3 0 0 1 0.5
+material = steel
+[material steel]
+ramp = grey
+pattern = solid
+seed = 2147483647
+mud = 0
+dust = 1
+rust = 0.05
+scorch = 0.9999
+[material flame]
+ramp = fire
+pattern = solid
+seed = 0
+shade = 7
+[part fire]
+shape = ellipsoid
+size = 0.3 0.3 0.5
+transform = 1 0 0 -0.8 0 1 0 0 0 0 1 0.6
+material = flame
+[point muzzle]
+kind = muzzle
+at = 2.6 0 0.3
+[point engine_fire]
+kind = fire
+at = -0.8 0 0.9
+[point engine_smoke]
+kind = smoke
+at = -0.8 0 1.2
