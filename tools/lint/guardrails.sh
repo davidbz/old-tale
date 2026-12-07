@@ -4,9 +4,7 @@
 #
 # guardrails.py and CODEOWNERS are taken from <base-ref>, the branch the PR
 # merges into, not from the PR, so the PR's changes to them can't judge the PR
-# itself. The workflow takes this script from <base-ref> the same way. Only
-# while <base-ref> has no guardrail workflow at all, before the check first
-# merges, does the PR's own copy run, with a warning.
+# itself. The workflow takes this script from <base-ref> the same way.
 #
 # Usage: tools/lint/guardrails.sh <base-ref> <head-ref> [labels-json]
 #   labels-json is the PR's label names as a JSON list, such as '["bug"]'.
@@ -53,17 +51,12 @@ while IFS= read -r -d '' path; do
   if exists "$head_ref" "$path"; then show "$head_ref" "$path" "$work/head/$path"; fi
 done <"$work/changes"
 
-trusted_ref="$base_ref"
-if ! exists "$base_ref" .github/workflows/guardrails.yml; then
-  echo "::warning::$base_ref has no guardrail check yet, so this PR's own copy runs"
-  trusted_ref="$head_ref"
-fi
 for trusted in tools/lint/guardrails.py .github/CODEOWNERS; do
-  if ! exists "$trusted_ref" "$trusted"; then
-    echo "::error::$trusted_ref has no $trusted; the guardrail check can't run" >&2
+  if ! exists "$base_ref" "$trusted"; then
+    echo "::error::$base_ref has no $trusted; the guardrail check can't run" >&2
     exit 1
   fi
-  show "$trusted_ref" "$trusted" "$work/trusted/$trusted"
+  show "$base_ref" "$trusted" "$work/trusted/$trusted"
 done
 
 python3 "$work/trusted/tools/lint/guardrails.py" --labels-json="$labels_json" \

@@ -47,11 +47,16 @@ tests/          unit, scenario, determinism, golden, e2e, fuzz
 docs/           BRIEF, design notes, decisions, retros, art direction
 ```
 
-## Commands (fill these in during M0)
+## Commands
+
+Details are in [`docs/ENGINEERING.md`](docs/ENGINEERING.md).
 
 ```
-cmake -S . -B build -G Ninja && cmake --build build   # build
-ctest --test-dir build                                # tests
-cmake --build build --target lint                     # all linters
-cmake --build build --target assets                   # sprites and gallery
+cmake --preset dev && cmake --build --preset dev   # build
+ctest --preset dev                                 # tests
+tools/gate.sh                                      # the full local gate, before every PR
+cmake --build --preset dev --target lint           # all linters
+tools/lint/guardrails.sh main HEAD                 # preview the guardrail check
 ```
+
+The `assets` target (sprites and gallery) arrives with M1.

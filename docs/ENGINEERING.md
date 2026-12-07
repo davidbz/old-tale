@@ -1,0 +1,119 @@
+# Engineering
+
+How to build, test, and check Old Tale, and how a change gets to `main`. The rules behind it are in `AGENTS.md` and `docs/BRIEF.md` §9 and §14. This page is the how-to.
+
+## Set up
+
+You need:
+- Clang 23 (with `clang-format`, `clang-tidy`, `analyze-build`, and `compiler-rt` for the sanitizers and libFuzzer),
+- GCC,
+- CMake 3.28 or later,
+- Ninja,
+- Python 3.12 or later,
+- `gh` with the `gh stack` extension.
+
+The lint tools are pinned, and `docs/decisions/0004-pinned-lint-tools.md` says why. A different version fails `c_lint.sh`'s version check before it runs.
+
+On Arch Linux:
+
+```sh
+sudo pacman -S --needed clang llvm compiler-rt gcc cmake ninja python github-cli \
+  cppcheck shellcheck actionlint editorconfig-checker wayland-protocols xorg-server-xvfb
+gh extension install github/gh-stack
+```
+
+On Ubuntu, CI's scripts install everything: `.github/scripts/install-linux-build-deps.sh` (Ninja and SDL3's X11, Wayland, and audio headers), `install-c-lint-tools.sh`, and `install-hygiene-tools.sh`.
+
+Then install `ruff` and `mypy` at the pinned versions, into `.venv` in the repo, from wheels only:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install --require-hashes --only-binary :all: -r tools/requirements-lint.txt
+```
+
+The first configure downloads SDL3 (pinned by SHA-256, `docs/decisions/0002-sdl3-fetched-and-pinned.md`) and builds it, which takes a few minutes. SDL3 and every other third-party library are a black box: they are built and linked, never linted or analyzed.
+
+## Build and run
+
+Every build configuration is a preset in `CMakePresets.json`. CI calls the same presets, so a CI failure reproduces locally with the same name. Every preset treats warnings as errors.
+
+```sh
+cmake --preset dev && cmake --build --preset dev     # build into build/dev
+ctest --preset dev                                   # run the tests
+build/dev/src/old-tale-sandbox                       # open the sandbox window
+```
+
+| Preset | What it is for |
+|---|---|
+| `dev` | Local development: Debug, the default compiler. |
+| `linux-gcc`, `linux-clang` | CI's Linux builds. |
+| `windows-clang-cl`, `macos-clang` | CI's Windows and macOS builds. |
+| `asan` | Linux Clang with ASan and UBSan on our targets. |
+| `fuzz` | Linux Clang with libFuzzer, ASan, and UBSan on the fuzz targets. |
+| `lint` | The compile database that `c_lint.sh` reads. You don't build it yourself. |
+
+The sandbox takes `--max-frames <n>` to exit on its own after `n` frames, which CI uses to prove a window opens.
+
+## The local gate
+
+Run this before you open or update a PR:
+
+```sh
+tools/gate.sh
+```
+
+It runs every Linux check from CI's `ci.yml`, one after the other, and stops at the first failure:
+1. **hygiene:** `editorconfig-checker`, `shellcheck`, `actionlint`.
+2. **lint:** `tools/lint/c_lint.sh` and `tools/lint/py_lint.sh`.
+3. **build:** the `linux-gcc` and `linux-clang` presets, built and tested.
+4. **window-smoke:** the `linux-clang` sandbox opens an X11 window under Xvfb.
+5. **sanitizers:** the `asan` preset, tested, plus the sandbox on an Xvfb window.
+6. **fuzz:** each fuzz target for 60 seconds.
+
+With the builds already warm, one run took 73 seconds, 60 of them fuzzing. A first run also builds SDL3 for each of the four presets it builds.
+
+Each part also runs on its own:
+
+```sh
+tools/lint/c_lint.sh       # clang-format, C rules, module prefixes, clang-tidy, cppcheck, analyze-build
+tools/lint/py_lint.sh      # ruff, ruff format, mypy --strict, the lint tools' own tests
+cmake --build --preset dev --target lint   # both of the above
+```
+
+To fix formatting, run `clang-format -i` on the file, or `.venv/bin/ruff format` for Python.
+
+The gate can't run the Windows and macOS builds, and it doesn't run the guardrail check, which needs the PR's labels.
+
+## The guardrail check
+
+The guardrail check (`docs/BRIEF.md` §14, `.claude/rules/ci-guardrails.md`) fails a PR that might weaken a check, unless the owner adds the `approved-exception` label. For example:
+- a suppression comment,
+- a deleted or disabled test,
+- any change to a lint config or a workflow line.
+
+To preview it against `main`:
+
+```sh
+tools/lint/guardrails.sh main HEAD                 # what the diff changes
+tools/lint/guardrails_tests.sh local main HEAD     # the tests ctest registers, base against head
+```
+
+Both take `guardrails.py` and `CODEOWNERS` from `main`, so a change to the rules is judged by the old rules. The two shell scripts run from your working tree; CI takes those from the base branch too.
+
+## Tests
+
+- **Unit tests** use `tests/ot_test.h` and register in `tests/CMakeLists.txt` with `ot_add_test`.
+- **Expected failures** use `ot_add_failing_test`, which checks the exit code and the output pattern, and fails on any sanitizer report.
+- **Fuzz targets** live in `tests/fuzz/`. Their README covers adding one and turning a crash into a regression test. `ctest` replays every corpus on every OS.
+- The rules for tests are in `.claude/rules/testing.md`.
+
+## Getting a change to `main`
+
+1. **Each milestone starts with a design note**, `docs/design/MNN-title.md`. Its PR merges before any code.
+2. **Work in stacked PRs with `gh stack`.** Run `gh stack sync` first. Start a stack from `main` with `gh stack init <branch>`, and add a PR on top with `gh stack add <branch>`. `gh stack submit` opens the PRs, and `gh stack push` updates them.
+3. **Keep each PR to one thing** and under about 400 changed lines. Use Conventional Commits, such as `feat(sim): …` or `chore(ci): …`.
+4. **Run `tools/gate.sh`.** Don't open a PR you know is red.
+5. **Fill in every section of the PR template**, including the protected paths the PR changes and why.
+6. **The owner reviews and merges.** After a merge, run `gh stack sync` to rebase the rest of the stack. Never delete a merged branch with `--delete-branch`: it closes the PRs stacked above it.
+
+Nobody pushes to `main`. The `protect-main` ruleset requires a PR, passing status checks, and a linear history, and blocks force pushes and deleting the branch.

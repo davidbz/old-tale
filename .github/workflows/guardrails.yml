@@ -49,12 +49,7 @@ jobs:
         run: |
           labels="$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels --jq '[.labels[].name]')"
           script="$RUNNER_TEMP/guardrails.sh"
-          if git cat-file -e "$BASE_SHA:tools/lint/guardrails.sh" 2>/dev/null; then
-            git show "$BASE_SHA:tools/lint/guardrails.sh" >"$script"
-          else
-            echo "::warning::the base has no guardrails.sh yet, so this PR's own copy runs"
-            cp tools/lint/guardrails.sh "$script"
-          fi
+          git show "$BASE_SHA:tools/lint/guardrails.sh" >"$script"
           bash "$script" "$BASE_SHA" "$HEAD_SHA" "$labels"
 
   # The tests CMake really registers, base against head: catches what reading
@@ -126,11 +121,5 @@ jobs:
           labels="$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels --jq '[.labels[].name]')"
           unset GH_TOKEN
           script="$RUNNER_TEMP/guardrails_tests.sh"
-          if git cat-file -e "$BASE_SHA:tools/lint/guardrails_tests.sh" 2>/dev/null; then
-            git show "$BASE_SHA:tools/lint/guardrails_tests.sh" >"$script"
-          else
-            # Bootstrap only: removed in the PR after the one that adds this job.
-            echo "::warning::the base has no guardrails_tests.sh yet, so this PR's own copy runs"
-            cp tools/lint/guardrails_tests.sh "$script"
-          fi
+          git show "$BASE_SHA:tools/lint/guardrails_tests.sh" >"$script"
           bash "$script" compare "$BASE_SHA" "$RUNNER_TEMP/head/head.json" "$labels"

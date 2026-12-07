@@ -140,7 +140,7 @@ Known limits of the text-based rules, for PR 12 to close where it can:
   - Only the `linux-clang` configuration is listed. A test hidden only on Windows, macOS, GCC, or the `asan` or `fuzz` presets isn't seen. Listing those too would multiply the runner minutes.
   - The head's CMake code can detect the listing job and register tests only there.
   - A renamed test reads as a removal, which the label covers.
-  - Until this check merges, both jobs fall back to the PR's own scripts. PR 13 removes the fallbacks.
+  - The scripts always come from the base branch. PR 13 removed the fallbacks that ran a PR's own copy before the check first merged.
 - A changed `PASS_REGULAR_EXPRESSION`, and a corpus file emptied rather than deleted, still pass.
 - A file moved within `tests/` reads as a deletion, a false positive that the label covers.
 
@@ -232,7 +232,7 @@ You run Arch Linux. Your machine already has GCC 16, Clang 23 with `clang-tidy`,
 
 `wayland-protocols` is not on your machine yet, and SDL3 may need it to build its Wayland backend. `xorg-server-xvfb` lets you run the Linux `window-smoke` command locally. PR 5 lists any other package that the first configure step reports missing.
 
-`cmake --build build --target lint` runs every linter that CI runs, so a local run matches CI.
+`tools/gate.sh` runs every Linux check that CI runs, so a local run matches CI. `docs/ENGINEERING.md` has the details.
 
 ## Decisions from review
 
