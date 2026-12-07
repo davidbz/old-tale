@@ -55,6 +55,7 @@ tests/
 tools/
 	requirements-lint.txt      pinned ruff and mypy, with hashes
 	lint/c_rules.py            banned functions, sim rules, NOLINT reasons
+	lint/prefixes.py           module prefixes, from Clang's syntax tree
 	lint/guardrails.py         §14 guardrail check
 	lint/test_*.py             tests for the lint scripts, run by py_lint.sh
 	stats/milestone_stats.py

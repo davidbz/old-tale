@@ -22,7 +22,7 @@ paths:
 
 ## Types and naming
 - Use fixed-width integers (`int32_t`, `uint8_t`, …) and `bool` from `<stdbool.h>`.
-- Every public symbol has its module prefix: `sim_`, `ren_`, `ui_`, `net_`, `map_`, `ast_`, `core_`, `plat_`.
+- Every public symbol has its module prefix: `sim_`, `ren_`, `ui_`, `net_`, `map_`, `ast_`, `core_`, `plat_`. Only `src/core/ot_err.h` and the test harness in `tests/` use `ot_`. `tools/lint/prefixes.py` enforces this (ADR 0006).
 - One header per module. Everything that isn't public is `static`.
 - No hidden global mutable state. Pass context explicitly.
 
