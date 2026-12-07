@@ -31,6 +31,8 @@ Old Tale is a skirmish-only, real-time tactics game: WW2 feel, ruined rural Euro
 - **Data-oriented design:** structure-of-arrays pools, entity handles, arenas, plain functions over arrays.
 - Every visible change must be viewable in the gallery or the sandbox. **If the owner can't see it, it isn't done.**
 - Prefer boring, explicit C over clever C.
+- **Code explains itself.** Make the best effort to write no comments: choose names, types, and small functions that say what the code does. A comment is allowed only for a reason the code can't show, such as a security limit, a workaround for an outside tool, or the version next to a pinned Action. No file headers that repeat the brief.
+- **No magic numbers.** Every literal with a meaning gets a named constant: an `enum` or `static const` in C, a module-level `UPPER_CASE` name in Python, and a named variable in shell, CMake, and workflows. `0`, `1`, and an empty string or list don't need one.
 
 ## Layout (target)
 

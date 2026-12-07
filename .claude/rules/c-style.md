@@ -26,6 +26,10 @@ paths:
 - One header per module. Everything that isn't public is `static`.
 - No hidden global mutable state. Pass context explicitly.
 
+## Comments and constants
+- No comments that narrate the code. Rename, extract a function, or add a type instead. Keep a comment only for a reason the code can't show.
+- No magic numbers: name every meaningful literal with an `enum` or `static const`. `clang-tidy`'s `readability-magic-numbers` enforces this.
+
 ## Banned
 `strcpy`, `strcat`, `sprintf`, `gets`, `atoi`, `atof`, `rand`, `srand`, `time`, `localtime`, `mktime`.
 - Use the `core_` string helpers, the sim PRNG, and the UTC time module instead.

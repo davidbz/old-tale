@@ -12,3 +12,5 @@ paths:
 - The sprite tracer (`tools/spritetracer/`) is C and follows the C rules. It renders 32 directions for every animation frame and damage state.
 - Every asset follows `docs/art-direction.md`: 2:1 dimetric camera, a single sun direction, 64×32 tiles, the master palette, and colorblind-safe faction colors.
 - Fail fast here too: a bad model file is an error, not a skipped asset.
+- No narrating comments or long docstrings: names and small functions carry the meaning. Keep a comment only for a reason the code can't show.
+- No magic numbers: a module-level `UPPER_CASE` constant in Python, a named variable at the top of a shell script. ruff's `PLR2004` catches magic comparisons.
