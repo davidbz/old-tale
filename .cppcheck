@@ -3,8 +3,8 @@
   cppcheck project for Old Tale (docs/BRIEF.md §9.5). tools/lint/c_lint.sh runs
   it with enable=all, inconclusive, force, and error-exitcode=1, which the
   project file format can't hold. force checks every preprocessor
-  configuration. Removing a path, adding a suppression, or lowering the check level
-  needs the owner's approved-exception label (§14).
+  configuration. Removing a path, adding a suppression, or lowering the check
+  level needs the owner's approved-exception label (§14).
 -->
 <project version="1">
     <!-- The files and include paths come from the compile database. A
@@ -17,10 +17,11 @@
         <path name="build/"/>
     </exclude>
     <!-- No <defines>. With force, any define here makes cppcheck 2.22 also
-         check an invented configuration (__GNUC__=__GNUC__;__clang__=__clang__),
+         check a configuration it invents ("<define>;;__clang__=__clang__"),
          in which a macro argument such as `x - 1` fails to parse as a syntax
-         error. Without it, the configuration that reaches the #error in
-         src/core/ot_err.h gives no findings. -->
+         error. Without a define, the configuration that reaches the #error in
+         src/core/ot_err.h gives no findings, and cppcheck still analyzes
+         __GNUC__=__GNUC__;__clang__=__clang__ for every file. -->
     <check-level-exhaustive/>
     <suppressions>
         <!-- Information, not a finding: cppcheck models the C library itself
