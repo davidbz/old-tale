@@ -35,7 +35,7 @@ The first configure downloads SDL3 (pinned by SHA-256, `docs/decisions/0002-sdl3
 
 ## Build and run
 
-Every build configuration is a preset in `CMakePresets.json`. CI calls the same presets, so a CI failure reproduces locally with the same name.
+Every build configuration is a preset in `CMakePresets.json`. CI calls the same presets, so a CI failure reproduces locally with the same name. Every preset treats warnings as errors.
 
 ```sh
 cmake --preset dev && cmake --build --preset dev     # build into build/dev
@@ -46,7 +46,7 @@ build/dev/src/old-tale-sandbox                       # open the sandbox window
 | Preset | What it is for |
 |---|---|
 | `dev` | Local development: Debug, the default compiler. |
-| `linux-gcc`, `linux-clang` | CI's Linux builds, with warnings as errors. |
+| `linux-gcc`, `linux-clang` | CI's Linux builds. |
 | `windows-clang-cl`, `macos-clang` | CI's Windows and macOS builds. |
 | `asan` | Linux Clang with ASan and UBSan on our targets. |
 | `fuzz` | Linux Clang with libFuzzer, ASan, and UBSan on the fuzz targets. |
@@ -62,14 +62,15 @@ Run this before you open or update a PR:
 tools/gate.sh
 ```
 
-It runs every Linux check from CI's `ci.yml`, in the same order, and stops at the first failure:
+It runs every Linux check from CI's `ci.yml`, one after the other, and stops at the first failure:
 1. **hygiene:** `editorconfig-checker`, `shellcheck`, `actionlint`.
 2. **lint:** `tools/lint/c_lint.sh` and `tools/lint/py_lint.sh`.
 3. **build:** the `linux-gcc` and `linux-clang` presets, built and tested.
-4. **sanitizers:** the `asan` preset, tested, plus the sandbox on an Xvfb window.
-5. **fuzz:** each fuzz target for 60 seconds.
+4. **window-smoke:** the `linux-clang` sandbox opens an X11 window under Xvfb.
+5. **sanitizers:** the `asan` preset, tested, plus the sandbox on an Xvfb window.
+6. **fuzz:** each fuzz target for 60 seconds.
 
-With the builds already warm, one run took 73 seconds, 60 of them fuzzing. A first run also builds SDL3 once for each of the five presets it uses, `lint` included.
+With the builds already warm, one run took 73 seconds, 60 of them fuzzing. A first run also builds SDL3 for each of the four presets it builds.
 
 Each part also runs on its own:
 
@@ -97,7 +98,7 @@ tools/lint/guardrails.sh main HEAD                 # what the diff changes
 tools/lint/guardrails_tests.sh local main HEAD     # the tests ctest registers, base against head
 ```
 
-Both use the copies of the guardrail scripts on `main`, as CI does, so a change to the check itself is judged by the old rules.
+Both take `guardrails.py` and `CODEOWNERS` from `main`, so a change to the rules is judged by the old rules. The two shell scripts run from your working tree; CI takes those from the base branch too.
 
 ## Tests
 
@@ -115,4 +116,4 @@ Both use the copies of the guardrail scripts on `main`, as CI does, so a change 
 5. **Fill in every section of the PR template**, including the protected paths the PR changes and why.
 6. **The owner reviews and merges.** After a merge, run `gh stack sync` to rebase the rest of the stack. Never delete a merged branch with `--delete-branch`: it closes the PRs stacked above it.
 
-Nobody pushes to `main`. The `protect-main` ruleset requires a PR and a linear history, and blocks force pushes.
+Nobody pushes to `main`. The `protect-main` ruleset requires a PR, passing status checks, and a linear history, and blocks force pushes and deleting the branch.

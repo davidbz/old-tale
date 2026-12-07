@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# The full local gate: every check CI's ci.yml runs on Linux, in CI's order,
-# stopping at the first failure. Run it before opening or updating a PR.
+# The full local gate: every check CI's ci.yml runs on Linux, one after the
+# other, stopping at the first failure. Run it before opening or updating a PR.
 #
 #   hygiene      editorconfig-checker, shellcheck, actionlint
 #   lint         tools/lint/c_lint.sh, tools/lint/py_lint.sh
 #   build        the linux-gcc and linux-clang presets, built and tested
+#   window-smoke the linux-clang sandbox opens an X11 window under Xvfb
 #   sanitizers   the asan preset, tested, and the sandbox under Xvfb
 #   fuzz         the fuzz preset, each target for 60 s
 #
@@ -24,7 +25,7 @@ step() {
 
 step hygiene
 editorconfig-checker
-git ls-files -z --cached --others --exclude-standard '*.sh' | xargs -0 --no-run-if-empty shellcheck
+git ls-files -z '*.sh' | xargs -0 --no-run-if-empty shellcheck
 actionlint
 
 step lint
@@ -37,6 +38,13 @@ for preset in linux-gcc linux-clang; do
   cmake --build --preset "$preset"
   ctest --preset "$preset"
 done
+
+step window-smoke
+smoke="$(mktemp)"
+trap 'rm -f "$smoke"' EXIT
+SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum -s "-screen 0 1280x720x24" \
+  build/linux-clang/src/old-tale-sandbox --max-frames 120 | tee "$smoke"
+grep -q "video=x11 " "$smoke"
 
 step sanitizers
 cmake --preset asan >/dev/null
