@@ -19,7 +19,15 @@ SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum -s "-screen $XVFB_SCREEN" \
   "$build/src/old-tale-sandbox" --max-frames "$SMOKE_FRAMES" >/dev/null
 
 llvm-profdata merge -sparse -o "$build/coverage.profdata" "$profiles"/*.profraw
-mapfile -t binaries < <(find "$build/src" "$build/tests" -name CMakeFiles -prune -o -type f -perm -u+x -print | sort)
+# Only what this build runs: a binary left in $build by another branch would add code no test ran.
+mapfile -t binaries < <(
+  {
+    ctest --preset coverage --show-only=json-v1 | jq -r '.tests[].command[]' | sed 's/^-D[A-Z_]*=//'
+    echo "$PWD/$build/src/old-tale-sandbox"
+  } | grep "^$PWD/$build/" | sort -u | while read -r path; do
+    if [[ -f "$path" && -x "$path" ]]; then echo "$path"; fi
+  done
+)
 objects=("${binaries[0]}")
 for binary in "${binaries[@]:1}"; do
   objects+=(-object "$binary")
