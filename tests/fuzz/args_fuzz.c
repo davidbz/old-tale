@@ -34,8 +34,7 @@ enum {
 
 static void fail(const char *check, ot_err err, uint32_t max_frames)
 {
-	(void)fprintf(stderr, "args_fuzz: %s (returned %s, max_frames %" PRIu32 ")\n", check,
-		ot_err_str(err), max_frames);
+	(void)fprintf(stderr, "args_fuzz: %s (returned %s, max_frames %" PRIu32 ")\n", check, ot_err_str(err), max_frames);
 	abort();
 }
 
