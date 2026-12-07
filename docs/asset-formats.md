@@ -112,6 +112,8 @@ A file has exactly one `[model]` section, at least one part, and any number of m
 
 The tracer sees one layer at a time, so Python checks the rules that span layers. A layer's `ground` equals minus the z of its parent's mount point, and every `mount` named in the manifest exists.
 
+Python writes each decimal rounded half away from zero to 4 fraction digits, so `0.03125` is written `0.0313` and `-0.03125` is written `-0.0313`. Python also rejects a number that the tracer would read as out of range, and a model with more parts, materials, or points than the tracer holds.
+
 ## Running the tracer
 
 ```
