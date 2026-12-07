@@ -13,10 +13,10 @@ faction = west
 [ramp fire]
 shades = 3d0b0b 6e140c a52809 e04e06 ff8c1a ffc247 ffeb85 fffbcc
 [faction west]
-shades = 0b0f14 17222d 233447 2f4661 3a597d 446b98 4e7eb4 6791c1
+shades = 060a0e 0e1621 162233 1e2f45 263b58 2d486a 35547c 3d618f
 [faction east]
-shades = 4a311c 6b4726 8e5c2f b27138 ca864b d69d6a e2b38b eccaac
+shades = 7f5e39 987144 b08350 bc9569 c7a782 d2b99b decab5 e9dcce
 [faction west_alt]
-shades = 09090b 16161a 22222a 2f2f39 3b3b48 474757 545467 606076
+shades = 060609 0f1017 181925 202333 292c40 32364e 3b3f5c 44496a
 [faction east_alt]
-shades = 8b7e4b a69656 b5a76d c3b785 d1c69d ded6b6 eae5d0 f6f3ea
+shades = a69959 b1a66f bdb384 c8c099 d4cdae dfdbc4 ebe8d9 f6f5ee
