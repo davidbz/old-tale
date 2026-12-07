@@ -134,7 +134,7 @@ Each job starts from `permissions: contents: read`. Every Action is pinned to a 
 The workflow runs the base branch's copies of `guardrails.sh`, `guardrails.py`, and `CODEOWNERS`, so a PR's changes to those files don't judge the PR itself. One limit remains: GitHub runs a PR's own copy of `guardrails.yml`, so a PR can edit the workflow file itself. Every change under `.github/` is a protected path that the check flags for your review. The job fetches full history to compare against the base, and reads the PR's labels live, not from the event.
 
 Known limits of the text-based rules, for PR 12 to close where it can:
-- A test registration wrapped in `if(FALSE)`, or a shortened `foreach` list, still passes. PR 12 compares the test names from `ctest --show-only=json-v1` on the base and the head.
+- A test registration wrapped in `if(FALSE)`, or a shortened `foreach` list, still passes. PR 12b compares the test names from `ctest --show-only=json-v1` on the base and the head.
 - A changed `PASS_REGULAR_EXPRESSION`, and a corpus file emptied rather than deleted, still pass.
 - A file moved within `tests/` reads as a deletion, a false positive that the label covers.
 
@@ -147,6 +147,8 @@ The check fails the PR, unless the PR has the `approved-exception` label, when i
 - **Lint configs.** It removes a check from `.clang-tidy`, adds a `-check` exclusion, or removes a `WarningsAsErrors` entry. It adds an ignore or a per-file ignore in `ruff.toml`, or loosens a setting in `mypy.ini`.
 - **CI.** It removes a job, adds `continue-on-error`, or removes an entry from an OS matrix.
 - **Performance.** It lowers a value in a performance threshold file. The rule is ready in M0, and the file arrives in M3.
+
+PR 12 compares structure, not text, where it can: `tomllib` for `ruff.toml`, `configparser` for `mypy.ini`, the `Checks` list of `.clang-tidy`, the job ids of each workflow, and the sorted numbers of each timeout. Every parse is a plain loop or a bounded regex, and a test runs each rule on large hostile input, so a PR can't make the check hang.
 
 The check never fails on a change to a protected path alone. It writes a warning annotation for each protected path in the PR, using the base branch's `CODEOWNERS`.
 

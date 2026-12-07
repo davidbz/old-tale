@@ -6,6 +6,7 @@ Every way past the check that a review found has a test here.
 import contextlib
 import io
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -123,6 +124,152 @@ class TestsRuleTest(unittest.TestCase):
         )
         expected = ["tests:1", "tests:2", "tests:3"]
         self.assertEqual(rules("tests/CMakeLists.txt", "", head), expected)
+
+
+class TimeoutsTest(unittest.TestCase):
+    def test_lowered_numbers_are_reported(self) -> None:
+        cases = [
+            (".github/workflows/ci.yml", "    timeout-minutes: 20\n", "    timeout-minutes: 5\n"),
+            (".github/workflows/weekly.yml", "run-fuzzers.sh 300\n", "run-fuzzers.sh 30\n"),
+            ("CMakePresets.json", '"timeout": 60\n', '"timeout": 5\n'),
+            ("tests/CMakeLists.txt", "PROPERTIES TIMEOUT 30\n", "PROPERTIES TIMEOUT 3\n"),
+            ("tests/e2e/move.scn", "wait_until x timeout 400\n", "wait_until x timeout 40\n"),
+            ("tests/perf/thresholds.tbl", "max_tick_ms = 5\n", "max_tick_ms = 4\n"),
+        ]
+        for path, base, head in cases:
+            self.assertEqual(rules(path, base, head), ["timeouts:1"], path)
+
+    def test_raised_or_reordered_numbers_pass(self) -> None:
+        base = "  timeout-minutes: 10\n  timeout-minutes: 20\n"
+        head = "  timeout-minutes: 30\n  timeout-minutes: 10\n"
+        self.assertEqual(rules(".github/workflows/ci.yml", base, head), [])
+
+    def test_a_removed_timeout_is_reported(self) -> None:
+        base = '"timeout": 60\n"timeout": 60\n'
+        self.assertEqual(rules("CMakePresets.json", base, '"timeout": 60\n'), ["timeouts:1"])
+
+
+class WarningsTest(unittest.TestCase):
+    def test_removed_flags_and_sanitizers_are_reported(self) -> None:
+        base = "set(F -Wall -Wconversion -Werror /WX -fsanitize=address,undefined)\n"
+        head = "set(F -Wall -fsanitize=address)\n"
+        found = [f.message for f in check([Change("cmake/warnings.cmake", base, head)])]
+        for gone in ("-Wconversion", "-Werror", "/WX", "-fsanitize=undefined"):
+            self.assertTrue(any(gone in m for m in found), gone)
+
+    def test_a_new_wno_flag_anywhere_in_cmake_is_reported(self) -> None:
+        head = "target_compile_options(t PRIVATE -Wno-conversion)\n"
+        self.assertEqual(rules("src/CMakeLists.txt", "", head), ["warnings:1"])
+
+    def test_a_flag_only_in_a_comment_is_still_removed(self) -> None:
+        base = "set(F -Wshadow)\n"
+        head = "set(F)  # -Wshadow\n"
+        self.assertEqual(rules("cmake/warnings.cmake", base, head), ["warnings:1"])
+
+    def test_moving_flags_passes(self) -> None:
+        base = "set(F -Wall -Wshadow)\n"
+        head = "set(F\n  -Wshadow\n  -Wall\n)\n"
+        self.assertEqual(rules("cmake/warnings.cmake", base, head), [])
+
+
+TIDY = "Checks: >\n  -*,\n  bugprone-*,\n  readability-*\n\nWarningsAsErrors: '*'\n"
+
+
+class LintConfigTest(unittest.TestCase):
+    def test_loosened_clang_tidy_is_reported(self) -> None:
+        less = TIDY.replace("  bugprone-*,\n", "")
+        self.assertEqual(rules(".clang-tidy", TIDY, less), ["lint-config:1"])
+        excluded = TIDY.replace("readability-*", "readability-*,\n  -readability-magic-numbers")
+        self.assertEqual(rules(".clang-tidy", TIDY, excluded), ["lint-config:1"])
+        softer = TIDY.replace("'*'", "''")
+        self.assertEqual(rules("src/.clang-tidy", TIDY, softer), ["lint-config:1"])
+
+    def test_loosened_ruff_is_reported(self) -> None:
+        base = '[lint]\nselect = ["E", "S"]\n'
+        self.assertEqual(rules("ruff.toml", base, '[lint]\nselect = ["E"]\n'), ["lint-config:1"])
+        ignored = base + 'ignore = ["S603"]\n[lint.per-file-ignores]\n"t/*" = ["E501"]\n'
+        self.assertEqual(rules("ruff.toml", base, ignored), ["lint-config:1"] * 2)
+
+    def test_loosened_mypy_is_reported(self) -> None:
+        base = "[mypy]\nstrict = True\n"
+        self.assertEqual(rules("mypy.ini", base, "[mypy]\nstrict = False\n"), ["lint-config:1"])
+        loose = base + "\n[mypy-tools.*]\nignore_errors = True\n"
+        self.assertEqual(rules("mypy.ini", base, loose), ["lint-config:1"])
+
+    def test_loosened_cppcheck_and_editorconfig_are_reported(self) -> None:
+        base = "<suppressions><suppression>a</suppression></suppressions>"
+        head = base.replace("</suppressions>", "<suppression>b</suppression></suppressions>")
+        self.assertEqual(rules(".cppcheck", base, head), ["lint-config:1"])
+        self.assertEqual(
+            rules(".editorconfig", "[*]\n", "[*]\ncharset = unset\n"), ["lint-config:1"]
+        )
+
+    def test_tightening_passes(self) -> None:
+        more = TIDY.replace("readability-*", "readability-*,\n  misc-*")
+        self.assertEqual(rules(".clang-tidy", TIDY, more), [])
+        stricter = '[lint]\nselect = ["E", "S", "B"]\n'
+        self.assertEqual(rules("ruff.toml", '[lint]\nselect = ["E", "S"]\n', stricter), [])
+
+
+# A small workflow, built from lines so its YAML indentation stays explicit.
+WORKFLOW = "".join(
+    line + "\n"
+    for line in (
+        "on: pull_request",
+        "jobs:",
+        "  build:",
+        "    strategy:",
+        "      matrix:",
+        "        include:",
+        "          - { os: linux }",
+        "          - { os: windows }",
+        "    steps:",
+        "      - run: make",
+        "  lint:",
+        "    steps:",
+        "      - run: lint",
+    )
+)
+
+
+class CiTest(unittest.TestCase):
+    PATH = ".github/workflows/ci.yml"
+
+    def test_removed_job_and_matrix_entry_are_reported(self) -> None:
+        no_lint = WORKFLOW.split("  lint:", 1)[0]
+        self.assertEqual(rules(self.PATH, WORKFLOW, no_lint), ["ci:1"])
+        no_windows = WORKFLOW.replace("          - { os: windows }\n", "")
+        self.assertEqual(rules(self.PATH, WORKFLOW, no_windows), ["ci:1"])
+
+    def test_non_blocking_jobs_and_steps_are_reported(self) -> None:
+        head = WORKFLOW.replace(
+            "      - run: make", "      - run: make\n        continue-on-error: true"
+        )
+        self.assertEqual(rules(self.PATH, WORKFLOW, head), ["ci:11"])
+        off = WORKFLOW.replace("  lint:\n", "  lint:\n    if: false\n")
+        self.assertEqual(rules(self.PATH, WORKFLOW, off), ["ci:12"])
+
+    def test_a_deleted_workflow_is_reported(self) -> None:
+        self.assertEqual(rules(self.PATH, WORKFLOW, None), ["ci:1"])
+
+    def test_adding_a_job_passes(self) -> None:
+        self.assertEqual(rules(self.PATH, WORKFLOW, WORKFLOW + "  docs:\n    steps: []\n"), [])
+
+
+class AdversarialInputTest(unittest.TestCase):
+    def test_every_rule_is_fast_on_large_hostile_input(self) -> None:
+        # A rule with a backtracking regex could be made to hang the check.
+        hostile = ("Checks: " + "a," * 5000 + "\n" + " \t" * 5000 + "#[[" * 2000) * 3
+        start = time.monotonic()
+        for path in (
+            ".clang-tidy",
+            "ruff.toml.txt",
+            "tests/CMakeLists.txt",
+            "src/core/a.c",
+            "a.yml",
+        ):
+            check([Change(path, hostile, hostile + "x")])
+        self.assertLess(time.monotonic() - start, 5.0)
 
 
 class CodeownersTest(unittest.TestCase):

@@ -19,11 +19,13 @@ Output is GitHub workflow annotations. Exits 1 on any error, 2 on bad usage.
 """
 
 import argparse
+import configparser
 import io
 import json
 import re
 import sys
 import tokenize
+import tomllib
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -173,7 +175,212 @@ def tests(change: Change) -> list[Finding]:
     return findings
 
 
-RULES: tuple[Rule, ...] = (suppressions, tests)
+# --- Timeouts, durations, and thresholds --------------------------------------
+# Each entry: (which files, the number to watch). A file's numbers are compared
+# in sorted order, so lowering any one of them is a finding; a change that only
+# reorders or raises them is not.
+NUMBERS: tuple[tuple[re.Pattern[str], re.Pattern[str], str], ...] = (
+    (
+        re.compile(r"^\.github/workflows/.*\.ya?ml$"),
+        re.compile(r"timeout-minutes:\s*(\d+)"),
+        "timeout-minutes",
+    ),
+    (
+        re.compile(r"^\.github/workflows/.*\.ya?ml$"),
+        re.compile(r"run-fuzzers\.sh\s+(\d+)"),
+        "fuzz duration",
+    ),
+    (
+        re.compile(r"(^|/)CMakePresets\.json$"),
+        re.compile(r'"timeout"\s*:\s*(\d+)'),
+        "ctest timeout",
+    ),
+    (
+        re.compile(r"(^|/)(CMakeLists\.txt|.*\.cmake)$"),
+        re.compile(r"\bTIMEOUT\s+(\d+)"),
+        "test TIMEOUT",
+    ),
+    (re.compile(r"^tests/e2e/.*\.scn$"), re.compile(r"\btimeout\s+(\d+)"), "scenario timeout"),
+    (re.compile(r"(^|/)[^/]*threshold[^/]*$"), re.compile(r"=\s*(\d+(?:\.\d+)?)"), "threshold"),
+)
+
+
+def lowered_numbers(change: Change) -> list[Finding]:
+    """A lowered timeout, fuzz duration, or performance threshold."""
+    if change.base is None or change.head is None:
+        return []
+    findings: list[Finding] = []
+    for files, number, what in NUMBERS:
+        if not files.search(change.path):
+            continue
+        before = sorted(float(m.group(1)) for m in number.finditer(change.base))
+        after = sorted(float(m.group(1)) for m in number.finditer(change.head))
+        if len(before) != len(after):
+            if len(after) < len(before):
+                findings.append(Finding("timeouts", change.path, 1, f"removes a {what}"))
+            continue
+        if any(a < b for a, b in zip(after, before, strict=True)):
+            findings.append(Finding("timeouts", change.path, 1, f"lowers a {what}"))
+    return findings
+
+
+# --- Compiler warnings and sanitizers ------------------------------------------
+WARNING_FLAG = re.compile(r"(?:/clang:)?-W[\w=+-]+|/W[X\d]|/WX")
+SANITIZER = re.compile(r"-f(?:no-)?sanitize(?:-recover)?=([\w,-]+)")
+CMAKE_FILES = re.compile(r"(^|/)(CMakeLists\.txt|.*\.cmake|CMakePresets\.json)$")
+
+
+def _sanitizers(text: str) -> set[str]:
+    return {
+        f"{m.group(0).split('=')[0]}={v}"
+        for m in SANITIZER.finditer(text)
+        for v in m.group(1).split(",")
+    }
+
+
+def warnings(change: Change) -> list[Finding]:
+    """A flag removed from cmake/warnings.cmake, a new -Wno- flag, or a sanitizer removed."""
+    if not CMAKE_FILES.search(change.path) or change.base is None:
+        return []
+    head = CMAKE_COMMENT.sub("", change.head or "")
+    base = CMAKE_COMMENT.sub("", change.base)
+    findings: list[Finding] = []
+    if change.path == "cmake/warnings.cmake":
+        removed = set(WARNING_FLAG.findall(base)) - set(WARNING_FLAG.findall(head))
+        findings += [
+            Finding("warnings", change.path, 1, f"removes {flag}") for flag in sorted(removed)
+        ]
+    added_no = {f for f in WARNING_FLAG.findall(head) if "-Wno-" in f} - set(
+        WARNING_FLAG.findall(base)
+    )
+    findings += [Finding("warnings", change.path, 1, f"adds {flag}") for flag in sorted(added_no)]
+    removed_san = _sanitizers(base) - _sanitizers(head)
+    findings += [Finding("warnings", change.path, 1, f"removes {s}") for s in sorted(removed_san)]
+    return findings
+
+
+# --- Lint configs --------------------------------------------------------------
+def _tidy_checks(text: str) -> tuple[set[str], set[str]]:
+    """Returns the (enabled, excluded) check globs of a .clang-tidy Checks list.
+
+    Reads line by line: the Checks: line, then its indented continuation lines.
+    A plain loop, so no input can make it backtrack.
+    """
+    parts: list[str] = []
+    collecting = False
+    for line in text.splitlines():
+        if line.startswith("Checks:"):
+            collecting = True
+            parts.append(line.removeprefix("Checks:"))
+            continue
+        if collecting and line[:1] in (" ", "\t"):
+            parts.append(line)
+            continue
+        collecting = False
+    words = re.split(r"[,\s]+", " ".join(parts))
+    names = [w.strip("'\"") for w in words if w.strip("'\">|-")]
+    return {n for n in names if not n.startswith("-")}, {n[1:] for n in names if n.startswith("-")}
+
+
+def _tidy_errors(text: str) -> str:
+    match = re.search(r"^WarningsAsErrors:\s*['\"]?([^'\"\n]*)", text, re.MULTILINE)
+    return match.group(1).strip() if match else ""
+
+
+def _ruff(text: str) -> dict[str, set[str]]:
+    data = tomllib.loads(text)
+    lint = data.get("lint", {})
+
+    def codes(key: str) -> set[str]:
+        return {str(c) for c in lint.get(key, [])} | {str(c) for c in data.get(key, [])}
+
+    ignores = codes("ignore") | codes("extend-ignore")
+    per_file = lint.get("per-file-ignores", {}) | data.get("per-file-ignores", {})
+    ignores |= {f"{glob}:{c}" for glob, cs in per_file.items() for c in cs}
+    return {"select": codes("select") | codes("extend-select"), "ignore": ignores}
+
+
+MYPY_REQUIRED = ("strict", "warn_unreachable", "extra_checks")
+MYPY_LOOSE = ("ignore_errors", "ignore_missing_imports", "disable_error_code", "follow_imports")
+
+
+def _mypy(text: str) -> dict[str, str]:
+    parser = configparser.ConfigParser()
+    parser.read_string(text)
+    return {
+        f"[{section}] {key}": value
+        for section in parser.sections()
+        for key, value in parser[section].items()
+    }
+
+
+def lint_configs(change: Change) -> list[Finding]:
+    """A loosened .clang-tidy, ruff.toml, mypy.ini, .cppcheck, or .editorconfig."""
+    if change.base is None:
+        return []
+    head = change.head or ""
+    name = Path(change.path).name
+    found: list[str] = []
+    if name == ".clang-tidy":
+        on_before, off_before = _tidy_checks(change.base)
+        on_after, off_after = _tidy_checks(head)
+        found += [f"stops enabling {c}" for c in sorted(on_before - on_after)]
+        found += [f"excludes {c}" for c in sorted(off_after - off_before)]
+        if _tidy_errors(change.base) != _tidy_errors(head):
+            found.append("changes WarningsAsErrors")
+    elif name == "ruff.toml":
+        before, after = _ruff(change.base), _ruff(head)
+        found += [f"stops selecting {c}" for c in sorted(before["select"] - after["select"])]
+        found += [f"ignores {c}" for c in sorted(after["ignore"] - before["ignore"])]
+    elif name == "mypy.ini":
+        mypy_before, mypy_after = _mypy(change.base), _mypy(head)
+        for key, value in mypy_before.items():
+            kept = mypy_after.get(key, "").lower() == "true"
+            if key.endswith(MYPY_REQUIRED) and value.lower() == "true" and not kept:
+                found.append(f"turns off {key}")
+        added = sorted(set(mypy_after) - set(mypy_before))
+        found += [f"sets {key}" for key in added if key.endswith(MYPY_LOOSE)]
+    elif name == ".cppcheck":
+        for tag in ("suppression", "path"):
+            if head.count(f"<{tag}") > change.base.count(f"<{tag}"):
+                found.append(f"adds a <{tag}> entry")
+    elif name == ".editorconfig" and head.count("unset") > change.base.count("unset"):
+        found.append("unsets a rule")
+    return [Finding("lint-config", change.path, 1, text) for text in found]
+
+
+# --- CI workflows --------------------------------------------------------------
+WORKFLOW = re.compile(r"^\.github/workflows/.*\.ya?ml$")
+JOB_ID = re.compile(r"^  ([\w-]+):\s*$", re.MULTILINE)
+MATRIX_ENTRY = re.compile(r"^\s*- \{", re.MULTILINE)
+DISABLED = re.compile(r"continue-on-error:\s*true|if:\s*\$?\{?\{?\s*false\b")
+
+
+def _jobs(text: str) -> set[str]:
+    _, found, body = text.partition("\njobs:")
+    return set(JOB_ID.findall(body)) if found else set()
+
+
+def ci(change: Change) -> list[Finding]:
+    """A workflow or job removed, a matrix entry removed, or a job or step made non-blocking."""
+    if not WORKFLOW.search(change.path) or change.base is None:
+        return []
+    if change.head is None:
+        return [Finding("ci", change.path, 1, "deletes a workflow")]
+    findings = [
+        Finding("ci", change.path, 1, f"removes job {job}")
+        for job in sorted(_jobs(change.base) - _jobs(change.head))
+    ]
+    if len(MATRIX_ENTRY.findall(change.head)) < len(MATRIX_ENTRY.findall(change.base)):
+        findings.append(Finding("ci", change.path, 1, "removes a matrix entry"))
+    findings += [
+        Finding("ci", change.path, line, f"makes a job or step non-blocking: {text}")
+        for line, text in _added_lines(change, DISABLED)
+    ]
+    return findings
+
+
+RULES: tuple[Rule, ...] = (suppressions, tests, lowered_numbers, warnings, lint_configs, ci)
 
 
 def codeowners_patterns(text: str) -> list[re.Pattern[str]]:
