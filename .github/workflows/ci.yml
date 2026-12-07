@@ -50,13 +50,7 @@ jobs:
           persist-credentials: false
 
       - name: Install Ninja and SDL3 build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
-            libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
-            libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libdrm-dev \
-            libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev
+        run: bash .github/scripts/install-linux-build-deps.sh
 
       # The key changes with the pinned version, so a version bump rebuilds it.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -92,6 +86,25 @@ jobs:
         if: ${{ !cancelled() }}
         run: tools/lint/py_lint.sh
 
+  # ASan and UBSan on our own targets (cmake/sanitizers.cmake); SDL3 is not
+  # instrumented. Any finding fails the test that hits it.
+  sanitizers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Ninja and SDL3 build dependencies
+        run: bash .github/scripts/install-linux-build-deps.sh
+
+      - name: build
+        run: cmake --preset asan && cmake --build --preset asan
+
+      - name: ctest
+        run: ctest --preset asan
+
   build:
     name: build (${{ matrix.preset }})
     runs-on: ${{ matrix.os }}
@@ -115,13 +128,7 @@ jobs:
       # Ninja, plus the X11, Wayland, and audio headers SDL3 builds against.
       - name: Install Ninja and SDL3 build dependencies
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
-            libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
-            libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libdrm-dev \
-            libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev
+        run: bash .github/scripts/install-linux-build-deps.sh
 
       - name: Install Ninja
         if: runner.os == 'macOS'

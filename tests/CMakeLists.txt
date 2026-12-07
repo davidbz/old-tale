@@ -36,7 +36,7 @@ endforeach()
 # error and not a warning: [-Werror=unused-result] on GCC,
 # [-Werror,-Wunused-result] on Clang and clang-cl.
 add_executable(compile_fail_ignores_result EXCLUDE_FROM_ALL compile_fail/ignores_result.c)
-ot_set_warnings(compile_fail_ignores_result)
+ot_configure_target(compile_fail_ignores_result)
 target_link_libraries(compile_fail_ignores_result PRIVATE ot_core)
 add_test(NAME ot_must_use_rejects_ignored_result
   COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --config $<CONFIG> --target compile_fail_ignores_result
