@@ -42,6 +42,12 @@ mapfile -t source_files < <(git ls-files '*.c' | grep -v '^tests/compile_fail/')
 echo "== clang-format"
 clang-format --dry-run --Werror "${format_files[@]}"
 
+# Banned functions, simulation rules, NOLINT reasons, module prefixes, and
+# discarded OT_MUST_USE results (docs/decisions/0005-c-rules-lint.md).
+echo "== C rules"
+mapfile -t rule_files < <(printf '%s\n' "${format_files[@]}" | grep -v '^tests/compile_fail/')
+python3 tools/lint/c_rules.py "${rule_files[@]}"
+
 echo "== configure (preset lint)"
 cmake --preset lint >/dev/null
 
