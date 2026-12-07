@@ -91,6 +91,7 @@ class Problem(Enum):
     NUMBER = "has a frame time, cell size, or loop out of range"
     FRAMES = "has a frame count that differs from its animation's frame_ms"
     POINT_KIND = "has a point kind outside mount, muzzle, fire, and smoke"
+    DUPLICATE = "is a second item with the same name"
 
 
 class Filter(IntEnum):
