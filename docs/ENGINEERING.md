@@ -76,8 +76,7 @@ Each part also runs on its own:
 
 ```sh
 tools/lint/c_lint.sh       # clang-format, C rules, module prefixes, clang-tidy, cppcheck, analyze-build
-tools/lint/py_lint.sh      # ruff, ruff format, mypy --strict, the lint tools' own tests
-cmake --build --preset dev --target lint   # both of the above
+tools/lint/py_lint.sh      # ruff, ruff format, mypy --strict, the tools' own tests
 ```
 
 To fix formatting, run `clang-format -i` on the file, or `.venv/bin/ruff format` for Python.

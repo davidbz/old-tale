@@ -41,7 +41,6 @@ cmake/
 	warnings.cmake             ot_set_warnings(target), per compiler
 	sdl3.cmake                 pinned SDL3 fetch, see ADR 0002
 	fuzz.cmake                 ot_add_fuzz_target()
-	lint.cmake                 the lint target, which runs every linter
 src/
 	core/ot_err.h, ot_err.c    error enum, OT_MUST_USE, ot_err_str()
 	platform/args.h, args.c    command-line parser
@@ -148,11 +147,11 @@ Known limits of the text-based rules, for PR 12 to close where it can:
 The check fails the PR, unless the PR has the `approved-exception` label, when it does any of these:
 
 - **Suppressions.** It adds `NOLINT`, `cppcheck-suppress`, `# noqa`, `# type: ignore`, `# shellcheck disable`, or a `#pragma GCC diagnostic` or `#pragma clang diagnostic` line.
-- **Tests.** It deletes a file under `tests/`. It removes an `ot_add_test()`, `ot_add_fuzz_target()`, or `add_test()` call. It adds `DISABLED`, `WILL_FAIL`, or `SKIP_RETURN_CODE` to a test property.
+- **Tests.** It deletes a file under `tests/`. The test-list jobs compare what `ctest` registers, which covers removed, disabled, and weakened tests and lowered timeouts. They replaced the text rules for test registrations and timeouts after M0.
 - **Check configs.** It changes a check config at all, tightening included: `.clang-tidy`, `.cppcheck`, `.editorconfig`, ruff and mypy configs at any depth, `cmake/warnings.cmake`, `cmake/sanitizers.cmake`, `cmake/fuzz.cmake`, `CMakePresets.json`, `tools/requirements-lint.txt`, `tools/lint/`, `.github/scripts/`, and threshold files.
 - **Workflows.** It removes or edits a line of a workflow, keyed by its job, or adds a line that can switch a check off (`if:`, `continue-on-error:`, a path or branch filter, a matrix `exclude:`).
 - **Warnings in other CMake files.** It adds `-Wno-`, `-w`, `-fno-sanitize`, or `-fsanitize-recover`, edits `OT_WARNINGS`/`OT_SANITIZE` through `$<...>` or a list operation, or drops an `ot_configure_target()` call.
-- **Test timeouts.** It lowers or removes a test `TIMEOUT` or an E2E scenario timeout.
+- **E2E timeouts.** A rule for lowered scenario timeouts arrives with the first `tests/e2e/*.scn` in M2. Until then there is nothing for it to check.
 
 The owner chose "any change" for configs and workflows after a review of PR 12 got eleven kinds of loosening past rules that tried to spot only weakening. Replayed over the first 20 merged PRs, the rules would have asked for the label on 14, all of them CI, lint, or build configuration work, which M0 is mostly made of.
 

@@ -144,46 +144,14 @@ def suppressions(change: Change) -> list[Finding]:
     ]
 
 
-# CMake command names are case-insensitive.
-TEST_CALL = re.compile(
-    r"\b(ot_add_test|ot_add_failing_test|ot_add_fuzz_target|add_test|add_subdirectory)"
-    r"\s*\(\s*(?:NAME\s+)?([\w${}./-]+)",
-    re.IGNORECASE,
-)
-TEST_SKIP = re.compile(r"\b(DISABLED|WILL_FAIL|SKIP_RETURN_CODE|SKIP_REGULAR_EXPRESSION)\b")
 CMAKE_COMMENT = re.compile(r"#\[(=*)\[.*?\]\1\]|#[^\n]*", re.DOTALL)
 
 
-def _registered_tests(text: str | None) -> set[str]:
-    """Returns the test registrations and add_subdirectory calls in CMake code.
-
-    Comments are stripped first, so a commented-out registration counts as removed.
-    """
-    code = CMAKE_COMMENT.sub("", text or "")
-    # Keyed by test name, so moving a test from add_test to ot_add_test is not
-    # a removal. Folders are keyed apart from tests.
-    return {
-        f"folder {m.group(2)}" if m.group(1).lower() == "add_subdirectory" else f"test {m.group(2)}"
-        for m in TEST_CALL.finditer(code)
-    }
-
-
 def tests(change: Change) -> list[Finding]:
-    """A deleted file under tests/, a test or test folder no longer registered,
-    or a test set to skip or fail."""
-    findings: list[Finding] = []
+    """A deleted file under tests/. guardrails_tests.sh compares what ctest registers."""
     if change.path.startswith("tests/") and change.base is not None and change.head is None:
-        findings.append(Finding("tests", change.path, 1, "deletes a file under tests/"))
-    if change.path.endswith(("CMakeLists.txt", ".cmake")):
-        removed = sorted(_registered_tests(change.base) - _registered_tests(change.head))
-        findings.extend(
-            Finding("tests", change.path, 1, f"no longer registers {name}") for name in removed
-        )
-        for line, text in _added_lines(change, TEST_SKIP):
-            findings.append(
-                Finding("tests", change.path, line, f"marks a test to skip or fail: {text}")
-            )
-    return findings
+        return [Finding("tests", change.path, 1, "deletes a file under tests/")]
+    return []
 
 
 # --- Check configs -------------------------------------------------------------
@@ -333,28 +301,6 @@ def cmake_warnings(change: Change) -> list[Finding]:
     return findings
 
 
-# --- Test timeouts -----------------------------------------------------------------
-# Workflow and preset timeouts are covered above. Test TIMEOUT properties and
-# E2E scenario timeouts are compared per file in sorted order.
-TIMEOUTS: tuple[tuple[re.Pattern[str], re.Pattern[str]], ...] = (
-    (CMAKE_FILES, re.compile(r"\bTIMEOUT\s+(\d+)", re.IGNORECASE)),
-    (re.compile(r"^tests/e2e/.*\.scn$"), re.compile(r"\btimeout\s+(\d+)")),
-)
-
-
-def test_timeouts(change: Change) -> list[Finding]:
-    """A lowered or removed test TIMEOUT or scenario timeout."""
-    findings: list[Finding] = []
-    for files, number in TIMEOUTS:
-        if not files.search(change.path) or change.base is None:
-            continue
-        before = sorted(int(m.group(1)) for m in number.finditer(change.base))
-        after = sorted(int(m.group(1)) for m in number.finditer(change.head or ""))
-        if len(after) < len(before) or any(a < b for a, b in zip(after, before, strict=False)):
-            findings.append(Finding("timeouts", change.path, 1, "lowers or removes a test timeout"))
-    return findings
-
-
 # --- Test lists ------------------------------------------------------------------
 # The tests CMake really registers, from `ctest --show-only=json-v1` on the
 # base and the head (tools/lint/guardrails_tests.sh). This sees what text
@@ -434,7 +380,6 @@ RULES: tuple[Rule, ...] = (
     check_configs,
     workflows,
     cmake_warnings,
-    test_timeouts,
 )
 
 
