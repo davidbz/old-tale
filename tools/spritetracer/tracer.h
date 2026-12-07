@@ -7,13 +7,23 @@
 #include "core/str.h"
 
 enum {
+	TRACER_MAX_PARTS = 64,
 	TRACER_MAX_MATERIALS = 32,
 	TRACER_MAX_POINTS = 32,
 	TRACER_FIRE_SHADE_MAX = 7,
 	TRACER_AXES = 3,
+	TRACER_AFFINE_COLUMNS = 4,
+	TRACER_TRANSLATION = 3,
 };
 
 extern const char k_tracer_fire_ramp[];
+
+typedef enum tracer_shape {
+	TRACER_SHAPE_BOX,
+	TRACER_SHAPE_CYLINDER,
+	TRACER_SHAPE_ELLIPSOID,
+	TRACER_SHAPE_WEDGE,
+} tracer_shape;
 
 typedef enum tracer_pattern {
 	TRACER_PATTERN_SOLID,
@@ -39,11 +49,22 @@ typedef struct tracer_vec3 {
 	double xyz[TRACER_AXES];
 } tracer_vec3;
 
+typedef struct tracer_affine {
+	double rows[TRACER_AXES][TRACER_AFFINE_COLUMNS];
+} tracer_affine;
+
 /* A fire-ramp material glows in its one fire_shade and has no weathering or
  * pattern ramp. Any other material has weathering amounts from 0 to 1, a fire
  * shade of 0, and a pattern ramp exactly when its pattern is camo. */
 typedef struct tracer_model {
 	double ground;
+
+	int32_t part_count;
+	tracer_shape part_shape[TRACER_MAX_PARTS];
+	tracer_vec3 part_half_size[TRACER_MAX_PARTS];
+	tracer_affine part_to_model[TRACER_MAX_PARTS];
+	tracer_affine part_from_model[TRACER_MAX_PARTS];
+	int32_t part_material[TRACER_MAX_PARTS];
 
 	int32_t material_count;
 	core_str material_ramp[TRACER_MAX_MATERIALS];
@@ -59,11 +80,10 @@ typedef struct tracer_model {
 	tracer_vec3 point_at[TRACER_MAX_POINTS];
 } tracer_model;
 
-/* Reads the [model], [material], and [point] sections of a model file
- * (docs/asset-formats.md). Names are views into text, so text must outlive
- * out. On failure, out is untouched and *error_line is the 1-based line at
- * fault, or 1 when the file lacks its [model] section. On success,
- * *error_line is untouched. */
+/* Reads a model file (docs/asset-formats.md). Names are views into text, so
+ * text must outlive out. On failure, out is untouched and *error_line is the
+ * 1-based line at fault, or 1 when the file lacks its [model] section or a
+ * part. On success, *error_line is untouched. */
 OT_MUST_USE ot_err tracer_model_load(const char *text, int32_t len, tracer_model *out, int32_t *error_line);
 
 #endif

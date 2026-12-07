@@ -21,8 +21,15 @@ static const char *const k_material_keys[] = {
 	"scorch",
 	"shade",
 };
+static const char *const k_part_keys[] = { "shape", "size", "transform", "material" };
 static const char *const k_point_keys[] = { "kind", "at" };
 
+static const char *const k_shapes[] = {
+	[TRACER_SHAPE_BOX] = "box",
+	[TRACER_SHAPE_CYLINDER] = "cylinder",
+	[TRACER_SHAPE_ELLIPSOID] = "ellipsoid",
+	[TRACER_SHAPE_WEDGE] = "wedge",
+};
 static const char *const k_patterns[] = {
 	[TRACER_PATTERN_SOLID] = "solid",
 	[TRACER_PATTERN_CAMO] = "camo",
@@ -42,13 +49,16 @@ static const char *const k_point_kinds[] = {
 };
 
 const char k_tracer_fire_ramp[] = "fire";
+static const double k_half = 0.5;
 
 enum {
 	MODEL_VERSION = 1,
 	SEED_MAX = INT32_MAX,
 	AMOUNT_MAX = CORE_TBL_DECIMAL_SCALE,
+	ROTATION_ENTRY_MAX = CORE_TBL_DECIMAL_SCALE,
+	TRANSFORM_VALUES = TRACER_AXES * TRACER_AFFINE_COLUMNS,
 	WHOLE_FILE_LINE = 1,
-	LARGEST_MODEL_SECTIONS = 1 + TRACER_MAX_MATERIALS + TRACER_MAX_POINTS,
+	LARGEST_MODEL_SECTIONS = 1 + TRACER_MAX_PARTS + TRACER_MAX_MATERIALS + TRACER_MAX_POINTS,
 	TABLE_SECTIONS = LARGEST_MODEL_SECTIONS + 1,
 	TABLE_FIELDS = TABLE_SECTIONS * COUNT(k_material_keys),
 };
@@ -288,6 +298,130 @@ static OT_MUST_USE ot_err load_material(loader *l, const core_tbl_section *secti
 	return OT_OK;
 }
 
+static OT_MUST_USE ot_err load_half_size(loader *l, const core_tbl_section *section, tracer_vec3 *out)
+{
+	int64_t size[TRACER_AXES];
+	const ot_err err = read_decimals(l, section, "size", size, TRACER_AXES);
+	if (err != OT_OK) {
+		return err;
+	}
+	for (int32_t axis = 0; axis < TRACER_AXES; axis++) {
+		if (size[axis] <= 0) {
+			return OT_ERR_MODEL_RANGE;
+		}
+		out->xyz[axis] = from_decimal(size[axis]) * k_half;
+	}
+	return OT_OK;
+}
+
+static int64_t entry(const int64_t *transform, int32_t row, int32_t col)
+{
+	return transform[(row * TRACER_AFFINE_COLUMNS) + col];
+}
+
+static int64_t adjugate(const int64_t *transform, int32_t row, int32_t col)
+{
+	const int32_t minor_row1 = (col + 1) % TRACER_AXES;
+	const int32_t minor_row2 = (col + TRACER_AXES - 1) % TRACER_AXES;
+	const int32_t minor_col1 = (row + 1) % TRACER_AXES;
+	const int32_t minor_col2 = (row + TRACER_AXES - 1) % TRACER_AXES;
+	return (entry(transform, minor_row1, minor_col1) * entry(transform, minor_row2, minor_col2)) -
+		(entry(transform, minor_row1, minor_col2) * entry(transform, minor_row2, minor_col1));
+}
+
+static void invert(const int64_t *transform, int64_t det, const tracer_affine *to_model, tracer_affine *from_model)
+{
+	for (int32_t row = 0; row < TRACER_AXES; row++) {
+		double translation = 0.0;
+		for (int32_t col = 0; col < TRACER_AXES; col++) {
+			const double inverse_entry = (double)(adjugate(transform, row, col) * CORE_TBL_DECIMAL_SCALE) / (double)det;
+			from_model->rows[row][col] = inverse_entry;
+			translation -= inverse_entry * to_model->rows[col][TRACER_TRANSLATION];
+		}
+		from_model->rows[row][TRACER_TRANSLATION] = translation;
+	}
+}
+
+static OT_MUST_USE ot_err load_transform(
+	loader *l, const core_tbl_section *section, tracer_affine *to_model, tracer_affine *from_model)
+{
+	int64_t transform[TRANSFORM_VALUES];
+	const ot_err err = read_decimals(l, section, "transform", transform, TRANSFORM_VALUES);
+	if (err != OT_OK) {
+		return err;
+	}
+	for (int32_t row = 0; row < TRACER_AXES; row++) {
+		for (int32_t col = 0; col < TRACER_AFFINE_COLUMNS; col++) {
+			const int64_t value = entry(transform, row, col);
+			to_model->rows[row][col] = from_decimal(value);
+			const bool in_rotation = (bool)(col != TRACER_TRANSLATION);
+			if (in_rotation && (value < -ROTATION_ENTRY_MAX || value > ROTATION_ENTRY_MAX)) {
+				return OT_ERR_MODEL_TRANSFORM;
+			}
+		}
+	}
+	int64_t det = 0;
+	for (int32_t i = 0; i < TRACER_AXES; i++) {
+		det += entry(transform, 0, i) * adjugate(transform, i, 0);
+	}
+	if (det <= 0) {
+		return OT_ERR_MODEL_TRANSFORM;
+	}
+	invert(transform, det, to_model, from_model);
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err find_material(loader *l, const core_tbl_section *section, int32_t *out)
+{
+	core_str name;
+	const ot_err err = read_name(l, section, "material", &name);
+	if (err != OT_OK) {
+		return err;
+	}
+	int32_t index = 0;
+	for (int32_t s = 0; s < l->tbl->section_count; s++) {
+		const core_tbl_section *other = &l->tbl->sections[s];
+		if (!core_str_eq(other->kind, "material")) {
+			continue;
+		}
+		if (core_str_same(other->name, name)) {
+			*out = index;
+			return OT_OK;
+		}
+		index++;
+	}
+	return OT_ERR_MODEL_UNKNOWN_MATERIAL;
+}
+
+static OT_MUST_USE ot_err load_part(loader *l, const core_tbl_section *section)
+{
+	tracer_model *model = l->model;
+	if (model->part_count == TRACER_MAX_PARTS) {
+		return OT_ERR_MODEL_FULL;
+	}
+	const int32_t i = model->part_count;
+	int32_t shape = 0;
+	ot_err err = read_choice(l, section, "shape", k_shapes, COUNT(k_shapes), OT_ERR_MODEL_UNKNOWN_SHAPE, &shape);
+	if (err != OT_OK) {
+		return err;
+	}
+	err = load_half_size(l, section, &model->part_half_size[i]);
+	if (err != OT_OK) {
+		return err;
+	}
+	err = load_transform(l, section, &model->part_to_model[i], &model->part_from_model[i]);
+	if (err != OT_OK) {
+		return err;
+	}
+	err = find_material(l, section, &model->part_material[i]);
+	if (err != OT_OK) {
+		return err;
+	}
+	model->part_shape[i] = (tracer_shape)shape;
+	model->part_count++;
+	return OT_OK;
+}
+
 static OT_MUST_USE ot_err load_point(loader *l, const core_tbl_section *section)
 {
 	tracer_model *model = l->model;
@@ -318,6 +452,7 @@ static OT_MUST_USE ot_err load_point(loader *l, const core_tbl_section *section)
 static const section_schema k_schemas[] = {
 	{ "model", k_model_keys, load_model, COUNT(k_model_keys), false },
 	{ "material", k_material_keys, load_material, COUNT(k_material_keys), true },
+	{ "part", k_part_keys, load_part, COUNT(k_part_keys), true },
 	{ "point", k_point_keys, load_point, COUNT(k_point_keys), true },
 };
 
@@ -381,6 +516,9 @@ static OT_MUST_USE ot_err load_sections(loader *l)
 	if (!l->has_model_section) {
 		return OT_ERR_MODEL_NO_MODEL_SECTION;
 	}
+	if (l->model->part_count == 0) {
+		return OT_ERR_MODEL_NO_PARTS;
+	}
 	return OT_OK;
 }
 
@@ -398,7 +536,7 @@ ot_err tracer_model_load(const char *text, int32_t len, tracer_model *out, int32
 	if (err != OT_OK) {
 		return err;
 	}
-	tracer_model model = { .point_count = 0 };
+	tracer_model model = { .part_count = 0 };
 	loader l = { .tbl = &tbl, .model = &model, .line = WHOLE_FILE_LINE };
 	err = load_sections(&l);
 	if (err != OT_OK) {

@@ -53,6 +53,14 @@ const char *ot_err_str(ot_err err)
 		return "OT_ERR_MODEL_UNKNOWN_PATTERN";
 	case OT_ERR_MODEL_FIRE_CAMO:
 		return "OT_ERR_MODEL_FIRE_CAMO";
+	case OT_ERR_MODEL_NO_PARTS:
+		return "OT_ERR_MODEL_NO_PARTS";
+	case OT_ERR_MODEL_UNKNOWN_SHAPE:
+		return "OT_ERR_MODEL_UNKNOWN_SHAPE";
+	case OT_ERR_MODEL_UNKNOWN_MATERIAL:
+		return "OT_ERR_MODEL_UNKNOWN_MATERIAL";
+	case OT_ERR_MODEL_TRANSFORM:
+		return "OT_ERR_MODEL_TRANSFORM";
 	}
 	abort();
 }

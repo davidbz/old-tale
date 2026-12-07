@@ -48,28 +48,7 @@ build/assets/gallery/index.html, light_tank.html
 
 `core_tbl` in `src/core/` parses a text buffer into sections and fields. Each section and field is a string view into the caller's buffer, kept in a caller-provided array, so the parser allocates nothing. It rejects a line it can't read, a duplicate section, a duplicate key in one section, a field before the first section, a NUL byte, a carriage return, and a full array, each with its own `ot_err`. Files use LF line endings only. `.gitattributes` marks `*.tbl`, `*.model`, and `*.sheet` as `text eol=lf`, so Windows checkouts keep LF. The consumer reads each value with a typed getter (integer, decimal, vector, color, or name), and an unknown key is the consumer's error. Decimals have at most four fraction digits and are read as an integer over 10⁴, so a value parses to the same number on every platform. A value too large for `int64_t` is an error.
 
-A model file looks like this:
-
-```
-[model]
-version = 1
-[material hull_paint]
-ramp = faction
-pattern = camo
-pattern_ramp = mud
-seed = 17
-[part hull]
-shape = box
-size = 4.6 2.4 1.1
-transform = 1 0 0 0  0 1 0 0  0 0 1 0.6
-material = hull_paint
-[point turret_mount]
-at = 0.2 0 1.15
-kind = mount
-[point engine_smoke]
-at = -1.8 0 1.2
-kind = smoke
-```
+`docs/asset-formats.md` gives the model file and its rules, with an example.
 
 Python flattens the part hierarchy before it writes the file, so each `transform` is in model space and the tracer has no hierarchy. A point is a named position that the tracer projects in each direction. Its `kind` is `mount` for a child layer, or `fire` or `smoke` for an emitter. The model loader rejects too many parts, a transform it can't invert, and a size of zero or less.
 
