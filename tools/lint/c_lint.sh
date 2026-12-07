@@ -77,6 +77,8 @@ echo "== clang-tidy"
 clang-tidy -p "$build" --quiet "${source_files[@]}"
 
 echo "== cppcheck"
+# A reused build dir kept results from older code, so a local run passed where CI failed.
+rm -rf "$build/cppcheck"
 mkdir -p "$build/cppcheck"
 # --force checks every preprocessor branch, #ifdef _WIN32 included.
 cppcheck --project=.cppcheck --enable=all --inconclusive --force --error-exitcode=1 --quiet \
