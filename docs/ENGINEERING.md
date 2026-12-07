@@ -107,6 +107,14 @@ Both take `guardrails.py` and `CODEOWNERS` from `main`, so a change to the rules
 - **Fuzz targets** live in `tests/fuzz/`. Their README covers adding one and turning a crash into a regression test. `ctest` replays every corpus on every OS.
 - The rules for tests are in `.claude/rules/testing.md`.
 
+## Milestone stats
+
+Each retro's Numbers table (`docs/retros/TEMPLATE.md`) comes from one command, given the milestone's first day and the day after its last, in UTC:
+
+```sh
+tools/stats/milestone_stats.sh 2026-12-06 2026-12-08
+```
+
 ## Getting a change to `main`
 
 1. **Each milestone starts with a design note**, `docs/design/MNN-title.md`. Its PR merges before any code.

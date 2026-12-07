@@ -56,9 +56,12 @@ ruff format --no-cache --check "${py_files[@]}"
 echo "== mypy --strict"
 mypy --config-file mypy.ini --no-incremental "${py_files[@]}"
 
-# The lint tools' own tests. They run here, with the pinned Python tools,
-# not in ctest: the build runners don't all have Python 3.12.
+# The lint and stats tools' own tests. They run here, with the pinned Python
+# tools, not in ctest: the build runners don't all have Python 3.12.
 echo "== lint tool tests"
 python3 -m unittest discover --start-directory tools/lint --pattern 'test_*.py'
+
+echo "== stats tool tests"
+python3 -m unittest discover --start-directory tools/stats --pattern 'test_*.py'
 
 echo "Python lint passed"

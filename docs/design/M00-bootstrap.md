@@ -16,7 +16,7 @@ These items are in scope, from the M0 row of §11:
 - A PR template, licenses, third-party notices, Dependabot, and every Action pinned to a SHA.
 - `docs/ENGINEERING.md`, and the commands section of `AGENTS.md` filled in.
 - The agent rules kept in sync. Each PR that adds a protected file or a new command updates `CLAUDE.md`, `AGENTS.md`, `.claude/rules/`, and `.github/CODEOWNERS` in the same PR. Those paths are protected, and each PR names the ones it changes.
-- `tools/stats/milestone_stats.py`, so the M0 retro has real numbers (§15).
+- `tools/stats/milestone_stats.sh` and `.py`, so the M0 retro has real numbers (§15).
 
 These items are out of scope, and the brief places each one later:
 
@@ -60,7 +60,8 @@ tools/
 	lint/guardrails.sh         gathers a PR's changes with git and runs it
 	lint/guardrails_tests.sh   compares the ctest test lists of base and head
 	lint/test_*.py             tests for the lint scripts, run by py_lint.sh
-	stats/milestone_stats.py
+	stats/milestone_stats.sh   fetches a milestone's PRs and CI runs with gh
+	stats/milestone_stats.py   computes the retro's Numbers table from them
 third_party/VERSIONS.md      SDL3 version and checksum
 docs/
 	ENGINEERING.md             build, test, lint, and the PR workflow
@@ -197,7 +198,7 @@ The stack puts CI in PR 2, so every later PR runs under the checks that already 
 
 PR 1 holds only verbatim license text, which counts as generated for the size limit.
 
-`milestone_stats.py` reads step-level results from the Actions API. The `ctest` step has the same name in every job, so the script can report a "tests" failure rate apart from the "build" failure rate (§15).
+`milestone_stats.sh` fetches the PRs and step-level CI results with `gh`, and `milestone_stats.py` computes the table from the files, without running anything. The `ctest` step has the same name in every job, so the script reports a "tests" failure rate apart from the "build" failure rate (§15). GitHub leaves a run's `pull_requests` field empty for stacked PRs, so a run belongs to the merged PR that was open on its branch when the run started. Runs of PRs closed without merging aren't counted.
 
 After the stack merges, the M0 retro goes in `docs/retros/M00.md` in its own PR.
 
