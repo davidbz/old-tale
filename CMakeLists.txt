@@ -15,7 +15,6 @@ include(cmake/warnings.cmake)
 include(cmake/fuzz.cmake)
 include(cmake/sanitizers.cmake)
 include(cmake/testing.cmake)
-include(cmake/lint.cmake)
 # Link the C runtime statically on Windows, for SDL3 and our code alike, so
 # the sandbox runs on a machine without the Visual C++ runtime DLLs.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

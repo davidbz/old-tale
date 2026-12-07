@@ -57,7 +57,7 @@ Details are in [`docs/ENGINEERING.md`](docs/ENGINEERING.md).
 cmake --preset dev && cmake --build --preset dev   # build
 ctest --preset dev                                 # tests
 tools/gate.sh                                      # the full local gate, before every PR
-cmake --build --preset dev --target lint           # all linters
+tools/lint/c_lint.sh && tools/lint/py_lint.sh      # all linters
 tools/lint/guardrails.sh main HEAD                 # preview the guardrail check
 ```
 

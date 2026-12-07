@@ -41,7 +41,6 @@ cmake/
 	warnings.cmake             ot_set_warnings(target), per compiler
 	sdl3.cmake                 pinned SDL3 fetch, see ADR 0002
 	fuzz.cmake                 ot_add_fuzz_target()
-	lint.cmake                 the lint target, which runs every linter
 src/
 	core/ot_err.h, ot_err.c    error enum, OT_MUST_USE, ot_err_str()
 	platform/args.h, args.c    command-line parser
@@ -141,6 +140,7 @@ Known limits of the text-based rules, for PR 12 to close where it can:
   - Only the `linux-clang` configuration is listed. A test hidden only on Windows, macOS, GCC, or the `asan` or `fuzz` presets isn't seen. Listing those too would multiply the runner minutes.
   - The head's CMake code can detect the listing job and register tests only there.
   - A renamed test reads as a removal, which the label covers.
+  - A test registered only under `if(WIN32)`, `if(APPLE)`, `if(OT_SANITIZE)`, or a `CONFIGURATIONS` filter isn't listed, so removing it isn't seen. No such test exists yet.
   - The scripts always come from the base branch. PR 13 removed the fallbacks that ran a PR's own copy before the check first merged.
 - A changed `PASS_REGULAR_EXPRESSION`, and a corpus file emptied rather than deleted, still pass.
 - A file moved within `tests/` reads as a deletion, a false positive that the label covers.
@@ -148,11 +148,11 @@ Known limits of the text-based rules, for PR 12 to close where it can:
 The check fails the PR, unless the PR has the `approved-exception` label, when it does any of these:
 
 - **Suppressions.** It adds `NOLINT`, `cppcheck-suppress`, `# noqa`, `# type: ignore`, `# shellcheck disable`, or a `#pragma GCC diagnostic` or `#pragma clang diagnostic` line.
-- **Tests.** It deletes a file under `tests/`. It removes an `ot_add_test()`, `ot_add_fuzz_target()`, or `add_test()` call. It adds `DISABLED`, `WILL_FAIL`, or `SKIP_RETURN_CODE` to a test property.
+- **Tests.** It deletes a file under `tests/`. The test-list jobs compare what `ctest` registers, which covers removed, disabled, and weakened tests and lowered timeouts. They replaced the text rules for test registrations and timeouts after M0.
 - **Check configs.** It changes a check config at all, tightening included: `.clang-tidy`, `.cppcheck`, `.editorconfig`, ruff and mypy configs at any depth, `cmake/warnings.cmake`, `cmake/sanitizers.cmake`, `cmake/fuzz.cmake`, `CMakePresets.json`, `tools/requirements-lint.txt`, `tools/lint/`, `.github/scripts/`, and threshold files.
 - **Workflows.** It removes or edits a line of a workflow, keyed by its job, or adds a line that can switch a check off (`if:`, `continue-on-error:`, a path or branch filter, a matrix `exclude:`).
 - **Warnings in other CMake files.** It adds `-Wno-`, `-w`, `-fno-sanitize`, or `-fsanitize-recover`, edits `OT_WARNINGS`/`OT_SANITIZE` through `$<...>` or a list operation, or drops an `ot_configure_target()` call.
-- **Test timeouts.** It lowers or removes a test `TIMEOUT` or an E2E scenario timeout.
+- **E2E timeouts.** A rule for lowered scenario timeouts arrives with the first `tests/e2e/*.scn` in M2, as BRIEF §14 requires. The M2 design note must include it.
 
 The owner chose "any change" for configs and workflows after a review of PR 12 got eleven kinds of loosening past rules that tried to spot only weakening. Replayed over the first 20 merged PRs, the rules would have asked for the label on 14, all of them CI, lint, or build configuration work, which M0 is mostly made of.
 
@@ -183,7 +183,7 @@ Each PR targets the branch below it. Sizes are changed lines, estimated before a
 | 4 | `feat(core): ot_err module` | `src/core/ot_err.*`, its unit test, the compile-fail test | ~200 | none, tests run in `build` |
 | 5 | `feat(platform): SDL3 window and argument parser` | `cmake/sdl3.cmake`, `src/platform/`, `OT_ERR_ARGS`, `OT_ERR_PLATFORM`, parser tests, artifact upload, `third_party/VERSIONS.md`, ADR 0002 | ~350 | artifact upload |
 | 6 | `ci: open the window from the CI-built binaries` | `window-smoke` job | ~100 | `window-smoke` on three operating systems |
-| 7 | `chore(lint): clang-format, clang-tidy, cppcheck, and the static analyzer` | `.clang-format`, `.clang-tidy` with a reason for each exclusion, `.cppcheck`, `cmake/lint.cmake`, LLVM pin in ADR 0004 | ~250 | `lint` |
+| 7 | `chore(lint): clang-format, clang-tidy, cppcheck, and the static analyzer` | `.clang-format`, `.clang-tidy` with a reason for each exclusion, `.cppcheck`, `cmake/lint.cmake` (removed after M0), LLVM pin in ADR 0004 | ~250 | `lint` |
 | 8 | `chore(lint): C rules script, ruff, and mypy` | `tools/lint/c_rules.py` and its tests, `ruff.toml`, `mypy.ini`, `tools/requirements-lint.txt`, ADR 0005 | ~350 | three steps in `lint` |
 | 9 | `test: ASan and UBSan run on Linux` | `asan` preset and its CI job | ~80 | `sanitizers` |
 | 10 | `test(fuzz): libFuzzer harness and the argument parser target` | `cmake/fuzz.cmake`, `fuzz` preset, `tests/fuzz/args_fuzz.c`, seed corpus, `weekly.yml` | ~200 | `fuzz-short`, weekly fuzz |

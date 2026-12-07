@@ -94,43 +94,6 @@ class TestsRuleTest(unittest.TestCase):
         self.assertEqual(rules("tests/unit/a.c", None, "int x;\n"), [])
         self.assertEqual(rules("tests/unit/a.c", "int x;\n", "int y;\n"), [])
 
-    def test_unregistered_tests_are_reported(self) -> None:
-        base = (
-            "ot_add_test(test_a unit/a.c)\n"
-            'ot_add_failing_test(test_b "x" unit/b.c)\n'
-            "ot_add_fuzz_target(args args_fuzz.c)\n"
-            "add_test(NAME probe COMMAND x)\n"
-        )
-        self.assertEqual(rules("tests/CMakeLists.txt", base, ""), ["tests:1"] * 4)
-
-    def test_commented_out_or_capitalized_registration_counts_as_removed(self) -> None:
-        base = "ot_add_test(test_a unit/a.c)\nADD_TEST(NAME b COMMAND b)\n"
-        head = "# ot_add_test(test_a unit/a.c)\n#[[\nADD_TEST(NAME b COMMAND b)\n]]\n"
-        self.assertEqual(rules("tests/CMakeLists.txt", base, head), ["tests:1"] * 2)
-
-    def test_removing_a_test_folder_is_reported(self) -> None:
-        base = "add_subdirectory(fuzz)\n"
-        self.assertEqual(rules("tests/CMakeLists.txt", base, ""), ["tests:1"])
-
-    def test_moving_a_test_to_another_command_passes(self) -> None:
-        base = "add_test(NAME t COMMAND t)\n"
-        head = 'ot_add_failing_test(t "pattern" unit/t.c)\n'
-        self.assertEqual(rules("tests/CMakeLists.txt", base, head), [])
-
-    def test_keeping_or_moving_a_registration_passes(self) -> None:
-        base = "ot_add_test(test_a unit/a.c)\not_add_test(test_b unit/b.c)\n"
-        head = "ot_add_test(test_b unit/b.c)\n\not_add_test(test_a unit/a.c)\n"
-        self.assertEqual(rules("tests/CMakeLists.txt", base, head), [])
-
-    def test_skip_and_will_fail_properties_are_reported(self) -> None:
-        head = (
-            "set_tests_properties(t PROPERTIES DISABLED TRUE)\n"
-            "set_tests_properties(u PROPERTIES WILL_FAIL ON)\n"
-            "set_tests_properties(v PROPERTIES SKIP_REGULAR_EXPRESSION x)\n"
-        )
-        expected = ["tests:1", "tests:2", "tests:3"]
-        self.assertEqual(rules("tests/CMakeLists.txt", "", head), expected)
-
 
 class CheckConfigTest(unittest.TestCase):
     def test_any_change_to_a_check_config_is_reported(self) -> None:
@@ -254,22 +217,6 @@ class CmakeWarningsTest(unittest.TestCase):
 
     def test_a_flag_in_a_comment_passes(self) -> None:
         self.assertEqual(rules("src/CMakeLists.txt", "", "# never use -Wno-conversion\n"), [])
-
-
-class TestTimeoutsTest(unittest.TestCase):
-    def test_lowered_or_removed_test_timeouts_are_reported(self) -> None:
-        base = "set_tests_properties(t PROPERTIES TIMEOUT 30)\n"
-        lower = base.replace("30", "3")
-        self.assertEqual(rules("tests/CMakeLists.txt", base, lower), ["timeouts:1"])
-        self.assertEqual(rules("tests/CMakeLists.txt", base, ""), ["timeouts:1"])
-        scenario = "wait_until x timeout 400\n"
-        self.assertEqual(
-            rules("tests/e2e/a.scn", scenario, "wait_until x timeout 40\n"), ["timeouts:1"]
-        )
-
-    def test_raised_test_timeouts_pass(self) -> None:
-        base = "set_tests_properties(t PROPERTIES TIMEOUT 30)\n"
-        self.assertEqual(rules("tests/CMakeLists.txt", base, base.replace("30", "60")), [])
 
 
 def listing(*tests: tuple[str, dict[str, object]], command: str = "") -> dict[str, object]:
