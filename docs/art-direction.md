@@ -55,6 +55,7 @@ The gallery's calibration item shows a 1.8 m figure and one of each primitive at
 - Index 0 is transparent, with the color `000000`. A sprite-sheet pixel is either transparent or opaque. Effects blend as §4.4 says: additive for flashes and fire, alpha for smoke.
 - The palette is a list of ramps. Each ramp has 8 shades, from dark to light. The `[ramp …]` sections take indices from 1 on, 8 each, in the order the file lists them. `[faction …]` sections take no indices.
 - A material names one ramp. The light at a pixel picks the shade, from the darkest with no light to the lightest in full sun and sky. The light, scaled from 0 to 7, rounds to the nearest shade, so an evenly lit face is one solid color. Sprites use no dither. Effects still dither instead of using gradients (`docs/BRIEF.md` §3).
+- A camo material shows its second ramp in patches about 0.6 m across. The patches come from noise of the material's seed in the part's own space, so they move and turn with the part.
 - Every color in the file is unique. The gallery swaps colors by exact match, so a repeated color would be swapped by mistake.
 
 | Ramp | Indices | Use |
