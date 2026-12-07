@@ -12,6 +12,9 @@ rm -rf "$profiles"
 mkdir -p "$profiles"
 export LLVM_PROFILE_FILE="$profiles/%p-%m.profraw"
 
+query="$build/.cmake/api/v1/query"
+mkdir -p "$query"
+: >"$query/codemodel-v2"
 cmake --preset coverage >/dev/null
 cmake --build --preset coverage
 ctest --preset coverage
@@ -19,15 +22,23 @@ SDL_VIDEO_DRIVER=x11 xvfb-run --auto-servernum -s "-screen $XVFB_SCREEN" \
   "$build/src/old-tale-sandbox" --max-frames "$SMOKE_FRAMES" >/dev/null
 
 llvm-profdata merge -sparse -o "$build/coverage.profdata" "$profiles"/*.profraw
-# Only what this build runs: a binary left in $build by another branch would add code no test ran.
-mapfile -t binaries < <(
-  {
-    ctest --preset coverage --show-only=json-v1 | jq -r '.tests[].command[]' | sed 's/^-D[A-Z_]*=//'
-    echo "$PWD/$build/src/old-tale-sandbox"
-  } | grep "^$PWD/$build/" | sort -u | while read -r path; do
-    if [[ -f "$path" && -x "$path" ]]; then echo "$path"; fi
-  done
-)
+# Every executable this configure builds, from CMake's file API, and nothing a
+# previous configure left in $build. compile_fail_ignores_result is never built, on purpose.
+reply="$build/.cmake/api/v1/reply"
+index="$(find "$reply" -name 'index-*.json' | sort | tail -n 1)"
+codemodel="$reply/$(jq -r '.reply["codemodel-v2"].jsonFile' "$index")"
+binaries=()
+while IFS= read -r target; do
+  while IFS= read -r artifact; do
+    if [[ -f "$build/$artifact" ]]; then
+      binaries+=("$build/$artifact")
+    fi
+  done < <(jq -r 'select(.type == "EXECUTABLE") | .artifacts[].path' "$reply/$target")
+done < <(jq -r '.configurations[0].targets[].jsonFile' "$codemodel")
+if (( ${#binaries[@]} == 0 )); then
+  echo "no executables found to report coverage for" >&2
+  exit 1
+fi
 objects=("${binaries[0]}")
 for binary in "${binaries[@]:1}"; do
   objects+=(-object "$binary")
