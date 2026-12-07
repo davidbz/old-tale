@@ -13,11 +13,16 @@ defaults:
     shell: bash
 
 jobs:
-  # Every fuzz target for 30 minutes (docs/BRIEF.md §9.5). A crash input is
-  # uploaded so it can join tests/fuzz/corpus/ as a regression test.
+  # Every fuzz target for 30 minutes (docs/BRIEF.md §9.5), one after another.
+  # The timeout leaves room for about ten targets; raise it with the tenth. A
+  # crash input is uploaded so it can join tests/fuzz/corpus/ as a regression
+  # test, and a failure opens an issue, since nobody watches a nightly run.
   fuzz-long:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,6 +34,14 @@ jobs:
       - name: build
         run: cmake --preset fuzz && cmake --build --preset fuzz
 
+      # The corpus grows across nights. Each run saves a new cache entry and
+      # restores the latest one.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/fuzz/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+
       - name: fuzz
         run: bash .github/scripts/run-fuzzers.sh 1800
 
@@ -39,3 +52,13 @@ jobs:
           path: build/fuzz/artifacts/
           if-no-files-found: ignore
           retention-days: 30
+
+      - name: Open an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Nightly fuzzing failed ($(date -u +%Y-%m-%d))" \
+            --body "The nightly fuzz run failed: $RUN_URL. Crash inputs are in its fuzz-crashes artifact. Add each to tests/fuzz/corpus/ and fix the bug in the same PR (tests/fuzz/README.md)."
