@@ -55,6 +55,7 @@ static const named_err k_names[] = {
 	{ OT_ERR_SHEET_GROUND, "OT_ERR_SHEET_GROUND" },
 	{ OT_ERR_SHEET_POINTS, "OT_ERR_SHEET_POINTS" },
 	{ OT_ERR_SHEET_TOO_LARGE, "OT_ERR_SHEET_TOO_LARGE" },
+	{ OT_ERR_SHEET_SAVE, "OT_ERR_SHEET_SAVE" },
 };
 
 static int test_names_match_the_enumerators(void)
