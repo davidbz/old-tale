@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from item import Item, Variant, write_item
-from model import Model, Paint, Part, Point, PointKind, Transform, dot, flatten
+from model import Model, Paint, Part, Point, PointKind, Ramp, Transform, dot, flatten
 from models import light_tank
 from sprites import ITEM_KINDS
 from tbl import check_schema, parse
@@ -37,8 +37,19 @@ TOOLS = {"shovel"}
 GUN_TIP = {"barrel", "muzzle_brake"}
 GUN_PARTS = GUN_TIP | {"recoil_sleeve"}
 EMITTERS = {PointKind.FIRE, PointKind.SMOKE}
-BLACK = 0.8
-ASKEW_DEGREES = 15
+GROUND_SLACK = 0.001
+LEFT_BELT = {"left_track", "left_track_front"} | {
+    f"left_link_{i + 1}" for i in range(light_tank.LINKS)
+}
+WHEELS_A_SIDE = 4
+ROAD_WHEELS = {
+    f"{side}_road_wheel_{i + 1}" for side in ("left", "right") for i in range(WHEELS_A_SIDE)
+}
+HUBS = {f"{side}_{hub}" for side in ("left", "right") for hub in ("sprocket", "idler")}
+THROWN_YAW_DEGREES = 90
+SOOTED = {"engine_deck", "engine_grille", "driver_hatch", "cupola", "cupola_hatch", "muffler"}
+STEEL_PAINTS = {"track", "link", "running_gear"}
+SOOT_SUFFIX = "_soot"
 HANG_DEGREES = 5
 HULL_PAINTS = {light_tank.HULL_PAINT.name, light_tank.GLACIS_PAINT.name}
 
@@ -114,6 +125,13 @@ def x_extent(part: Part, at: Transform, shift: float) -> list[float]:
 
 def painted_with(model: Model, paints: set[str]) -> set[str]:
     return {name for name, part in by_name(model).items() if paint(part).name in paints}
+
+
+def lowest(part: Part, at: Transform) -> float:
+    corners = itertools.product(*((-extent * HALF, extent * HALF) for extent in part.size))
+    _, _, z_row = at.rotation
+    _, _, z = at.translation
+    return min(dot(z_row, corner) + z for corner in corners)
 
 
 def point(model: Model, name: str) -> Point:
@@ -282,25 +300,46 @@ class LightTankDamageTest(unittest.TestCase):
             )
             self.assertEqual(dirt(new[name]), dirt(old[name]))
 
-    def test_the_wreck_is_one_burnt_layer_with_its_turret_askew_and_a_track_broken(self) -> None:
+    def test_the_wreck_throws_its_turret_and_a_track_but_keeps_its_wheels(self) -> None:
         (sheet,) = variant("wreck").sheets
         self.assertEqual((sheet.layer.name, sheet.layer.parent), ("wreck", None))
         self.assertEqual((sheet.animation.name, len(sheet.frames)), ("idle", 1))
         (wreck,) = sheet.frames
+        (pristine,) = frames("hull", "idle")
         (hull,) = frames("hull", "idle", "heavily_damaged")
         (turret,) = frames("turret", "idle", "heavily_damaged")
-        removed, added, moved, _ = changes(hull, wreck)
-        turret_parts = by_name(turret)
-        self.assertTrue(any(name.endswith("_track") for name in removed))
-        self.assertTrue(all("track" in name or "link" in name for name in removed))
-        self.assertLessEqual(turret_parts.keys(), added)
-        self.assertTrue(all("track" in name for name in added - turret_parts.keys()))
-        self.assertEqual(moved, set())
-        (forward, _, _), (sideways, _, _), _ = by_name(wreck)["turret"].transform.rotation
-        self.assertGreaterEqual(abs(math.degrees(math.atan2(sideways, forward))), ASKEW_DEGREES)
-        for name, part in by_name(wreck).items():
-            self.assertGreaterEqual(paint(part).weathering.scorch, BLACK, name)
+        wreck_parts = placed(wreck)
+        lying = by_name(wreck)
+        for name in by_name(turret):
+            self.assertLess(wreck_parts[name].translation[0], light_tank.HULL_REAR_X, name)
+            self.assertGreaterEqual(lowest(lying[name], wreck_parts[name]), -GROUND_SLACK, name)
+        for wheel in range(1, WHEELS_A_SIDE + 1):
+            left = wreck_parts[f"left_road_wheel_{wheel}"].translation[2]
+            self.assertLess(left, wreck_parts[f"right_road_wheel_{wheel}"].translation[2])
+        (forward, _, _), (sideways, _, _), (_, rolled, _) = wreck_parts["turret"].rotation
+        yaw = math.degrees(math.atan2(sideways, forward))
+        self.assertGreaterEqual(abs(yaw), THROWN_YAW_DEGREES)
+        self.assertGreater(math.degrees(math.asin(rolled)), 0)
+        names = set(wreck_parts)
+        heavy_lost = set(by_name(pristine)) - set(by_name(hull))
+        self.assertEqual(set(by_name(pristine)) - names, LEFT_BELT | SKIRTS | heavy_lost)
+        self.assertLessEqual(ROAD_WHEELS | HUBS, names)
+        self.assertEqual(names - set(by_name(hull)) - set(by_name(turret)), {"thrown_track"})
         self.assertEqual({point.kind for point in wreck.points}, EMITTERS)
+
+    def test_the_wreck_is_rust_with_steel_running_gear_and_soot_only_on_deck_and_hatches(
+        self,
+    ) -> None:
+        (wreck,) = frames("wreck", "idle", "wreck")
+        for name, part in by_name(wreck).items():
+            burnt = paint(part)
+            steel = burnt.name.removesuffix(SOOT_SUFFIX) in STEEL_PAINTS
+            self.assertEqual(burnt.ramp, Ramp.GREY if steel else Ramp.RUST, name)
+            self.assertIsNone(burnt.camo, name)
+            self.assertEqual(burnt.weathering.scorch, 0, name)
+            self.assertEqual(burnt.weathering.soot > 0, name in SOOTED, name)
+            if steel:
+                self.assertGreater(burnt.weathering.rust, 0, name)
 
 
 if __name__ == "__main__":
