@@ -14,6 +14,12 @@ target_link_libraries(test_plat_args PRIVATE ot_platform_args)
 ot_add_test(test_core_tbl unit/test_core_tbl.c)
 target_link_libraries(test_core_tbl PRIVATE ot_core)
 
+ot_add_test(test_core_fx unit/test_core_fx.c)
+target_link_libraries(test_core_fx PRIVATE ot_core)
+if(UNIX)
+  target_link_libraries(test_core_fx PRIVATE m)
+endif()
+
 ot_add_test(test_tracer_model unit/test_tracer_model.c)
 target_link_libraries(test_tracer_model PRIVATE ot_tracer)
 

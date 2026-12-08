@@ -4,3 +4,4 @@
 # Fuzz inputs are binary: never convert their line endings, on any OS. This line
 # comes last, so it overrides the text rules above for the corpus.
 tests/fuzz/corpus/** -text
+src/core/fx_*_table.inc linguist-generated

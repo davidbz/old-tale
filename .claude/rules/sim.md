@@ -7,7 +7,7 @@ paths:
 
 - Interface: `sim_step(SimState*, const CommandList*)`. Same state and same commands always give the same result, on every OS and compiler.
 - **Not allowed here:** I/O, logging, wall-clock time, SDL headers, rendering, `malloc` or `free`, `float`, or `double`.
-- Math is **fixed-point** only, using `core_fx`. Trig and square roots come from lookup tables.
+- Math is **fixed-point** only, using `core_fx`. Trig comes from lookup tables, and square roots from the exact integer `core_isqrt64`.
 - Random numbers come **only** from the seeded PRNG stored in `SimState`.
 - Time is counted in ticks (20 Hz). Convert human-readable units from the data tables at load time.
 - Memory comes from pools and arenas allocated at match load. Entities are handles (index + generation).
