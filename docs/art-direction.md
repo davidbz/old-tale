@@ -20,6 +20,7 @@ The tracer paints dirt from noise of each material's seed. Where two kinds overl
 Damage must read at 1×, so each state changes the silhouette as well as the paint. The light tank sets the pattern for every vehicle (ADR 0011):
 - **Damaged:** one fender lost and another bent, one skirt hanging, and the hull, the glacis, and the turret scorched.
 - **Heavily damaged:** also the tools and one skirt lost, more scorch, and fire and smoke.
+- **Wreck:** one layer, with the turret blown off onto the ground behind the hull and a track thrown beside it, and the hull settled toward that side. All paint turns to rust with no camo, the running gear stays burnt steel so the wheels read, and soot covers the deck and hatches.
 
 Surfaces are matte. Wet sheen on surfaces arrives with the weather in M11.
 

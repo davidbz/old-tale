@@ -10,7 +10,7 @@ The project is built in milestones (`docs/BRIEF.md` §11).
 
 - **M0, bootstrap: done.** The CMake build, CI on Linux, Windows, and macOS, every lint and analyzer, sanitizers, fuzzing, coverage, and the guardrail check are in place. CI-built sandbox binaries open a window.
 - **M1, asset pipeline: done.** Python models are traced by our C sprite tracer into indexed sprite sheets, in 32 directions, every frame and damage state. The gallery shows them on GitHub Pages at https://davidbz.github.io/old-tale/. Each PR gets a preview at `pr/<number>/`.
-  - **Next:** the light tank's art isn't good enough yet (`docs/retros/M01.md`). It gets fixed before M2 starts.
+  - The light tank reads at 1× in every damage state, with an outline and a blown rust wreck (ADR 0011).
   - Design: [`docs/design/M01-asset-pipeline.md`](docs/design/M01-asset-pipeline.md). Retro: [`docs/retros/M01.md`](docs/retros/M01.md).
 
 ## Build and test

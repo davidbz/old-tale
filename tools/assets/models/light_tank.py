@@ -1,9 +1,10 @@
 """A light tank: a hull that drives on its tracks and a turret that turns and fires."""
 
+import math
 from collections.abc import Callable
 from dataclasses import replace
 
-from damage import bend, emit, paint_names, part_names, remove, scorch
+from damage import bend, edit, emit, part_names, remove, scorch
 from item import Animation, Item, Layer, Sheet, Variant
 from model import (
     IDENTITY,
@@ -15,6 +16,7 @@ from model import (
     PointKind,
     Ramp,
     Shape,
+    Transform,
     Vec3,
     Weathering,
     rotate,
@@ -120,7 +122,8 @@ SKIRT_Z = (0.38, 0.82)
 
 TURRET_REAR_X = -0.87
 TURRET_HEIGHT = 0.58
-TURRET_BODY: Spans = ((TURRET_REAR_X, 0.63), around(0, 1.44), (0, TURRET_HEIGHT))
+TURRET_WIDTH = 1.44
+TURRET_BODY: Spans = ((TURRET_REAR_X, 0.63), around(0, TURRET_WIDTH), (0, TURRET_HEIGHT))
 GUN_Z = 0.31
 MANTLET_X = 0.67
 MANTLET_DIAMETER = 0.44
@@ -282,18 +285,27 @@ DAMAGED_TURRET_SCORCH = 0.3
 SKIRT_HANG_DEGREES = 14
 HEAVY_FRONT_SCORCH = 0.85
 HEAVY_SCORCH = 0.45
-WRECK_SCORCH = 1
+WRECK_SOOT = 0.85
+WRECK_SOOTED = ("engine_deck", "engine_grille", "driver_hatch", "cupola", "cupola_hatch", "muffler")
+WRECK_SETTLE_DEGREES = 4
+WRECK_STEEL_PAINTS = (TRACK.name, LINK.name, RUNNING_GEAR.name)
+WRECK_STEEL_RUST = 0.2
 FENDER_BEND_DEGREES = 35
 FENDERS = tuple(f"{side}_{end}_fender" for side, _ in SIDES for end in ("front", "rear"))
 TOOLS = ("shovel",)
 SKIRTS = tuple(f"{side}_skirt" for side, _ in SIDES)
 BROKEN_TRACK = ("left_track", "left_track_front", *(f"left_link_{i + 1}" for i in range(LINKS)))
-THROWN_TRACK_SIZE: Vec3 = (1.4, TRACK_WIDTH, TRACK_THICKNESS)
-THROWN_TRACK_AT: Vec3 = (2.6, 1.07, TRACK_THICKNESS * HALF)
-THROWN_TRACK_DEGREES = 20
-KNOCKED_TURRET_SHOVE: Vec3 = (0.12, -0.15, 0.07)
-KNOCKED_TURRET_YAW_DEGREES = 38
-KNOCKED_TURRET_ROLL_DEGREES = 7
+TRACK_OUTER_Y = TRACK_Y + TRACK_WIDTH * HALF
+THROWN_TRACK_SHARE = 0.85
+THROWN_TRACK_GAP = 0.75
+THROWN_TRACK_X = 0.4
+THROWN_TRACK_SIZE: Vec3 = (TRACK_RUN * THROWN_TRACK_SHARE, TRACK_WIDTH, TRACK_THICKNESS)
+THROWN_TRACK_AT: Vec3 = (THROWN_TRACK_X, TRACK_OUTER_Y + THROWN_TRACK_GAP, TRACK_THICKNESS * HALF)
+THROWN_TRACK_DEGREES = 14
+BLOWN_TURRET_BEHIND = 1.1
+BLOWN_TURRET_AT: Vec3 = (HULL_REAR_X - BLOWN_TURRET_BEHIND, -1.3, 0)
+BLOWN_TURRET_YAW_DEGREES = 145
+BLOWN_TURRET_ROLL_DEGREES = 22
 EMITTER_SPREAD = 0.15
 HEAVY_EMITTERS = (
     Point("engine_fire", PointKind.FIRE, top_of(ENGINE_GRILLE)),
@@ -339,11 +351,18 @@ def heavily_damaged_turret(model: Model) -> Model:
 
 def wreck() -> Model:
     broken = remove(heavily_damaged(hull(0)), BROKEN_TRACK, len(BROKEN_TRACK), WRECK_SEED)
-    knocked = (
-        translate(*TURRET_MOUNT)
-        @ translate(*KNOCKED_TURRET_SHOVE)
-        @ rotate(Axis.Z, KNOCKED_TURRET_YAW_DEGREES)
-        @ rotate(Axis.X, KNOCKED_TURRET_ROLL_DEGREES)
+    broken = edit(broken, lambda part: None if part.name in SKIRTS else part)
+    settle = (
+        translate(0, -TRACK_OUTER_Y, 0)
+        @ rotate(Axis.X, -WRECK_SETTLE_DEGREES)
+        @ translate(0, TRACK_OUTER_Y, 0)
+    )
+    lift = TURRET_WIDTH * HALF * math.sin(math.radians(BLOWN_TURRET_ROLL_DEGREES))
+    lying = (
+        translate(*BLOWN_TURRET_AT)
+        @ translate(0, 0, lift)
+        @ rotate(Axis.Z, BLOWN_TURRET_YAW_DEGREES)
+        @ rotate(Axis.X, BLOWN_TURRET_ROLL_DEGREES)
     )
     thrown = Part(
         "thrown_track",
@@ -353,19 +372,50 @@ def wreck() -> Model:
         translate(*THROWN_TRACK_AT) @ rotate(Axis.Z, THROWN_TRACK_DEGREES),
     )
     parts = (
-        *broken.parts,
-        *(
-            replace(part, transform=knocked @ part.transform)
-            for part in heavily_damaged_turret(turret(0)).parts
-        ),
+        *placed(broken.parts, settle),
+        *placed(heavily_damaged_turret(turret(0)).parts, lying),
         thrown,
     )
-    hatch = (knocked @ translate(*CUPOLA_HATCH_AT)).translation
-    fire = (Point("turret_fire", PointKind.FIRE, hatch),)
     heavy = {point.name for point in HEAVY_EMITTERS}
-    burning = tuple(point for point in broken.points if point.name in heavy)
-    model = emitters(Model(parts, burning), fire, WRECK_SEED)
-    return scorch(model, paint_names(model), WRECK_SCORCH, WRECK_SEED)
+    burning = tuple(
+        replace(point, at=(settle @ translate(*point.at)).translation)
+        for point in broken.points
+        if point.name in heavy
+    )
+    fire = (
+        Point("turret_fire", PointKind.FIRE, (lying @ translate(*CUPOLA_HATCH_AT)).translation),
+    )
+    return rusted(emitters(Model(parts, burning), fire, WRECK_SEED))
+
+
+def placed(parts: tuple[Part, ...], where: Transform) -> tuple[Part, ...]:
+    return tuple(replace(part, transform=where @ part.transform) for part in parts)
+
+
+def rusted(model: Model) -> Model:
+    def burn(part: Part) -> Part:
+        paint = part.material
+        if not isinstance(paint, Paint):
+            return part
+        sooted = part.name in WRECK_SOOTED
+        steel = paint.name in WRECK_STEEL_PAINTS
+        weathering = replace(
+            paint.weathering,
+            dust=0,
+            rust=WRECK_STEEL_RUST if steel else paint.weathering.rust,
+            scorch=0,
+            soot=WRECK_SOOT if sooted else 0,
+        )
+        burnt = replace(
+            paint,
+            name=f"{paint.name}_soot" if sooted else paint.name,
+            ramp=Ramp.GREY if steel else Ramp.RUST,
+            camo=None,
+            weathering=weathering,
+        )
+        return replace(part, material=burnt)
+
+    return edit(model, burn)
 
 
 def variant(
