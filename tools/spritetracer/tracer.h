@@ -157,6 +157,21 @@ typedef struct tracer_ramps {
 	int32_t pattern[TRACER_MAX_MATERIALS];
 } tracer_ramps;
 
+/* A point on a part's surface in model space, and the surface's outward unit
+ * normal there. */
+typedef struct tracer_surface {
+	int32_t part;
+	tracer_vec3 point;
+	tracer_vec3 normal;
+} tracer_surface;
+
+/* A ramp, and a level from 0, its darkest shade, to TRACER_SHADES - 1, its
+ * lightest, that rounds to the nearest shade. */
+typedef struct tracer_paint {
+	int32_t ramp;
+	double level;
+} tracer_paint;
+
 /* width × height pixels in rows stride pixels apart, whose anchor pixel has
  * the model origin on its top-left corner. color receives palette indices,
  * and shadow receives TRACER_TRANSPARENT or TRACER_GROUND_SHADOW. */
@@ -234,13 +249,22 @@ tracer_screen_box tracer_bounds(
  * zero. The point is within the model loader's range. */
 tracer_pixel_offset tracer_point_offset(const tracer_camera *camera, tracer_vec3 point);
 
+/* The paint of a surface whose material isn't on the fire ramp, under light
+ * from 0 to 1 (docs/asset-formats.md). The level is the light's share of the
+ * ramp. Camo picks the material's ramp or its pattern ramp from value noise
+ * of the seed in part space, so the pattern moves with its part. ramps are
+ * the model's. */
+tracer_paint tracer_paint_at(
+	const tracer_model *model, const tracer_ramps *ramps, const tracer_surface *at, double light);
+
 /* Renders the model as the camera sees it, lit by the sun and the sky
  * (docs/art-direction.md). A pixel is opaque when at least half of its
  * samples hit the model. It shows the hit sample nearest its center, the
- * first in row order on a tie, as the shade of that material's ramp nearest
- * its light. A shadow pixel is on when at least half of the shadow rays from
- * the ground at its center are blocked. ramps are the model's, and every
- * buffer pixel of the cell is in bounds. */
+ * first in row order on a tie, in its material's paint, as the shade nearest
+ * its light. A fire-ramp material shows its one shade. A shadow pixel is on
+ * when at least half of the shadow rays from the ground at its center are
+ * blocked. ramps are the model's, and every buffer pixel of the cell is in
+ * bounds. */
 void tracer_render(
 	const tracer_model *model, const tracer_ramps *ramps, const tracer_camera *camera, const tracer_cell *cell);
 

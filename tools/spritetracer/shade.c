@@ -44,12 +44,6 @@ typedef struct light {
 	tracer_vec3 ray[TRACER_SHADOW_RAYS];
 } light;
 
-typedef struct surface {
-	int32_t part;
-	tracer_vec3 point;
-	tracer_vec3 normal;
-} surface;
-
 typedef struct scene {
 	const tracer_model *model;
 	const tracer_ramps *ramps;
@@ -120,7 +114,7 @@ static int32_t rays_blocked(const scene *s, tracer_vec3 point, tracer_vec3 norma
 	return count;
 }
 
-static double light_at(const scene *s, const surface *at)
+static double light_at(const scene *s, const tracer_surface *at)
 {
 	const double sky = k_sky_share * (1.0 + at->normal.xyz[AXIS_Z]) * k_half;
 	const double facing = dot(at->normal, s->light.sun);
@@ -131,7 +125,7 @@ static double light_at(const scene *s, const surface *at)
 	return sky + (k_sun_share * facing * reached);
 }
 
-static bool first_hit(const tracer_model *model, const tracer_ray *ray, surface *out)
+static bool first_hit(const tracer_model *model, const tracer_ray *ray, tracer_surface *out)
 {
 	tracer_hit nearest = { .t = DBL_MAX };
 	int32_t nearest_part = NO_PART;
@@ -145,7 +139,7 @@ static bool first_hit(const tracer_model *model, const tracer_ray *ray, surface 
 	if (nearest_part == NO_PART) {
 		return false;
 	}
-	*out = (surface){
+	*out = (tracer_surface){
 		.part = nearest_part,
 		.point = combine(1.0, ray->origin, nearest.t, ray->dir),
 		.normal = nearest.normal,
@@ -163,13 +157,13 @@ static int32_t rims(int32_t sample)
 	return (int32_t)on_rim(sample % TRACER_SAMPLES_PER_SIDE) + (int32_t)on_rim(sample / TRACER_SAMPLES_PER_SIDE);
 }
 
-static bool pixel_surface(const scene *s, int32_t x, int32_t y, surface *out)
+static bool pixel_surface(const scene *s, int32_t x, int32_t y, tracer_surface *out)
 {
 	int32_t hits = 0;
 	int32_t nearest_rims = MORE_RIMS_THAN_ANY_SAMPLE;
 	for (int32_t sample = 0; sample < TRACER_SAMPLES; sample++) {
 		const tracer_ray ray = tracer_sample_ray(s->camera, x, y, sample);
-		surface hit;
+		tracer_surface hit;
 		if (!first_hit(s->model, &ray, &hit)) {
 			continue;
 		}
@@ -193,14 +187,14 @@ static uint8_t color_index(int32_t ramp, int32_t shade)
 	return (uint8_t)(TRACER_FIRST_RAMP_COLOR + (TRACER_SHADES * ramp) + shade);
 }
 
-static uint8_t surface_color(const scene *s, const surface *at)
+static uint8_t surface_color(const scene *s, const tracer_surface *at)
 {
 	const int32_t material = s->model->part_material[at->part];
-	const int32_t ramp = s->ramps->material[material];
 	if (core_str_eq(s->model->material_ramp[material], k_tracer_fire_ramp)) {
-		return color_index(ramp, s->model->material_fire_shade[material]);
+		return color_index(s->ramps->material[material], s->model->material_fire_shade[material]);
 	}
-	return color_index(ramp, nearest_shade(light_at(s, at) * k_shade_steps));
+	const tracer_paint paint = tracer_paint_at(s->model, s->ramps, at, light_at(s, at));
+	return color_index(paint.ramp, nearest_shade(paint.level));
 }
 
 static tracer_vec3 ground_under(const scene *s, int32_t x, int32_t y)
@@ -228,7 +222,7 @@ void tracer_render(
 			const int32_t x = col - cell->anchor_x;
 			const int32_t y = row - cell->anchor_y;
 			const int32_t at = (row * cell->stride) + col;
-			surface hit;
+			tracer_surface hit;
 			cell->color[at] = pixel_surface(&s, x, y, &hit) ? surface_color(&s, &hit) : TRACER_TRANSPARENT;
 			cell->shadow[at] = ground_shadowed(&s, x, y) ? TRACER_GROUND_SHADOW : TRACER_TRANSPARENT;
 		}
