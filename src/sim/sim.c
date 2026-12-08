@@ -136,10 +136,37 @@ sim_entity sim_entity_by_serial(const sim_state *state, uint32_t serial)
 	return SIM_NO_ENTITY;
 }
 
+static void load_map(sim_state *state, const sim_map *map, const sim_terrain *terrain)
+{
+	assert(map->width >= 1 && map->width <= SIM_MAX_MAP_SIDE && map->height >= 1 && map->height <= SIM_MAX_MAP_SIDE);
+	state->map.width = map->width;
+	state->map.height = map->height;
+	const int32_t tiles = map->width * map->height;
+	for (int32_t i = 0; i < tiles; i++) {
+		const uint8_t kind = map->terrain[i];
+		assert(kind < terrain->count);
+		state->map.terrain[i] = kind;
+		for (int32_t m = 0; m < SIM_MOVEMENT_COUNT; m++) {
+			state->cost[m][i] = terrain->cost[m][kind];
+		}
+	}
+}
+
+static void load_unit_types(sim_state *state, const sim_units *units)
+{
+	assert(units->count <= SIM_MAX_UNIT_TYPES);
+	state->unit_type_count = units->count;
+	for (uint32_t i = 0; i < units->count; i++) {
+		state->unit_type[i] = units->type[i];
+	}
+}
+
 void sim_init(sim_state *state, const sim_match *match)
 {
 	assert(match->player_count >= 1 && match->player_count <= SIM_MAX_PLAYERS);
 	memset(state, 0, sizeof *state);
+	load_map(state, match->map, match->terrain);
+	load_unit_types(state, match->units);
 	core_rng_seed(&state->rng, match->seed, k_rng_stream);
 	state->player_count = match->player_count;
 	state->cheats = match->cheats;
@@ -160,6 +187,8 @@ static bool owned_by(const sim_state *state, sim_entity entity, uint8_t player)
 static bool spawn(sim_state *state, const sim_command *command)
 {
 	sim_entities *entities = &state->entities;
+	assert(command->target_x < state->map.width && command->target_y < state->map.height);
+	assert(command->unit_type < state->unit_type_count);
 	if (!state->cheats || entities->free_count == 0) {
 		return false;
 	}
@@ -274,6 +303,33 @@ static uint64_t hash_entities(uint64_t hash, const sim_entities *e)
 	return hash_le(hash, e->free_count, sizeof e->free_count);
 }
 
+static uint64_t hash_bytes(uint64_t hash, const uint8_t *bytes, size_t count)
+{
+	for (size_t i = 0; i < count; i++) {
+		hash = hash_le(hash, bytes[i], sizeof bytes[i]);
+	}
+	return hash;
+}
+
+static uint64_t hash_world(uint64_t hash, const sim_state *state)
+{
+	hash = hash_le(hash, state->map.width, sizeof state->map.width);
+	hash = hash_le(hash, state->map.height, sizeof state->map.height);
+	const size_t tiles = (size_t)state->map.width * state->map.height;
+	hash = hash_bytes(hash, state->map.terrain, tiles);
+	for (int32_t m = 0; m < SIM_MOVEMENT_COUNT; m++) {
+		hash = hash_bytes(hash, state->cost[m], tiles);
+	}
+	hash = hash_le(hash, state->unit_type_count, sizeof state->unit_type_count);
+	for (uint32_t i = 0; i < SIM_MAX_UNIT_TYPES; i++) {
+		const sim_unit_type *type = &state->unit_type[i];
+		hash = hash_le(hash, (uint32_t)type->tiles_per_tick, sizeof type->tiles_per_tick);
+		hash = hash_le(hash, type->turn_per_tick, sizeof type->turn_per_tick);
+		hash = hash_le(hash, type->movement, sizeof type->movement);
+	}
+	return hash;
+}
+
 uint64_t sim_hash(const sim_state *state)
 {
 	uint64_t hash = k_fnv_offset_basis;
@@ -284,5 +340,6 @@ uint64_t sim_hash(const sim_state *state)
 	hash = hash_bool(hash, state->cheats);
 	hash = hash_le(hash, state->next_serial, sizeof state->next_serial);
 	hash = hash_le(hash, state->rejected_commands, sizeof state->rejected_commands);
-	return hash_entities(hash, &state->entities);
+	hash = hash_entities(hash, &state->entities);
+	return hash_world(hash, state);
 }

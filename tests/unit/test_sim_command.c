@@ -11,14 +11,21 @@
 enum {
 	PLAYERS = 2,
 	LAST_PLAYER = PLAYERS - 1,
-	LAST_UNIT_TYPE = SIM_MAX_UNIT_TYPES - 1,
-	LAST_TILE = SIM_MAX_MAP_SIDE - 1,
+	UNIT_TYPES = 3,
+	LAST_UNIT_TYPE = UNIT_TYPES - 1,
+	MAP_WIDTH = 32,
+	MAP_HEIGHT = 24,
+	LAST_X = MAP_WIDTH - 1,
+	LAST_Y = MAP_HEIGHT - 1,
 	UNKNOWN_KIND = SIM_CMD_DESTROY + 1,
 	HANDLE_INDICES = 8,
 	HANDLE_GENERATIONS = 3,
 };
 
-static const sim_match k_match = { .player_count = PLAYERS };
+static const sim_map k_map = { .width = MAP_WIDTH, .height = MAP_HEIGHT };
+static const sim_terrain k_terrain = { .count = 1 };
+static const sim_units k_units = { .count = UNIT_TYPES };
+static const sim_match k_match = { .player_count = PLAYERS, .map = &k_map, .terrain = &k_terrain, .units = &k_units };
 static const uint64_t k_sweep_seed = 0x5EEDULL;
 static const uint64_t k_sweep_stream = 0;
 static const uint32_t k_handle_generation_shift = 16U;
@@ -32,7 +39,7 @@ typedef struct command_case {
 static const command_case k_cases[] = {
 	{
 		"spawn",
-		{ .kind = SIM_CMD_SPAWN, .unit_type = LAST_UNIT_TYPE, .target_x = LAST_TILE, .target_y = LAST_TILE },
+		{ .kind = SIM_CMD_SPAWN, .unit_type = LAST_UNIT_TYPE, .target_x = LAST_X, .target_y = LAST_Y },
 		OT_OK,
 	},
 	{ "stop", { .player = LAST_PLAYER, .kind = SIM_CMD_STOP, .entity_count = SIM_COMMAND_MAX_ENTITIES }, OT_OK },
@@ -46,7 +53,9 @@ static const command_case k_cases[] = {
 		OT_ERR_SIM_COMMAND_ENTITY_COUNT,
 	},
 	{ "spawn with entities", { .kind = SIM_CMD_SPAWN, .entity_count = 1 }, OT_ERR_SIM_SPAWN_ENTITIES },
-	{ "unit type", { .kind = SIM_CMD_SPAWN, .unit_type = SIM_MAX_UNIT_TYPES }, OT_ERR_SIM_SPAWN_UNIT_TYPE },
+	{ "unit type", { .kind = SIM_CMD_SPAWN, .unit_type = UNIT_TYPES }, OT_ERR_SIM_SPAWN_UNIT_TYPE },
+	{ "spawn past the map's width", { .kind = SIM_CMD_SPAWN, .target_x = MAP_WIDTH }, OT_ERR_SIM_SPAWN_TARGET },
+	{ "spawn past the map's height", { .kind = SIM_CMD_SPAWN, .target_y = MAP_HEIGHT }, OT_ERR_SIM_SPAWN_TARGET },
 	{ "stop without entities", { .kind = SIM_CMD_STOP }, OT_ERR_SIM_ORDER_NO_ENTITIES },
 	{ "destroy without entities", { .kind = SIM_CMD_DESTROY }, OT_ERR_SIM_ORDER_NO_ENTITIES },
 };
@@ -100,14 +109,15 @@ static const uint8_t k_entity_count_edges[] = {
 	SIM_COMMAND_MAX_ENTITIES + 1,
 	UINT8_MAX,
 };
-static const uint8_t k_unit_type_edges[] = { 0, LAST_UNIT_TYPE, SIM_MAX_UNIT_TYPES, UINT8_MAX };
-static const uint8_t k_tile_edges[] = { 0, LAST_TILE };
+static const uint8_t k_unit_type_edges[] = { 0, LAST_UNIT_TYPE, UNIT_TYPES, SIM_MAX_UNIT_TYPES, UINT8_MAX };
+static const uint8_t k_x_edges[] = { 0, LAST_X, MAP_WIDTH, UINT8_MAX };
+static const uint8_t k_y_edges[] = { 0, LAST_Y, MAP_HEIGHT, UINT8_MAX };
 static const bool k_cheat_settings[] = { false, true };
 
 static size_t edge_combinations(void)
 {
 	return OT_TEST_COUNT(k_player_edges) * OT_TEST_COUNT(k_kind_edges) * OT_TEST_COUNT(k_entity_count_edges) *
-		OT_TEST_COUNT(k_unit_type_edges) * OT_TEST_COUNT(k_tile_edges) * OT_TEST_COUNT(k_tile_edges);
+		OT_TEST_COUNT(k_unit_type_edges) * OT_TEST_COUNT(k_x_edges) * OT_TEST_COUNT(k_y_edges);
 }
 
 static uint8_t take_edge(const uint8_t *edges, size_t count, size_t *combination)
@@ -130,8 +140,8 @@ static sim_command edge_command(size_t combination, core_rng *rng)
 	command.kind = take_edge(k_kind_edges, OT_TEST_COUNT(k_kind_edges), &combination);
 	command.entity_count = take_edge(k_entity_count_edges, OT_TEST_COUNT(k_entity_count_edges), &combination);
 	command.unit_type = take_edge(k_unit_type_edges, OT_TEST_COUNT(k_unit_type_edges), &combination);
-	command.target_x = take_edge(k_tile_edges, OT_TEST_COUNT(k_tile_edges), &combination);
-	command.target_y = take_edge(k_tile_edges, OT_TEST_COUNT(k_tile_edges), &combination);
+	command.target_x = take_edge(k_x_edges, OT_TEST_COUNT(k_x_edges), &combination);
+	command.target_y = take_edge(k_y_edges, OT_TEST_COUNT(k_y_edges), &combination);
 	for (uint32_t i = 0; i < SIM_COMMAND_MAX_ENTITIES; i++) {
 		command.entities[i] = small_handle(rng);
 	}
@@ -166,6 +176,9 @@ static int test_a_checked_command_never_breaks_the_step(void)
 				.seed = k_sweep_seed,
 				.player_count = (uint8_t)players,
 				.cheats = k_cheat_settings[i],
+				.map = &k_map,
+				.terrain = &k_terrain,
+				.units = &k_units,
 			};
 			OT_EXPECT(step_every_checked_edge_command(&match) > 0);
 		}
