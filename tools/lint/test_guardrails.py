@@ -113,10 +113,15 @@ class ScenariosTest(unittest.TestCase):
         head = SCENARIO.replace("timeout 400", "timeout 300")
         self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:5", "scenarios:1"])
 
-    def test_repeated_queries_match_in_order(self) -> None:
+    def test_a_lowered_repeat_of_a_query_is_reported(self) -> None:
         base = "wait_until unit(1).idle timeout 100\nwait_until unit(1).idle timeout 100\n"
         head = "wait_until unit(1).idle timeout 500\nwait_until unit(1).idle timeout 90\n"
         self.assertEqual(rules(self.PATH, base, head), ["scenarios:2"])
+
+    def test_swapping_repeats_of_a_query_passes(self) -> None:
+        base = "wait_until unit(1).idle timeout 100\nwait 5\nwait_until unit(1).idle timeout 300\n"
+        head = "wait_until unit(1).idle timeout 300\nwait 5\nwait_until unit(1).idle timeout 100\n"
+        self.assertEqual(rules(self.PATH, base, head), [])
 
     def test_a_lower_total_of_timeouts_is_reported(self) -> None:
         head = SCENARIO.replace("unit(1).moving timeout 50", "unit(1).idle timeout 40")
@@ -154,6 +159,7 @@ class ScenariosTest(unittest.TestCase):
 
     def test_a_new_scenario_passes_and_a_deleted_one_is_the_tests_rule(self) -> None:
         self.assertEqual(rules(self.PATH, None, SCENARIO), [])
+        self.assertEqual(rules(self.PATH, None, "wait_until units == 1\n"), ["scenarios:1"])
         self.assertEqual(rules(self.PATH, SCENARIO, None), ["tests:1"])
 
     def test_scenarios_outside_tests_e2e_are_not_checked(self) -> None:

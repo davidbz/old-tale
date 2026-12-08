@@ -187,20 +187,30 @@ def _scenario_checks(text: str) -> ScenarioChecks:
     )
 
 
+def _longest_first(waits: tuple[Wait, ...]) -> list[Wait]:
+    """Pairs a query's waits by timeout, not position, so reordering them weakens nothing."""
+    return sorted(waits, key=lambda wait: (-wait.timeout, wait.line))
+
+
 def scenarios(change: Change) -> list[Finding]:
-    """A weakened E2E scenario. A deleted one is the tests rule's; a new one weakens nothing."""
+    """A weakened E2E scenario. A deleted one is the tests rule's."""
     path = change.path
     if not (path.startswith(SCENARIO_FOLDER) and path.endswith(SCENARIO_SUFFIX)):
         return []
-    if change.base is None or change.head is None:
+    if change.head is None:
         return []
-    base, head = _scenario_checks(change.base), _scenario_checks(change.head)
+    head = _scenario_checks(change.head)
     findings = [
         Finding("scenarios", path, line, "wait_until without a valid timeout")
         for line in head.untimed_waits
     ]
+    if change.base is None:
+        return findings
+    base = _scenario_checks(change.base)
     for query, waits in head.waits.items():
-        for was, now in zip(base.waits.get(query, ()), waits, strict=False):
+        for was, now in zip(
+            _longest_first(base.waits.get(query, ())), _longest_first(waits), strict=False
+        ):
             if now.timeout < was.timeout:
                 message = f"lowers wait_until {query} from timeout {was.timeout} to {now.timeout}"
                 findings.append(Finding("scenarios", path, now.line, message))
