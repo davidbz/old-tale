@@ -52,8 +52,23 @@ typedef enum tracer_weathering {
 	TRACER_WEATHERING_DUST,
 	TRACER_WEATHERING_RUST,
 	TRACER_WEATHERING_SCORCH,
+	TRACER_WEATHERING_SOOT,
 	TRACER_WEATHERING_COUNT,
 } tracer_weathering;
+
+/* Each weathering kind and the camo pattern draw noise from their own layer.
+ * Layers are append-only: a new kind takes the next one, so no pattern moves. */
+typedef enum tracer_noise_layer {
+	TRACER_LAYER_MUD,
+	TRACER_LAYER_DUST,
+	TRACER_LAYER_RUST,
+	TRACER_LAYER_SCORCH,
+	TRACER_LAYER_CAMO,
+	TRACER_LAYER_SOOT,
+	TRACER_NOISE_LAYERS,
+} tracer_noise_layer;
+
+extern const tracer_noise_layer k_tracer_weathering_layer[TRACER_WEATHERING_COUNT];
 
 typedef enum tracer_point_kind {
 	TRACER_POINT_MOUNT,
@@ -278,11 +293,12 @@ tracer_screen_box tracer_bounds(
 tracer_pixel_offset tracer_point_offset(const tracer_camera *camera, tracer_vec3 point);
 
 /* The paint of a surface whose material isn't on the fire ramp, under light
- * from 0 to 1 (docs/asset-formats.md). The level is the light's share of the
- * ramp. Camo picks the material's ramp or its pattern ramp from value noise
+ * from 0 to 1, the square root of the direct light (docs/asset-formats.md).
+ * The level is the light's share of the ramp. Camo picks the material's ramp or its pattern ramp from value noise
  * of the seed in part space, so the pattern moves with its part. Weathering
- * covers it, each kind where its own noise falls below its amount: scorch,
- * darker in grey as the amount grows; then mud, fading out 1.2 m above the
+ * covers it, each kind where its own noise falls below its amount: soot, in
+ * dark grey shades that follow the direct light; then scorch, darker in grey as the
+ * amount grows; then mud, fading out 1.2 m above the
  * ground; then dust in the light half of mud, as much as the surface faces
  * up; then rust in streaks that run down the model. ramps are the model's. */
 tracer_paint tracer_paint_at(
@@ -292,12 +308,22 @@ tracer_paint tracer_paint_at(
  * (docs/art-direction.md). A pixel is opaque when at least half of its
  * samples hit the model. It shows the hit sample nearest its center, the
  * first in row order on a tie, in its material's paint, as the shade nearest
- * its light. A fire-ramp material shows its one shade. A shadow pixel is on
- * when at least half of the shadow rays from the ground at its center are
- * blocked. ramps are the model's, and every buffer pixel of the cell is in
- * bounds. */
+ * the square root of its direct light. A fire-ramp material shows its one
+ * shade. A shadow pixel is on when at least half of the shadow rays from the
+ * ground at its center are blocked. Then tracer_outline inks the silhouette in
+ * the darkest grey shade, with every fire-ramp color glowing. ramps are the
+ * model's, and every buffer pixel of the cell is in bounds. */
 void tracer_render(
 	const tracer_model *model, const tracer_ramps *ramps, const tracer_camera *camera, const tracer_cell *cell);
+
+/* Turns to ink each opaque color pixel with a transparent 4-neighbour, where
+ * pixels outside the cell count as transparent, unless glowing[color] or the
+ * pixel keeps its light. A pixel keeps its light when, along rows or along
+ * columns, the pixel before it is transparent and the part is at most 2 px
+ * thick from it: the near side of a thin part stays lit, and a 1-px part is
+ * never ink. Only colors change, never opacity, so the order of visits does
+ * not matter. */
+void tracer_outline(const tracer_cell *cell, uint8_t ink, const bool glowing[TRACER_MAX_COLORS]);
 
 /* The grid of a sheet of frame_count frames, from 1 to TRACER_MAX_FRAMES, in
  * frame order. Its cell holds the model origin and every pixel that

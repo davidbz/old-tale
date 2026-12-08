@@ -9,7 +9,7 @@
 
 #define MODEL_HEAD \
 	"[model]\nversion = 1\nground = 0\n" \
-	"[material m]\nramp = grey\npattern = solid\nseed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\n" \
+	"[material m]\nramp = grey\npattern = solid\nseed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\nsoot = 0\n" \
 	"[part p]\nmaterial = m\n"
 #define PART(shape, size, transform) MODEL_HEAD "shape = " shape "\nsize = " size "\ntransform = " transform "\n"
 #define IDENTITY "1 0 0 0 0 1 0 0 0 0 1 0"

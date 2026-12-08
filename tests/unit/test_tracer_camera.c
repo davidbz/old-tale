@@ -9,7 +9,7 @@
 
 #define BOX_AT_ORIGIN \
 	"[model]\nversion = 1\nground = 0\n" \
-	"[material m]\nramp = grey\npattern = solid\nseed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\n" \
+	"[material m]\nramp = grey\npattern = solid\nseed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\nsoot = 0\n" \
 	"[part p]\nmaterial = m\nshape = box\nsize = 2 2 2\ntransform = 1 0 0 0 0 1 0 0 0 0 1 0\n"
 
 enum {

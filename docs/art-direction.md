@@ -11,10 +11,11 @@ The season is the turn of autumn into winter. Old snow lies in patches among the
 Nothing is clean. Every model carries mud on its tracks, wheels, and lower body, dust on its upper surfaces, and rust streaks below bolts and hatches. An undamaged vehicle is still dirty. Damage adds scorch, bent parts, and missing parts on top of the dirt.
 
 The tracer paints dirt from noise of each material's seed. Where two kinds overlap, the first in this list wins:
+- Soot turns the deck and hatches charcoal grey.
 - Scorch turns the surface grey, darker as its amount grows.
 - Mud fades out 1.2 m above the ground.
-- Dust takes the light half of the mud ramp and settles more on surfaces that face up.
-- Rust runs down the model in streaks about 0.06 m wide and 0.5 m long.
+- Dust takes the light half of the mud ramp in patches about 0.6 m across, and settles more on surfaces that face up.
+- Rust runs down the model in streaks about 0.12 m wide and 0.5 m long.
 
 Surfaces are matte. Wet sheen on surfaces arrives with the weather in M11.
 
@@ -60,8 +61,8 @@ The gallery's calibration item shows a 1.8 m figure and one of each primitive at
 
 - Index 0 is transparent, with the color `000000`. A sprite-sheet pixel is either transparent or opaque. Effects blend as §4.4 says: additive for flashes and fire, alpha for smoke.
 - The palette is a list of ramps. Each ramp has 8 shades, from dark to light. The `[ramp …]` sections take indices from 1 on, 8 each, in the order the file lists them. `[faction …]` sections take no indices.
-- A material names one ramp. The light at a pixel picks the shade, from the darkest with no light to the lightest in full sun and sky. The light, scaled from 0 to 7, rounds to the nearest shade, so an evenly lit face is one solid color. Sprites use no dither. Effects still dither instead of using gradients (`docs/BRIEF.md` §3).
-- A camo material shows its second ramp in patches about 0.6 m across. The patches come from noise of the material's seed in the part's own space, so they move and turn with the part.
+- A material names one ramp. The light at a pixel picks the shade, from the darkest with no light to the lightest in full sun and sky. The square root of the light, scaled from 0 to 7, rounds to the nearest shade, so an evenly lit face is one solid color. The square root lifts the mid-tones, so a faction color still reads on a face turned from the sun (ADR 0011). Sprites use no dither. Effects still dither instead of using gradients (`docs/BRIEF.md` §3).
+- A camo material shows its second ramp in patches about 1.8 m across, where the noise falls below 0.3. That covers about a tenth of the paint, so the material's own ramp stays the main color. The patches come from noise of the material's seed in the part's own space, so they move and turn with the part.
 - Every color in the file is unique. The gallery swaps colors by exact match, so a repeated color would be swapped by mistake.
 
 | Ramp | Indices | Use |
@@ -88,12 +89,13 @@ West and East differ in color and in lightness, so players can tell them apart w
 
 Sprites carry one `faction` ramp. In the file, `[ramp faction]` has no shades of its own. Its `faction` key names the faction whose shades fill indices 33 to 40, which is West. Each `[faction …]` section holds one side's 8 shades. A name ending in `_alt` is that side's shades in the alternate palette. The game and the gallery repaint a sprite by replacing those 8 colors. One render then serves West, East, and both palettes.
 
-On snow, the lighter East shades come close to the snow's lightness. Two things keep a unit readable there. Snow is cool blue-grey, while both East palettes are warm. Every unit also sits on its own dark ground shadow, which outlines it against any ground.
+On snow, the lighter East shades come close to the snow's lightness. Two things keep a unit readable there. Snow is cool blue-grey, while both East palettes are warm. Every unit also has a dark outline and sits on its own dark ground shadow, which separate it from any ground.
 
 On the minimap, each faction also gets a hatch pattern, so color is never the only cue (§3, from M7).
 
 ## Pixel rules
 
 - A sprite-sheet pixel is opaque when the model covers at least half of it. Edges stay crisp, with no anti-aliasing.
-- Sprites have no outlines. The light and the shadow sheet separate an item from the ground.
+- Every sprite has a 1-px outline in the darkest `grey` shade, the ground-shadow shade. An opaque pixel with a transparent neighbour above, below, left, or right becomes ink. Fire-ramp pixels glow and are never ink. Pixels past the edge of the cell count as transparent.
+- A thin part keeps its light. Where a part is at most 2 px thick along a row or a column, its near pixel, the top or the left one, keeps its color, and only the far one becomes ink. A 1-px part is never ink. Without this, a 2-px barrel turns into a black stick.
 - Effects, from M3, follow §3. They use hand-timed frames, not smooth fades, and a hot bright core that turns to dark smoke. Timings stay short.

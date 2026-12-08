@@ -10,7 +10,9 @@
 #include "spritetracer/tracer.h"
 
 #define HEADER "[model]\nversion = 1\nground = -1.15\n"
-#define PAINT_FIELDS "ramp = olive\npattern = solid\nseed = 17\nmud = 0.6\ndust = 0.3\nrust = 0.2\nscorch = 0\n"
+#define PAINT_FIELDS \
+	"ramp = olive\npattern = solid\nseed = 17\n" \
+	"mud = 0.6\ndust = 0.3\nrust = 0.2\nscorch = 0\nsoot = 0\n"
 #define PAINT "[material paint]\n" PAINT_FIELDS
 #define IDENTITY "transform = 1 0 0 0 0 1 0 0 0 0 1 0\n"
 #define PART_FIELDS "shape = box\nsize = 4.6 2.4 1.1\n" IDENTITY "material = paint\n"
@@ -21,11 +23,14 @@
 	"transform = 0 -0.5 0 1 1 0 0 2 0 0 1 3\nmaterial = paint\n"
 #define POINT_FIELDS "kind = smoke\nat = 0 0 0\n"
 #define FLAME_HEAD HEADER "[material flame]\nramp = fire\npattern = solid\nseed = 1\n"
+#define SOOTED_PAINT \
+	"[material paint]\nramp = rust\npattern = solid\nseed = 59\n" \
+	"mud = 0\ndust = 0\nrust = 0.2\nscorch = 0\nsoot = 0.85\n"
 #define OLIVE_HEAD HEADER "[material paint]\nramp = olive\npattern = solid\n"
 #define CONTRACT_MODEL "[model]\nversion = 1\nground = -1.15\n\n"
 #define CONTRACT_MATERIAL \
 	"[material hull_paint]\nramp = faction\npattern = camo\npattern_ramp = olive\n" \
-	"seed = 17\nmud = 0.6\ndust = 0.3\nrust = 0.2\nscorch = 0\n\n"
+	"seed = 17\nmud = 0.6\ndust = 0.3\nrust = 0.2\nscorch = 0\nsoot = 0\n\n"
 #define CONTRACT_PART \
 	"[part hull]\nshape = box\nsize = 4.6 2.4 1.1\n" \
 	"transform = 1 0 0 0 0 1 0 0 0 0 1 0.55\nmaterial = hull_paint\n\n"
@@ -37,7 +42,7 @@ enum {
 	NO_FAILED_CASE = -1,
 	FULL_TEXT = 8192,
 	HEADER_LINES = 3,
-	PAINT_LINES = 8,
+	PAINT_LINES = 9,
 	PART_LINES = 5,
 	POINT_LINES = 3,
 	AFTER_HEADER_LINE = HEADER_LINES + 1,
@@ -96,6 +101,10 @@ static const load_case k_errors[] = {
 	{ HEADER "[material paint]\nramp = olive\npattern = camo\npattern_ramp = fire\n", OT_ERR_MODEL_FIRE_CAMO, 7 },
 	{ OLIVE_HEAD "seed = 2147483648\n", OT_ERR_MODEL_RANGE, 7 },
 	{ OLIVE_HEAD "seed = -1\n", OT_ERR_MODEL_RANGE, 7 },
+	{ OLIVE_HEAD "seed = 1\nmud = 0\ndust = 0\nrust = 0\nsoot = 0\n", OT_ERR_MODEL_MISSING_KEY, 4 },
+	{ OLIVE_HEAD "seed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\n", OT_ERR_MODEL_MISSING_KEY, 4 },
+	{ FLAME_HEAD "shade = 5\nsoot = 0\n", OT_ERR_MODEL_KEY_NOT_ALLOWED, 9 },
+	{ OLIVE_HEAD "seed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\nsoot = 1.0001\n", OT_ERR_MODEL_RANGE, 12 },
 	{ OLIVE_HEAD "seed = 1\nmud = 1.0001\n", OT_ERR_MODEL_RANGE, 8 },
 	{ OLIVE_HEAD "seed = 1\nmud = -0.5\n", OT_ERR_MODEL_RANGE, 8 },
 	{ FLAME_HEAD "shade = 8\n", OT_ERR_MODEL_RANGE, 8 },
@@ -125,6 +134,9 @@ static const double k_no_weathering[TRACER_WEATHERING_COUNT] = { 0 };
 static const char k_turned_text[] = HEADER PAINT TURNED_PART;
 static const tracer_affine k_turned_to_model = { { { 0, -0.5, 0, 1 }, { 1, 0, 0, 2 }, { 0, 0, 1, 3 } } };
 static const tracer_affine k_turned_from_model = { { { 0, 1, 0, -2 }, { -2, 0, 0, 2 }, { 0, 0, 1, -3 } } };
+
+static const char k_sooted_text[] = HEADER SOOTED_PAINT HULL;
+static const double k_sooted_weathering[TRACER_WEATHERING_COUNT] = { 0, 0, 0.2, 0, 0.85 };
 
 static const char k_bad_point_text[] = HEADER "[point gun]\nkind = light\n";
 static const char k_fire_text[] = HEADER "[material paint]\nramp = fire\npattern = solid\nseed = 3\nshade = 5\n" HULL;
@@ -305,6 +317,14 @@ static int test_reads_the_contract_seed_and_weathering(void)
 	return 0;
 }
 
+static int test_reads_soot(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load_ok(k_sooted_text, &model), 0);
+	OT_EXPECT(same_doubles(model.material_weathering[0], k_sooted_weathering, TRACER_WEATHERING_COUNT));
+	return 0;
+}
+
 static int test_reads_a_fire_material(void)
 {
 	tracer_model model;
@@ -328,6 +348,7 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_reads_a_point),
 	OT_TEST_CASE(test_reads_the_contract_ramps),
 	OT_TEST_CASE(test_reads_the_contract_seed_and_weathering),
+	OT_TEST_CASE(test_reads_soot),
 	OT_TEST_CASE(test_reads_a_fire_material),
 };
 

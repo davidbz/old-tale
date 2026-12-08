@@ -11,6 +11,7 @@ mud = 0.6
 dust = 0.4
 rust = 0.3
 scorch = 0.2
+soot = 0
 
 [material steel]
 ramp = grey
@@ -20,6 +21,7 @@ mud = 0.8
 dust = 0.2
 rust = 0.4
 scorch = 0
+soot = 0
 
 [material ember]
 ramp = fire

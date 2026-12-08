@@ -180,7 +180,7 @@ class LightTankTest(unittest.TestCase):
         self.assertEqual(recoils[peak:], sorted(recoils[peak:], reverse=True))
         self.assertLess(recoils[-1], recoils[peak])
 
-    def test_every_paint_is_dirty_and_unscorched(self) -> None:
+    def test_every_paint_is_dirty_unscorched_and_unsooted(self) -> None:
         for sheet in variant("pristine").sheets:
             for frame in sheet.frames:
                 for part, _ in flatten(frame.parts):
@@ -188,6 +188,7 @@ class LightTankTest(unittest.TestCase):
                         self.fail(part.name)
                     amounts = dict(part.material.weathering.amounts())
                     self.assertEqual(amounts.pop("scorch"), 0, part.name)
+                    self.assertEqual(amounts.pop("soot"), 0, part.name)
                     self.assertTrue(all(amount > 0 for amount in amounts.values()), part.name)
 
     def test_the_hull_carries_the_turret_mount_and_engine_smoke(self) -> None:

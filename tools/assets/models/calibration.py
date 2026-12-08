@@ -57,7 +57,9 @@ CAMO = Paint(
     "camo", Ramp.OLIVE, SEED, Weathering(mud=HEAVY, dust=MEDIUM, rust=0, scorch=0), camo=Ramp.MUD
 )
 SNOW = Paint("snow", Ramp.SNOW, SEED, Weathering(mud=MEDIUM, dust=0, rust=0, scorch=0))
-BRICK = Paint("brick", Ramp.RUST, SEED, Weathering(mud=LIGHT, dust=LIGHT, rust=0, scorch=HEAVY))
+BRICK = Paint(
+    "brick", Ramp.RUST, SEED, Weathering(mud=LIGHT, dust=LIGHT, rust=0, scorch=HEAVY, soot=LIGHT)
+)
 UNIFORM = Paint("uniform", Ramp.FACTION, SEED, Weathering(mud=HEAVY, dust=LIGHT, rust=0, scorch=0))
 HELMET = Paint("helmet", Ramp.OLIVE, SEED, Weathering(mud=0, dust=MEDIUM, rust=LIGHT, scorch=0))
 SKIN = Paint("skin", Ramp.MUD, SEED, Weathering(mud=0, dust=LIGHT, rust=0, scorch=0))

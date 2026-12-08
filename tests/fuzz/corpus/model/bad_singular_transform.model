@@ -9,6 +9,7 @@ mud = 0
 dust = 0
 rust = 0
 scorch = 0
+soot = 0
 [part hull]
 shape = box
 size = 1 1 1

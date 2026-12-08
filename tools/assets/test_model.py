@@ -58,6 +58,7 @@ mud = 0.6
 dust = 0.3
 rust = 0.2
 scorch = 0
+soot = 0
 
 [material lamp]
 ramp = fire

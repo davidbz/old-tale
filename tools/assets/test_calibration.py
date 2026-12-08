@@ -13,7 +13,7 @@ FIGURE_HEIGHT = 1.8
 HALF = 0.5
 VECTOR = 3
 MATRIX = 12
-WEATHERING = frozenset({"mud", "dust", "rust", "scorch"})
+WEATHERING = frozenset({"mud", "dust", "rust", "scorch", "soot"})
 
 MODEL_KINDS = {
     "model": Kind(named=False, required=frozenset({"version", "ground"})),
@@ -48,6 +48,7 @@ TYPES: dict[str, tuple[Callable[[str], object], int | None]] = {
     "dust": (read_decimal, 1),
     "rust": (read_decimal, 1),
     "scorch": (read_decimal, 1),
+    "soot": (read_decimal, 1),
 }
 LAYER_ANIMATIONS = (read_name, None)
 

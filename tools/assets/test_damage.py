@@ -21,7 +21,7 @@ DEGREES = 30
 AMOUNT = 0.6
 SPREAD = 0.2
 HALF = 0.5
-DIRT = Weathering(mud=HALF, dust=HALF, rust=HALF, scorch=0)
+DIRT = Weathering(mud=HALF, dust=HALF, rust=HALF, scorch=0, soot=HALF)
 PAINT = Paint("paint", Ramp.OLIVE, SEED, DIRT)
 STEEL = Paint("steel", Ramp.GREY, SEED, DIRT)
 NAMES = ("a", "b", "c")
@@ -78,7 +78,7 @@ class DamageTest(unittest.TestCase):
         burnt = scorch(model(), (PAINT.name,), AMOUNT, SEED)
         for part in (part for top in burnt.parts for part in (top, *top.children)):
             self.assertEqual(scorch_of(part) > 0, part.material.name == PAINT.name)
-            self.assertEqual(dirt_of(part), {"mud": HALF, "dust": HALF, "rust": HALF})
+            self.assertEqual(dirt_of(part), {"mud": HALF, "dust": HALF, "rust": HALF, "soot": HALF})
         scorch_a = scorch_of(placed(burnt)["a"])
         self.assertGreaterEqual(scorch_a, AMOUNT * SCORCH_LEAST)
         self.assertLessEqual(scorch_a, AMOUNT)
