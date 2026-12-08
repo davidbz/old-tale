@@ -6,13 +6,16 @@
 
 static_assert(SIM_MAX_MAP_SIDE - 1 == UINT8_MAX, "a uint8_t target reaches every tile of the largest map");
 
-static ot_err check_spawn(const sim_command *command)
+static ot_err check_spawn(const sim_command *command, const sim_match *match)
 {
 	if (command->entity_count != 0) {
 		return OT_ERR_SIM_SPAWN_ENTITIES;
 	}
-	if (command->unit_type >= SIM_MAX_UNIT_TYPES) {
+	if (command->unit_type >= match->units->count) {
 		return OT_ERR_SIM_SPAWN_UNIT_TYPE;
+	}
+	if (command->target_x >= match->map->width || command->target_y >= match->map->height) {
+		return OT_ERR_SIM_SPAWN_TARGET;
 	}
 	return OT_OK;
 }
@@ -25,11 +28,11 @@ static ot_err check_order(const sim_command *command)
 	return OT_OK;
 }
 
-static ot_err check_kind(const sim_command *command)
+static ot_err check_kind(const sim_command *command, const sim_match *match)
 {
 	switch ((sim_command_kind)command->kind) {
 	case SIM_CMD_SPAWN:
-		return check_spawn(command);
+		return check_spawn(command, match);
 	case SIM_CMD_STOP:
 	case SIM_CMD_DESTROY:
 		return check_order(command);
@@ -45,7 +48,7 @@ ot_err sim_command_check(const sim_command *command, const sim_match *match)
 	if (command->entity_count > SIM_COMMAND_MAX_ENTITIES) {
 		return OT_ERR_SIM_COMMAND_ENTITY_COUNT;
 	}
-	return check_kind(command);
+	return check_kind(command, match);
 }
 
 ot_err sim_command_list_check(const sim_command_list *commands, const sim_match *match)

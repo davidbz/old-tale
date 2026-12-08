@@ -131,10 +131,14 @@ typedef struct sim_snapshot {
 	uint8_t move_state[SIM_MAX_ENTITIES];
 } sim_snapshot;
 
+/* The map was parsed against terrain. */
 typedef struct sim_match {
 	uint64_t seed;
 	uint8_t player_count;
 	bool cheats;
+	const sim_map *map;
+	const sim_terrain *terrain;
+	const sim_units *units;
 } sim_match;
 
 /* No pointers, so a copy is a full snapshot. */
@@ -146,6 +150,10 @@ typedef struct sim_state {
 	bool cheats;
 	uint32_t next_serial;
 	uint32_t rejected_commands;
+	sim_map map;
+	uint8_t cost[SIM_MOVEMENT_COUNT][SIM_MAX_MAP_TILES];
+	uint32_t unit_type_count;
+	sim_unit_type unit_type[SIM_MAX_UNIT_TYPES];
 } sim_state;
 
 /* Each parser reads text the caller loaded, and names are views into it, so text must outlive out. On failure,

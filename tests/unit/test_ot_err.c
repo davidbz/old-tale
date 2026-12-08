@@ -84,6 +84,7 @@ static const named_err k_names[] = {
 	{ OT_ERR_SIM_MAP_ROW_LENGTH, "OT_ERR_SIM_MAP_ROW_LENGTH" },
 	{ OT_ERR_SIM_MAP_UNDECLARED_LETTER, "OT_ERR_SIM_MAP_UNDECLARED_LETTER" },
 	{ OT_ERR_SIM_UNIT_MOVEMENT, "OT_ERR_SIM_UNIT_MOVEMENT" },
+	{ OT_ERR_SIM_SPAWN_TARGET, "OT_ERR_SIM_SPAWN_TARGET" },
 };
 
 static int test_names_match_the_enumerators(void)

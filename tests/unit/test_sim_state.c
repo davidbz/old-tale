@@ -32,14 +32,52 @@ enum {
 	RESPAWN_TILE_X = 40,
 	RESPAWN_TILE_Y = 42,
 	NORTH = 0,
+	MAP_WIDTH = 48,
+	MAP_HEIGHT = 44,
+	TERRAINS = 3,
+	TERRAIN_SHIFT_PER_ROW = 2,
+	UNIT_TYPES = 3,
+	LAST_MAP_TILE = (MAP_WIDTH * MAP_HEIGHT) - 1,
+	LAST_UNIT_TYPE = SIM_MAX_UNIT_TYPES - 1,
 };
 
 static const uint64_t k_seed = 0x0123456789ABCDEFULL;
-static const uint64_t k_script_hash = 0xe5bf194cdb136d31ULL;
+static const uint64_t k_script_hash = 0x658004419ad89c5cULL;
+
+static const sim_terrain k_terrain = {
+	.count = TERRAINS,
+	.cost = { { 1, 3, SIM_IMPASSABLE }, { 2, 9, SIM_IMPASSABLE }, { 1, 4, SIM_IMPASSABLE } },
+};
+static const sim_units k_units = {
+	.count = UNIT_TYPES,
+	.type = {
+		{ 4915, 410, SIM_MOVEMENT_TRACKED },
+		{ 8192, 1024, SIM_MOVEMENT_WHEELED },
+		{ 2048, 2048, SIM_MOVEMENT_FOOT },
+	},
+};
+
+static const sim_map *test_map(void)
+{
+	static sim_map map = { .width = MAP_WIDTH, .height = MAP_HEIGHT };
+	for (int32_t y = 0; y < MAP_HEIGHT; y++) {
+		for (int32_t x = 0; x < MAP_WIDTH; x++) {
+			map.terrain[(y * MAP_WIDTH) + x] = (uint8_t)((x + (TERRAIN_SHIFT_PER_ROW * y)) % TERRAINS);
+		}
+	}
+	return &map;
+}
 
 static void init(sim_state *state, bool cheats)
 {
-	const sim_match match = { .seed = k_seed, .player_count = PLAYERS, .cheats = cheats };
+	const sim_match match = {
+		.seed = k_seed,
+		.player_count = PLAYERS,
+		.cheats = cheats,
+		.map = test_map(),
+		.terrain = &k_terrain,
+		.units = &k_units,
+	};
 	sim_init(state, &match);
 }
 
@@ -104,7 +142,7 @@ static bool reuses_slot(const sim_state *state, sim_entity fresh, sim_entity sta
 
 static int test_spawns_hand_out_ascending_indices_and_serials(void)
 {
-	sim_state state;
+	static sim_state state;
 	init(&state, true);
 	const sim_command spawns[] = { spawn(WEST), spawn(EAST), spawn(WEST) };
 	step(&state, spawns, OT_TEST_COUNT(spawns));
@@ -119,7 +157,7 @@ static int test_spawns_hand_out_ascending_indices_and_serials(void)
 
 static int test_a_spawned_unit_is_idle_and_belongs_to_its_player(void)
 {
-	sim_state state;
+	static sim_state state;
 	init(&state, true);
 	const sim_command spawns[] = { spawn(WEST), spawn(EAST) };
 	step(&state, spawns, OT_TEST_COUNT(spawns));
@@ -133,7 +171,7 @@ static int test_a_spawned_unit_is_idle_and_belongs_to_its_player(void)
 
 static int test_a_destroyed_slot_is_reused_last_in_first_out_with_a_new_generation(void)
 {
-	sim_state state;
+	static sim_state state;
 	init(&state, true);
 	const sim_command spawns[] = { spawn(WEST), spawn(WEST) };
 	step(&state, spawns, OT_TEST_COUNT(spawns));
@@ -157,7 +195,7 @@ static sim_entity destroy_and_respawn(sim_state *state, sim_entity unit, uint32_
 
 static int test_a_generation_wraps_past_zero(void)
 {
-	sim_state state;
+	static sim_state state;
 	init(&state, true);
 	step_one(&state, spawn(WEST));
 	sim_entity last = by_serial(&state, 0);
@@ -172,7 +210,7 @@ static int test_a_generation_wraps_past_zero(void)
 
 static int test_a_full_pool_rejects_a_spawn(void)
 {
-	sim_state state;
+	static sim_state state;
 	init(&state, true);
 	spawn_many(&state, WEST, SIM_MAX_ENTITIES);
 	OT_EXPECT(sim_entity_alive(&state, by_serial(&state, SIM_MAX_ENTITIES - 1)));
@@ -185,7 +223,7 @@ static int test_a_full_pool_rejects_a_spawn(void)
 
 static int test_the_first_of_two_spawns_racing_for_the_last_slot_wins(void)
 {
-	sim_state state;
+	static sim_state state;
 	init(&state, true);
 	spawn_many(&state, WEST, SIM_MAX_ENTITIES - 1);
 	const sim_command race[] = { spawn(EAST), spawn(WEST) };
@@ -199,7 +237,7 @@ static int test_the_first_of_two_spawns_racing_for_the_last_slot_wins(void)
 
 static int test_spawn_needs_cheats(void)
 {
-	sim_state state;
+	static sim_state state;
 	init(&state, false);
 	step_one(&state, spawn(WEST));
 	OT_EXPECT(by_serial(&state, 0).bits == SIM_NO_ENTITY.bits);
@@ -209,7 +247,7 @@ static int test_spawn_needs_cheats(void)
 
 static int test_stop_skips_stale_handles_and_other_players_units(void)
 {
-	sim_state state;
+	static sim_state state;
 	init(&state, true);
 	const sim_command spawns[] = { spawn(WEST), spawn(EAST), spawn(WEST) };
 	step(&state, spawns, OT_TEST_COUNT(spawns));
@@ -231,7 +269,7 @@ static int test_stop_skips_stale_handles_and_other_players_units(void)
 
 static int test_destroy_skips_other_players_units(void)
 {
-	sim_state state;
+	static sim_state state;
 	init(&state, true);
 	const sim_command spawns[] = { spawn(WEST), spawn(EAST) };
 	step(&state, spawns, OT_TEST_COUNT(spawns));
@@ -246,7 +284,7 @@ static int test_destroy_skips_other_players_units(void)
 
 static int test_each_step_advances_the_tick(void)
 {
-	sim_state state;
+	static sim_state state;
 	init(&state, false);
 	for (uint32_t i = 0; i < TICKS; i++) {
 		OT_EXPECT_EQ_I64(sim_tick(&state), i);
@@ -260,7 +298,7 @@ static int test_each_step_advances_the_tick(void)
 
 static int test_a_unit_stands_at_the_center_of_its_spawn_tile(void)
 {
-	sim_state state;
+	static sim_state state;
 	init(&state, true);
 	step_one(&state, spawn(WEST));
 	const sim_entity unit = by_serial(&state, 0);
@@ -301,7 +339,7 @@ static const snapshot_row k_rows_after_reuse[] = {
 
 static int test_the_live_count_follows_spawns_and_destroys(void)
 {
-	sim_state state;
+	static sim_state state;
 	spawn_three_and_reuse_a_slot(&state);
 	OT_EXPECT_EQ_I64(sim_live_count(&state), OT_TEST_COUNT(k_rows_after_reuse));
 	return 0;
@@ -319,7 +357,7 @@ static bool snapshot_has_row(const sim_snapshot *snapshot, uint32_t n, const sim
 
 static int test_a_snapshot_lists_live_entities_in_index_order(void)
 {
-	sim_state state;
+	static sim_state state;
 	spawn_three_and_reuse_a_slot(&state);
 	static sim_snapshot snapshot;
 	sim_snapshot_take(&state, &snapshot);
@@ -347,10 +385,47 @@ static void run_script(sim_state *state)
 	step(state, later, OT_TEST_COUNT(later));
 }
 
+static bool has_the_maps_costs(const sim_state *state, const sim_map *map)
+{
+	bool same = (bool)(state->map.width == map->width && state->map.height == map->height);
+	for (int32_t i = 0; i < SIM_MAX_MAP_TILES; i++) {
+		const bool on_map = (bool)(i < map->width * map->height);
+		const uint8_t kind = on_map ? map->terrain[i] : 0;
+		same = (bool)(same && state->map.terrain[i] == kind);
+		for (int32_t m = 0; m < SIM_MOVEMENT_COUNT; m++) {
+			same = (bool)(same && state->cost[m][i] == (on_map ? k_terrain.cost[m][kind] : SIM_IMPASSABLE));
+		}
+	}
+	return same;
+}
+
+static bool has_the_unit_types(const sim_state *state)
+{
+	bool same = (bool)(state->unit_type_count == k_units.count);
+	for (uint32_t i = 0; i < SIM_MAX_UNIT_TYPES; i++) {
+		const sim_unit_type *a = &state->unit_type[i];
+		const sim_unit_type *b = &k_units.type[i];
+		same = (bool)(same && a->tiles_per_tick == b->tiles_per_tick && a->turn_per_tick == b->turn_per_tick &&
+			a->movement == b->movement);
+	}
+	return same;
+}
+
+static int test_the_state_takes_its_map_cost_maps_and_unit_types_from_the_match(void)
+{
+	static sim_state state;
+	memset(&state, GARBAGE, sizeof state);
+	init(&state, false);
+	OT_EXPECT(has_the_maps_costs(&state, test_map()));
+	OT_EXPECT_EQ_I64(state.cost[SIM_MOVEMENT_WHEELED][MAP_WIDTH + 1], k_terrain.cost[SIM_MOVEMENT_WHEELED][0]);
+	OT_EXPECT(has_the_unit_types(&state));
+	return 0;
+}
+
 static int test_two_runs_from_different_memory_hash_the_same(void)
 {
-	sim_state a;
-	sim_state b;
+	static sim_state a;
+	static sim_state b;
 	memset(&a, GARBAGE, sizeof a);
 	memset(&b, OTHER_GARBAGE, sizeof b);
 	run_script(&a);
@@ -361,7 +436,7 @@ static int test_two_runs_from_different_memory_hash_the_same(void)
 
 static int test_a_fixed_script_gives_a_fixed_hash(void)
 {
-	sim_state state;
+	static sim_state state;
 	run_script(&state);
 	OT_EXPECT(sim_hash(&state) == k_script_hash);
 	return 0;
@@ -396,11 +471,22 @@ static const field_case k_hashed_fields[] = {
 	FIELD(entities.serial[DEAD_SLOT]),
 	FIELD(entities.free_list[DEAD_SLOT]),
 	FIELD(entities.free_count),
+	FIELD(map.width),
+	FIELD(map.height),
+	FIELD(map.terrain[0]),
+	FIELD(map.terrain[LAST_MAP_TILE]),
+	FIELD(cost[SIM_MOVEMENT_FOOT][0]),
+	FIELD(cost[SIM_MOVEMENT_TRACKED][LAST_MAP_TILE]),
+	FIELD(unit_type_count),
+	FIELD(unit_type[LAST_UNIT_TYPE].tiles_per_tick),
+	FIELD(unit_type[LAST_UNIT_TYPE].turn_per_tick),
+	FIELD(unit_type[LAST_UNIT_TYPE].movement),
 };
 
 static bool hash_sees_byte(const sim_state *base, size_t offset)
 {
-	sim_state changed = *base;
+	static sim_state changed;
+	changed = *base;
 	uint8_t *bytes = (uint8_t *)&changed;
 	bytes[offset] = (uint8_t)(bytes[offset] ^ 1U);
 	return (bool)(sim_hash(&changed) != sim_hash(base));
@@ -408,9 +494,10 @@ static bool hash_sees_byte(const sim_state *base, size_t offset)
 
 static int test_the_hash_sees_every_field_and_dead_slots(void)
 {
-	sim_state base;
+	static sim_state base;
 	run_script(&base);
 	OT_EXPECT(base.entities.alive[LIVE_SLOT] && !base.entities.alive[DEAD_SLOT]);
+	OT_EXPECT(has_the_maps_costs(&base, test_map()));
 	for (size_t i = 0; i < OT_TEST_COUNT(k_hashed_fields); i++) {
 		const field_case *field = &k_hashed_fields[i];
 		/* Bit 0 of the first and the last byte in memory, so on either byte order both the low and the
@@ -437,6 +524,7 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_a_unit_stands_at_the_center_of_its_spawn_tile),
 	OT_TEST_CASE(test_the_live_count_follows_spawns_and_destroys),
 	OT_TEST_CASE(test_a_snapshot_lists_live_entities_in_index_order),
+	OT_TEST_CASE(test_the_state_takes_its_map_cost_maps_and_unit_types_from_the_match),
 	OT_TEST_CASE(test_two_runs_from_different_memory_hash_the_same),
 	OT_TEST_CASE(test_a_fixed_script_gives_a_fixed_hash),
 	OT_TEST_CASE(test_the_hash_sees_every_field_and_dead_slots),
