@@ -83,8 +83,8 @@ typedef struct sim_state {
 } sim_state;
 
 void sim_init(sim_state *state, const sim_match *match);
-/* Applies the commands in list order, then advances the tick. A handle that is not alive is skipped. A spawn
- * or destroy that the rules refuse adds 1 to rejected_commands. */
+/* Applies the commands in list order, then advances the tick. Each handle must be alive and the command
+ * player's, or it is skipped. A command that does nothing adds 1 to rejected_commands. */
 void sim_step(sim_state *state, const sim_command_list *commands);
 /* FNV-1a 64 over every field, dead slots included, as little-endian values. */
 uint64_t sim_hash(const sim_state *state);
