@@ -9,19 +9,9 @@ It is written in C17 with our own engine on SDL3. Sprites are built from Python 
 The project is built in milestones (`docs/BRIEF.md` §11).
 
 - **M0, bootstrap: done.** The CMake build, CI on Linux, Windows, and macOS, every lint and analyzer, sanitizers, fuzzing, coverage, and the guardrail check are in place. CI-built sandbox binaries open a window.
-- **M1, asset pipeline: in progress.** The goal is a light tank in every damage state, visible in an HTML gallery.
-  - **Done:**
-    - the text-table parser and its value types;
-    - the sprite tracer's model loader, ray intersection, palette loader, and indexed PNG output;
-    - the Python model library and the light tank's models;
-    - the gallery's readers, pages, and controls;
-    - the golden-image diff page.
-  - **Still to come:**
-    - the tracer's camera, lighting, materials, shading, sprite sheets with their metadata, and command line;
-    - the golden images;
-    - the `assets` build and its CI job;
-    - the gallery on GitHub Pages, for `main` and each PR.
-  - Design: [`docs/design/M01-asset-pipeline.md`](docs/design/M01-asset-pipeline.md).
+- **M1, asset pipeline: done.** Python models are traced by our C sprite tracer into indexed sprite sheets, in 32 directions, every frame and damage state. The gallery shows them on GitHub Pages at https://davidbz.github.io/old-tale/. Each PR gets a preview at `pr/<number>/`.
+  - **Next:** the light tank's art isn't good enough yet (`docs/retros/M01.md`). It gets fixed before M2 starts.
+  - Design: [`docs/design/M01-asset-pipeline.md`](docs/design/M01-asset-pipeline.md). Retro: [`docs/retros/M01.md`](docs/retros/M01.md).
 
 ## Build and test
 
@@ -43,7 +33,7 @@ The first build downloads and compiles SDL3, which takes a few minutes.
 | `src/core/` | the error type `ot_err`, string views, and the text-table parser |
 | `src/platform/` | the SDL3 window and the sandbox's command line |
 | `tools/spritetracer/` | the sprite tracer, in C |
-| `tools/assets/` | the Python model library, the models, and the gallery generator |
+| `tools/assets/` | the Python model library, the models, the asset build, and the gallery generator |
 | `data/` | text tables, starting with the master palette |
 | `tests/` | unit tests, compile-fail tests, and fuzz targets with their seed corpora |
 | `docs/` | the brief, design notes, decisions, retros, art direction, and file formats |
