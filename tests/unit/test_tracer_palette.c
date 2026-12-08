@@ -26,6 +26,7 @@
 	"seed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\n" \
 	"[part hull]\nshape = box\nsize = 1 1 1\ntransform = 1 0 0 0 0 1 0 0 0 0 1 0\nmaterial = paint\n"
 #define MODEL(ramps) "[model]\nversion = 1\nground = 0\n[material paint]\n" ramps MODEL_TAIL
+#define CAMO_IN_RUST MODEL("ramp = faction\npattern = camo\npattern_ramp = rust\n")
 
 enum {
 	UNTOUCHED_LINE = -7,
@@ -44,6 +45,9 @@ enum {
 	AFTER_PALETTE_LINE = 11,
 	PALETTE_RAMPS = 3,
 	CONTRACT_RAMPS = 2,
+	GREY_RAMP = 0,
+	FACTION_RAMP_INDEX = 1,
+	NO_RAMP = -1,
 	SECOND_RAMP_FIRST_COLOR = TRACER_FIRST_RAMP_COLOR + TRACER_SHADES,
 	THIRD_RAMP_FIRST_COLOR = SECOND_RAMP_FIRST_COLOR + TRACER_SHADES,
 };
@@ -58,6 +62,8 @@ typedef struct ramp_case {
 	const char *model;
 	ot_err err;
 	const char *unknown_ramp;
+	int32_t ramp;
+	int32_t pattern_ramp;
 } ramp_case;
 
 static const load_case k_errors[] = {
@@ -91,10 +97,10 @@ static const load_case k_errors[] = {
 
 static const uint32_t k_grey[] = { 0x161718, 0x2d3033, 0x45484e, 0x5c6168, 0x747a83, 0x8e949b, 0xa9adb3, 0xc4c6ca };
 static const ramp_case k_ramps[] = {
-	{ MODEL("ramp = grey\npattern = solid\n"), OT_OK, "" },
-	{ MODEL("ramp = faction\npattern = camo\npattern_ramp = grey\n"), OT_OK, "" },
-	{ MODEL("ramp = olive\npattern = solid\n"), OT_ERR_MODEL_UNKNOWN_RAMP, "olive" },
-	{ MODEL("ramp = faction\npattern = camo\npattern_ramp = rust\n"), OT_ERR_MODEL_UNKNOWN_RAMP, "rust" },
+	{ MODEL("ramp = faction\npattern = solid\n"), OT_OK, "", FACTION_RAMP_INDEX, FACTION_RAMP_INDEX },
+	{ MODEL("ramp = faction\npattern = camo\npattern_ramp = grey\n"), OT_OK, "", FACTION_RAMP_INDEX, GREY_RAMP },
+	{ MODEL("ramp = olive\npattern = solid\n"), OT_ERR_MODEL_UNKNOWN_RAMP, "olive", NO_RAMP, NO_RAMP },
+	{ CAMO_IN_RUST, OT_ERR_MODEL_UNKNOWN_RAMP, "rust", NO_RAMP, NO_RAMP },
 };
 
 static const uint32_t k_mud[] = { 0x171412, 0x2e2822, 0x453c32, 0x5d4f42, 0x746352, 0x8c7761, 0xa18a74, 0xb19e8b };
@@ -256,8 +262,11 @@ static int check_ramps(const tracer_palette *palette, const ramp_case *c)
 	int32_t line = UNTOUCHED_LINE;
 	OT_EXPECT_EQ_I64(tracer_model_load(c->model, (int32_t)strlen(c->model), &model, &line), OT_OK);
 	core_str unknown_ramp = { .ptr = "", .len = 0 };
-	OT_EXPECT_EQ_I64(tracer_model_check_ramps(&model, palette, &unknown_ramp), c->err);
+	tracer_ramps ramps = { .material = { NO_RAMP }, .pattern = { NO_RAMP } };
+	OT_EXPECT_EQ_I64(tracer_ramps_init(&model, palette, &ramps, &unknown_ramp), c->err);
 	OT_EXPECT(core_str_eq(unknown_ramp, c->unknown_ramp));
+	OT_EXPECT_EQ_I64(ramps.material[0], c->ramp);
+	OT_EXPECT_EQ_I64(ramps.pattern[0], c->pattern_ramp);
 	return 0;
 }
 
