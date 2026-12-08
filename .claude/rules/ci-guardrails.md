@@ -24,6 +24,7 @@ The guardrail check (`tools/lint/guardrails.py`) fails a PR without the label fo
 - Disable or loosen a compiler warning, a `clang-tidy` check, `cppcheck`, a sanitizer, or a linter.
 - Remove a CI job, mark one `continue-on-error`, or narrow its operating-system matrix.
 - Lower a performance threshold, a fuzz duration, or an E2E timeout.
+- Weaken an E2E scenario (`tests/e2e/**/*.scn`): lower a `wait_until` timeout or the total of its timeouts, or remove a `wait_until`, `expect`, or `screenshot` line. The guardrail's `scenarios` rule flags each one.
 - Change balance values in `data/*.tbl` without bot-vs-bot numbers in the PR.
 
 ## Workflow security

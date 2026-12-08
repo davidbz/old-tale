@@ -7,7 +7,7 @@ import re
 import sys
 import tokenize
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -128,6 +128,91 @@ def tests(change: Change) -> list[Finding]:
     if change.path.startswith("tests/") and change.base is not None and change.head is None:
         return [Finding("tests", change.path, 1, "deletes a file under tests/")]
     return []
+
+
+SCENARIO_FOLDER = "tests/e2e/"
+SCENARIO_SUFFIX = ".scn"
+SCENARIO_COMMENT = "#"
+WAIT_UNTIL = "wait_until"
+COUNTED_COMMANDS = (WAIT_UNTIL, "expect", "screenshot")
+TIMEOUT_KEYWORD = "timeout"
+TIMEOUT_TAIL = 2
+TIMEOUT_DIGITS = re.compile(r"[0-9]+")
+
+
+@dataclass(frozen=True)
+class Wait:
+    line: int
+    timeout: int
+
+
+@dataclass(frozen=True)
+class ScenarioChecks:
+    waits: Mapping[str, tuple[Wait, ...]]
+    counts: Mapping[str, int]
+    total_timeout: int
+    untimed_waits: tuple[int, ...]
+
+
+def _timeout(args: list[str]) -> int | None:
+    if len(args) <= TIMEOUT_TAIL or args[-TIMEOUT_TAIL] != TIMEOUT_KEYWORD:
+        return None
+    if not TIMEOUT_DIGITS.fullmatch(args[-1]) or int(args[-1]) == 0:
+        return None
+    return int(args[-1])
+
+
+def _scenario_checks(text: str) -> ScenarioChecks:
+    waits: dict[str, list[Wait]] = {}
+    counts: Counter[str] = Counter()
+    untimed: list[int] = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        tokens = line.split(SCENARIO_COMMENT, 1)[0].split()
+        if not tokens:
+            continue
+        command, args = tokens[0], tokens[1:]
+        counts[command] += 1
+        if command != WAIT_UNTIL:
+            continue
+        timeout = _timeout(args)
+        if timeout is None:
+            untimed.append(number)
+            continue
+        waits.setdefault(" ".join(args[:-TIMEOUT_TAIL]), []).append(Wait(number, timeout))
+    return ScenarioChecks(
+        waits={query: tuple(found) for query, found in waits.items()},
+        counts={command: counts[command] for command in COUNTED_COMMANDS},
+        total_timeout=sum(wait.timeout for found in waits.values() for wait in found),
+        untimed_waits=tuple(untimed),
+    )
+
+
+def scenarios(change: Change) -> list[Finding]:
+    """A weakened E2E scenario. A deleted one is the tests rule's; a new one weakens nothing."""
+    path = change.path
+    if not (path.startswith(SCENARIO_FOLDER) and path.endswith(SCENARIO_SUFFIX)):
+        return []
+    if change.base is None or change.head is None:
+        return []
+    base, head = _scenario_checks(change.base), _scenario_checks(change.head)
+    findings = [
+        Finding("scenarios", path, line, "wait_until without a valid timeout")
+        for line in head.untimed_waits
+    ]
+    for query, waits in head.waits.items():
+        for was, now in zip(base.waits.get(query, ()), waits, strict=False):
+            if now.timeout < was.timeout:
+                message = f"lowers wait_until {query} from timeout {was.timeout} to {now.timeout}"
+                findings.append(Finding("scenarios", path, now.line, message))
+    if head.total_timeout < base.total_timeout:
+        message = f"lowers the total of timeouts from {base.total_timeout} to {head.total_timeout}"
+        findings.append(Finding("scenarios", path, 1, message))
+    for command in COUNTED_COMMANDS:
+        was_count, now_count = base.counts[command], head.counts[command]
+        if now_count < was_count:
+            message = f"has fewer {command} lines: {now_count}, was {was_count}"
+            findings.append(Finding("scenarios", path, 1, message))
+    return findings
 
 
 # Any change, tightening included, needs the label: text can't tell a loosening from a tightening.
@@ -323,6 +408,7 @@ def _weakened(was: dict[str, object], now: dict[str, object]) -> list[str]:
 RULES: tuple[Rule, ...] = (
     suppressions,
     tests,
+    scenarios,
     check_configs,
     workflows,
     cmake_warnings,
