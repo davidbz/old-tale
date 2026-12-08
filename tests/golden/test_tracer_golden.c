@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "core/ot_err.h"
+#include "core/palette.h"
 #include "core/str.h"
 #include "ot_test.h"
 #include "spritetracer/tracer.h"
@@ -60,20 +61,20 @@ typedef struct image_size {
 	int32_t height;
 } image_size;
 
-typedef int (*golden_step)(const char *dir, const char *name, const tracer_palette *palette);
-typedef int (*palette_step)(const char *dir, const tracer_palette *palette);
+typedef int (*golden_step)(const char *dir, const char *name, const core_palette *palette);
+typedef int (*palette_step)(const char *dir, const core_palette *palette);
 
-static int load_palette(tracer_palette *palette, void **text)
+static int load_palette(core_palette *palette, void **text)
 {
 	size_t size = 0;
 	*text = SDL_LoadFile(OT_PALETTE_PATH, &size);
 	OT_EXPECT(*text != NULL);
 	int32_t line = 0;
-	OT_EXPECT_EQ_I64(tracer_palette_load(*text, (int32_t)size, palette, &line), OT_OK);
+	OT_EXPECT_EQ_I64(core_palette_load(*text, (int32_t)size, palette, &line), OT_OK);
 	return 0;
 }
 
-static int each_golden(const char *dir, golden_step step, const tracer_palette *palette)
+static int each_golden(const char *dir, golden_step step, const core_palette *palette)
 {
 	for (size_t i = 0; i < OT_TEST_COUNT(k_goldens); i++) {
 		OT_EXPECT_EQ_I64(step(dir, k_goldens[i], palette), 0);
@@ -84,7 +85,7 @@ static int each_golden(const char *dir, golden_step step, const tracer_palette *
 /* The palette's ramp names are views into its text, so the text outlives every step. */
 static int with_palette(const char *dir, palette_step step)
 {
-	tracer_palette palette;
+	core_palette palette;
 	void *text = NULL;
 	int result = load_palette(&palette, &text);
 	if (result == 0) {
@@ -101,7 +102,7 @@ static int path_of(char *path, const char *dir, const char *name, const char *su
 	return 0;
 }
 
-static int render_model(const char *text, size_t size, const tracer_palette *palette, uint8_t *color, uint8_t *shadow)
+static int render_model(const char *text, size_t size, const core_palette *palette, uint8_t *color, uint8_t *shadow)
 {
 	tracer_model model;
 	int32_t line = 0;
@@ -126,7 +127,7 @@ static int render_model(const char *text, size_t size, const tracer_palette *pal
 	return 0;
 }
 
-static int render_golden(const char *name, const tracer_palette *palette, uint8_t *color, uint8_t *shadow)
+static int render_golden(const char *name, const core_palette *palette, uint8_t *color, uint8_t *shadow)
 {
 	char path[PATH_SIZE];
 	OT_EXPECT_EQ_I64(path_of(path, OT_GOLDEN_DIR, name, ".model"), 0);
@@ -182,7 +183,7 @@ static int check_png(const char *dir, const char *name, const char *suffix, imag
 
 static const image_size k_strip = { STRIP_WIDTH, CELL_HEIGHT };
 
-static int check_golden(const char *dir, const char *name, const tracer_palette *palette)
+static int check_golden(const char *dir, const char *name, const core_palette *palette)
 {
 	strip rendered;
 	OT_EXPECT_EQ_I64(render_golden(name, palette, rendered.color, rendered.shadow), 0);
@@ -191,7 +192,7 @@ static int check_golden(const char *dir, const char *name, const tracer_palette 
 	return 0;
 }
 
-static int check_goldens(const char *dir, const tracer_palette *palette)
+static int check_goldens(const char *dir, const core_palette *palette)
 {
 	return each_golden(dir, check_golden, palette);
 }
@@ -201,7 +202,7 @@ static int test_renders_match_the_golden_images_exactly(void)
 	return with_palette(OT_GOLDEN_DIR, check_goldens);
 }
 
-static int load_frame(sheet_render *r, int32_t f, const tracer_palette *palette)
+static int load_frame(sheet_render *r, int32_t f, const core_palette *palette)
 {
 	char path[PATH_SIZE];
 	OT_EXPECT_EQ_I64(path_of(path, OT_GOLDEN_DIR, k_sheet_frames[f], ".model"), 0);
@@ -215,7 +216,7 @@ static int load_frame(sheet_render *r, int32_t f, const tracer_palette *palette)
 	return 0;
 }
 
-static int render_sheet(sheet_render *r, const tracer_palette *palette)
+static int render_sheet(sheet_render *r, const core_palette *palette)
 {
 	for (int32_t f = 0; f < SHEET_FRAMES; f++) {
 		OT_EXPECT_EQ_I64(load_frame(r, f, palette), 0);
@@ -274,7 +275,7 @@ static int check_rendered_sheet(const char *dir, const char *saved_name, const s
 	return check_sheet_file(dir, saved_name, r);
 }
 
-static int check_sheet(const char *dir, const char *saved_name, const tracer_palette *palette)
+static int check_sheet(const char *dir, const char *saved_name, const core_palette *palette)
 {
 	sheet_render r = { .color = NULL };
 	int result = render_sheet(&r, palette);
@@ -285,12 +286,12 @@ static int check_sheet(const char *dir, const char *saved_name, const tracer_pal
 	return result;
 }
 
-static int check_golden_sheet(const char *dir, const tracer_palette *palette)
+static int check_golden_sheet(const char *dir, const core_palette *palette)
 {
 	return check_sheet(dir, "golden_sheet", palette);
 }
 
-static int check_written_sheet(const char *dir, const tracer_palette *palette)
+static int check_written_sheet(const char *dir, const core_palette *palette)
 {
 	return check_sheet(dir, "written_sheet", palette);
 }
@@ -300,7 +301,7 @@ static int test_a_sheet_matches_the_golden_sheet_exactly(void)
 	return with_palette(OT_GOLDEN_DIR, check_golden_sheet);
 }
 
-static int write_png(const char *dir, const char *name, const char *suffix, const tracer_palette *palette,
+static int write_png(const char *dir, const char *name, const char *suffix, const core_palette *palette,
 	image_size image, const uint8_t *pixels)
 {
 	char path[PATH_SIZE];
@@ -309,7 +310,7 @@ static int write_png(const char *dir, const char *name, const char *suffix, cons
 	return 0;
 }
 
-static int write_golden(const char *dir, const char *name, const tracer_palette *palette)
+static int write_golden(const char *dir, const char *name, const core_palette *palette)
 {
 	strip rendered;
 	OT_EXPECT_EQ_I64(render_golden(name, palette, rendered.color, rendered.shadow), 0);
@@ -318,7 +319,7 @@ static int write_golden(const char *dir, const char *name, const tracer_palette 
 	return 0;
 }
 
-static int write_rendered_sheet(const char *dir, const tracer_palette *palette, const sheet_render *r)
+static int write_rendered_sheet(const char *dir, const core_palette *palette, const sheet_render *r)
 {
 	const image_size images = { r->width, r->height };
 	OT_EXPECT_EQ_I64(write_png(dir, k_sheet, ".png", palette, images, r->color), 0);
@@ -329,7 +330,7 @@ static int write_rendered_sheet(const char *dir, const tracer_palette *palette, 
 	return 0;
 }
 
-static int write_goldens(const char *dir, const tracer_palette *palette)
+static int write_goldens(const char *dir, const core_palette *palette)
 {
 	OT_EXPECT_EQ_I64(each_golden(dir, write_golden, palette), 0);
 	sheet_render r = { .color = NULL };

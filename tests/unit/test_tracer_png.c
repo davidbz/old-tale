@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "core/ot_err.h"
+#include "core/palette.h"
 #include "ot_test.h"
 #include "spritetracer/tracer.h"
 
@@ -71,13 +72,13 @@ static const chunk_rule k_chunk_rules[] = {
 	{ "IEND", 1, 1 },
 };
 
-static int load_master(tracer_palette *palette, void **text)
+static int load_master(core_palette *palette, void **text)
 {
 	size_t size = 0;
 	*text = SDL_LoadFile(OT_PALETTE_PATH, &size);
 	OT_EXPECT(*text != NULL);
 	int32_t line = UNTOUCHED_LINE;
-	OT_EXPECT_EQ_I64(tracer_palette_load(*text, (int32_t)size, palette, &line), OT_OK);
+	OT_EXPECT_EQ_I64(core_palette_load(*text, (int32_t)size, palette, &line), OT_OK);
 	return 0;
 }
 
@@ -203,7 +204,7 @@ static int check_header(const png_chunks *png)
 	return 0;
 }
 
-static int check_plte(const png_chunks *png, const tracer_palette *palette)
+static int check_plte(const png_chunks *png, const core_palette *palette)
 {
 	int32_t count = 0;
 	const png_chunk *plte = find(png, "PLTE", &count);
@@ -216,18 +217,18 @@ static int check_plte(const png_chunks *png, const tracer_palette *palette)
 	return 0;
 }
 
-static int check_trns(const png_chunks *png, const tracer_palette *palette)
+static int check_trns(const png_chunks *png, const core_palette *palette)
 {
 	int32_t count = 0;
 	const png_chunk *trns = find(png, "tRNS", &count);
 	OT_EXPECT(trns != NULL && trns->length >= 1 && trns->length <= (uint32_t)palette->color_count);
 	for (uint32_t i = 0; i < trns->length; i++) {
-		OT_EXPECT_EQ_I64(trns->data[i], i == TRACER_TRANSPARENT ? SDL_ALPHA_TRANSPARENT : SDL_ALPHA_OPAQUE);
+		OT_EXPECT_EQ_I64(trns->data[i], i == CORE_PALETTE_TRANSPARENT ? SDL_ALPHA_TRANSPARENT : SDL_ALPHA_OPAQUE);
 	}
 	return 0;
 }
 
-static int check_chunks(const uint8_t *bytes, size_t size, const tracer_palette *palette)
+static int check_chunks(const uint8_t *bytes, size_t size, const core_palette *palette)
 {
 	png_chunks png;
 	OT_EXPECT_EQ_I64(read_chunks(bytes, size, &png), 0);
@@ -238,7 +239,7 @@ static int check_chunks(const uint8_t *bytes, size_t size, const tracer_palette 
 	return 0;
 }
 
-static int check_file(const tracer_palette *palette)
+static int check_file(const core_palette *palette)
 {
 	size_t size = 0;
 	uint8_t *bytes = SDL_LoadFile(k_saved, &size);
@@ -248,13 +249,13 @@ static int check_file(const tracer_palette *palette)
 	return result;
 }
 
-static bool is_master_color(SDL_Color color, const tracer_palette *palette, int32_t i)
+static bool is_master_color(SDL_Color color, const core_palette *palette, int32_t i)
 {
-	const uint8_t alpha = i == TRACER_TRANSPARENT ? SDL_ALPHA_TRANSPARENT : SDL_ALPHA_OPAQUE;
+	const uint8_t alpha = i == CORE_PALETTE_TRANSPARENT ? SDL_ALPHA_TRANSPARENT : SDL_ALPHA_OPAQUE;
 	return (bool)(rgb_of(color.r, color.g, color.b) == palette->color[i] && color.a == alpha);
 }
 
-static int check_palette(const SDL_Palette *loaded, const tracer_palette *palette)
+static int check_palette(const SDL_Palette *loaded, const core_palette *palette)
 {
 	OT_EXPECT(loaded != NULL && loaded->ncolors >= palette->color_count);
 	for (int32_t i = 0; i < palette->color_count; i++) {
@@ -274,7 +275,7 @@ static bool has_pixels(const SDL_Surface *loaded, const uint8_t *pixels)
 	return true;
 }
 
-static int check_surface(SDL_Surface *loaded, const tracer_palette *palette, const uint8_t *pixels)
+static int check_surface(SDL_Surface *loaded, const core_palette *palette, const uint8_t *pixels)
 {
 	OT_EXPECT_EQ_I64(loaded->format, SDL_PIXELFORMAT_INDEX8);
 	OT_EXPECT(loaded->w == WIDTH && loaded->h == HEIGHT);
@@ -283,7 +284,7 @@ static int check_surface(SDL_Surface *loaded, const tracer_palette *palette, con
 	return 0;
 }
 
-static int check_loaded(const tracer_palette *palette, const uint8_t *pixels)
+static int check_loaded(const core_palette *palette, const uint8_t *pixels)
 {
 	SDL_Surface *loaded = SDL_LoadPNG(k_saved);
 	OT_EXPECT(loaded != NULL);
@@ -294,7 +295,7 @@ static int check_loaded(const tracer_palette *palette, const uint8_t *pixels)
 
 static int test_writes_the_chunks_the_gallery_reads(void)
 {
-	tracer_palette palette;
+	core_palette palette;
 	void *text = NULL;
 	OT_EXPECT_EQ_I64(load_master(&palette, &text), 0);
 	uint8_t pixels[PIXELS];
@@ -307,7 +308,7 @@ static int test_writes_the_chunks_the_gallery_reads(void)
 
 static int test_sdl_loads_what_it_saved(void)
 {
-	tracer_palette palette;
+	core_palette palette;
 	void *text = NULL;
 	OT_EXPECT_EQ_I64(load_master(&palette, &text), 0);
 	uint8_t pixels[PIXELS];
@@ -320,7 +321,7 @@ static int test_sdl_loads_what_it_saved(void)
 
 static int test_fails_on_a_path_it_cannot_write(void)
 {
-	tracer_palette palette;
+	core_palette palette;
 	void *text = NULL;
 	OT_EXPECT_EQ_I64(load_master(&palette, &text), 0);
 	uint8_t pixels[PIXELS];

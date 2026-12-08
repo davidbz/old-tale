@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/palette.h"
 #include "core/str.h"
 #include "spritetracer/tracer.h"
 
@@ -14,8 +15,8 @@ enum {
 
 enum {
 	CUBE_CORNERS = 8,
-	SHADE_STEPS = TRACER_SHADES - 1,
-	DUST_DARKEST_SHADE = TRACER_SHADES / 2,
+	SHADE_STEPS = CORE_PALETTE_SHADES - 1,
+	DUST_DARKEST_SHADE = CORE_PALETTE_SHADES / 2,
 };
 
 /* lowbias32, Chris Wellons's 32-bit integer hash. */

@@ -7,25 +7,26 @@
 #include <stdint.h>
 
 #include "core/ot_err.h"
+#include "core/palette.h"
 #include "spritetracer/tracer.h"
 
 static const uint32_t k_red_shift = 16U;
 static const uint32_t k_green_shift = 8U;
 
-static SDL_Color sdl_color(const tracer_palette *palette, int32_t index)
+static SDL_Color sdl_color(const core_palette *palette, int32_t index)
 {
 	const uint32_t rgb = palette->color[index];
 	return (SDL_Color){
 		.r = (uint8_t)(rgb >> k_red_shift),
 		.g = (uint8_t)(rgb >> k_green_shift),
 		.b = (uint8_t)rgb,
-		.a = index == TRACER_TRANSPARENT ? SDL_ALPHA_TRANSPARENT : SDL_ALPHA_OPAQUE,
+		.a = index == CORE_PALETTE_TRANSPARENT ? SDL_ALPHA_TRANSPARENT : SDL_ALPHA_OPAQUE,
 	};
 }
 
-static OT_MUST_USE ot_err set_palette(SDL_Surface *surface, const tracer_palette *palette)
+static OT_MUST_USE ot_err set_palette(SDL_Surface *surface, const core_palette *palette)
 {
-	SDL_Color colors[TRACER_MAX_COLORS];
+	SDL_Color colors[CORE_PALETTE_MAX_COLORS];
 	for (int32_t i = 0; i < palette->color_count; i++) {
 		colors[i] = sdl_color(palette, i);
 	}
@@ -39,7 +40,7 @@ static OT_MUST_USE ot_err set_palette(SDL_Surface *surface, const tracer_palette
 	return set ? OT_OK : OT_ERR_PNG_SAVE;
 }
 
-static void copy_indices(const SDL_Surface *surface, const tracer_palette *palette, const uint8_t *pixels)
+static void copy_indices(const SDL_Surface *surface, const core_palette *palette, const uint8_t *pixels)
 {
 	uint8_t *rows = surface->pixels;
 	for (int32_t y = 0; y < surface->h; y++) {
@@ -52,7 +53,7 @@ static void copy_indices(const SDL_Surface *surface, const tracer_palette *palet
 }
 
 static OT_MUST_USE ot_err save_surface(
-	SDL_Surface *surface, const char *path, const tracer_palette *palette, const uint8_t *pixels)
+	SDL_Surface *surface, const char *path, const core_palette *palette, const uint8_t *pixels)
 {
 	const ot_err err = set_palette(surface, palette);
 	if (err != OT_OK) {
@@ -66,7 +67,7 @@ static OT_MUST_USE ot_err save_surface(
 }
 
 ot_err tracer_png_save(
-	const char *path, const tracer_palette *palette, int32_t width, int32_t height, const uint8_t *pixels)
+	const char *path, const core_palette *palette, int32_t width, int32_t height, const uint8_t *pixels)
 {
 	SDL_Surface *surface = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_INDEX8);
 	if (surface == NULL) {

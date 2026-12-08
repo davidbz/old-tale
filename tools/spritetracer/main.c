@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "core/ot_err.h"
+#include "core/palette.h"
 #include "core/str.h"
 #include "core/tbl.h"
 #include "spritetracer/tracer.h"
@@ -70,7 +71,7 @@ typedef struct failure {
  * lives as long as the job. */
 typedef struct job {
 	void *palette_text;
-	tracer_palette palette;
+	core_palette palette;
 	void *model_text[TRACER_MAX_FRAMES];
 	tracer_model frames[TRACER_MAX_FRAMES];
 	tracer_ramps ramps[TRACER_MAX_FRAMES];
@@ -155,7 +156,7 @@ static OT_MUST_USE ot_err load_palette(const request *req, job *j, failure *why)
 	if (err != OT_OK) {
 		return err;
 	}
-	return tracer_palette_load(j->palette_text, len, &j->palette, &why->line);
+	return core_palette_load(j->palette_text, len, &j->palette, &why->line);
 }
 
 static OT_MUST_USE ot_err init_ramps(const request *req, job *j, int32_t f, failure *why)

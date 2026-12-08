@@ -6,10 +6,10 @@
 #include <string.h>
 
 #include "core/ot_err.h"
+#include "core/palette.h"
 #include "core/str.h"
 #include "core/tbl.h"
 #include "fuzz_target.h"
-#include "spritetracer/tracer.h"
 
 enum {
 	SENTINEL_LINE = -7,
@@ -39,10 +39,10 @@ static bool is_name_in(core_str name, const uint8_t *data, size_t size)
 	return (bool)(inside && core_tbl_check_name(name) == OT_OK);
 }
 
-static void check_ramps(const tracer_palette *palette, const uint8_t *data, size_t size)
+static void check_ramps(const core_palette *palette, const uint8_t *data, size_t size)
 {
-	if (palette->ramp_count < 1 || palette->ramp_count > TRACER_MAX_RAMPS) {
-		fail("a palette has from 1 to TRACER_MAX_RAMPS ramps", OT_OK);
+	if (palette->ramp_count < 1 || palette->ramp_count > CORE_PALETTE_MAX_RAMPS) {
+		fail("a palette has from 1 to CORE_PALETTE_MAX_RAMPS ramps", OT_OK);
 	}
 	for (int32_t r = 0; r < palette->ramp_count; r++) {
 		if (!is_name_in(palette->ramp_name[r], data, size)) {
@@ -56,19 +56,19 @@ static void check_ramps(const tracer_palette *palette, const uint8_t *data, size
 	}
 }
 
-static void check_colors(const tracer_palette *palette)
+static void check_colors(const core_palette *palette)
 {
-	if (palette->color_count != TRACER_FIRST_RAMP_COLOR + (TRACER_SHADES * palette->ramp_count)) {
+	if (palette->color_count != CORE_PALETTE_FIRST_RAMP_COLOR + (CORE_PALETTE_SHADES * palette->ramp_count)) {
 		fail("the master palette has 1 + 8 × ramps colors", OT_OK);
 	}
-	if (palette->color[TRACER_TRANSPARENT] != TRANSPARENT_RGB) {
+	if (palette->color[CORE_PALETTE_TRANSPARENT] != TRANSPARENT_RGB) {
 		fail("the transparent color is 000000", OT_OK);
 	}
-	for (int32_t i = TRACER_FIRST_RAMP_COLOR; i < palette->color_count; i++) {
+	for (int32_t i = CORE_PALETTE_FIRST_RAMP_COLOR; i < palette->color_count; i++) {
 		if (palette->color[i] == TRANSPARENT_RGB || palette->color[i] > COLOR_MAX) {
 			fail("a shade is a 24-bit color other than 000000", OT_OK);
 		}
-		for (int32_t other = TRACER_FIRST_RAMP_COLOR; other < i; other++) {
+		for (int32_t other = CORE_PALETTE_FIRST_RAMP_COLOR; other < i; other++) {
 			if (palette->color[i] == palette->color[other]) {
 				fail("every color of the master palette is unique", OT_OK);
 			}
@@ -112,10 +112,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	if (size > INT32_MAX) {
 		return 0;
 	}
-	tracer_palette palette;
+	core_palette palette;
 	memset(&palette, UNTOUCHED_BYTE, sizeof(palette));
 	int32_t error_line = SENTINEL_LINE;
-	const ot_err err = tracer_palette_load((const char *)data, (int32_t)size, &palette, &error_line);
+	const ot_err err = core_palette_load((const char *)data, (int32_t)size, &palette, &error_line);
 	if (err != OT_OK) {
 		check_error(err, error_line, data, size);
 		if (!is_untouched(&palette, sizeof(palette))) {

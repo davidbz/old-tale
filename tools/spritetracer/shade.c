@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "core/palette.h"
 #include "core/str.h"
 #include "spritetracer/tracer.h"
 
@@ -17,7 +18,7 @@ enum {
 enum {
 	RINGS = 2,
 	SPOKE_STEP = TRACER_DIRECTIONS / TRACER_SHADOW_RAYS,
-	SHADE_STEPS = TRACER_SHADES - 1,
+	SHADE_STEPS = CORE_PALETTE_SHADES - 1,
 	OPAQUE_SAMPLES = TRACER_SAMPLES / 2,
 	SHADOWING_RAYS = TRACER_SHADOW_RAYS / 2,
 	LAST_SAMPLE_INDEX = TRACER_SAMPLES_PER_SIDE - 1,
@@ -202,7 +203,7 @@ static int32_t nearest_shade(double level)
 
 static uint8_t color_index(int32_t ramp, int32_t shade)
 {
-	return (uint8_t)(TRACER_FIRST_RAMP_COLOR + (TRACER_SHADES * ramp) + shade);
+	return (uint8_t)(CORE_PALETTE_FIRST_RAMP_COLOR + (CORE_PALETTE_SHADES * ramp) + shade);
 }
 
 static uint8_t surface_color(const scene *s, const tracer_surface *at)
@@ -275,7 +276,7 @@ static bool see_through(const tracer_cell *cell, int32_t row, int32_t col)
 	if (row < 0 || col < 0 || row >= cell->height || col >= cell->width) {
 		return true;
 	}
-	return (bool)(cell->color[(row * cell->stride) + col] == TRACER_TRANSPARENT);
+	return (bool)(cell->color[(row * cell->stride) + col] == CORE_PALETTE_TRANSPARENT);
 }
 
 static bool on_silhouette(const tracer_cell *cell, int32_t row, int32_t col)
@@ -304,12 +305,12 @@ static bool keeps_light(const tracer_cell *cell, int32_t row, int32_t col)
 	return false;
 }
 
-void tracer_outline(const tracer_cell *cell, uint8_t ink, const bool glowing[TRACER_MAX_COLORS])
+void tracer_outline(const tracer_cell *cell, uint8_t ink, const bool glowing[CORE_PALETTE_MAX_COLORS])
 {
 	for (int32_t row = 0; row < cell->height; row++) {
 		for (int32_t col = 0; col < cell->width; col++) {
 			uint8_t *color = &cell->color[(row * cell->stride) + col];
-			if (*color == TRACER_TRANSPARENT || glowing[*color] || !on_silhouette(cell, row, col) ||
+			if (*color == CORE_PALETTE_TRANSPARENT || glowing[*color] || !on_silhouette(cell, row, col) ||
 				keeps_light(cell, row, col)) {
 				continue;
 			}
@@ -318,13 +319,13 @@ void tracer_outline(const tracer_cell *cell, uint8_t ink, const bool glowing[TRA
 	}
 }
 
-static void mark_glowing(const tracer_model *model, const tracer_ramps *ramps, bool glowing[TRACER_MAX_COLORS])
+static void mark_glowing(const tracer_model *model, const tracer_ramps *ramps, bool glowing[CORE_PALETTE_MAX_COLORS])
 {
 	for (int32_t m = 0; m < model->material_count; m++) {
 		if (!core_str_eq(model->material_ramp[m], k_tracer_fire_ramp)) {
 			continue;
 		}
-		for (int32_t shade = 0; shade < TRACER_SHADES; shade++) {
+		for (int32_t shade = 0; shade < CORE_PALETTE_SHADES; shade++) {
 			glowing[color_index(ramps->material[m], shade)] = true;
 		}
 	}
@@ -349,11 +350,11 @@ void tracer_render(
 			const int32_t y = row - cell->anchor_y;
 			const int32_t at = (row * cell->stride) + col;
 			tracer_surface hit;
-			cell->color[at] = pixel_surface(&s, x, y, &hit) ? surface_color(&s, &hit) : TRACER_TRANSPARENT;
-			cell->shadow[at] = ground_shadowed(&s, x, y) ? ground_shadow : TRACER_TRANSPARENT;
+			cell->color[at] = pixel_surface(&s, x, y, &hit) ? surface_color(&s, &hit) : CORE_PALETTE_TRANSPARENT;
+			cell->shadow[at] = ground_shadowed(&s, x, y) ? ground_shadow : CORE_PALETTE_TRANSPARENT;
 		}
 	}
-	bool glowing[TRACER_MAX_COLORS] = { false };
+	bool glowing[CORE_PALETTE_MAX_COLORS] = { false };
 	mark_glowing(model, ramps, glowing);
 	tracer_outline(cell, ground_shadow, glowing);
 }

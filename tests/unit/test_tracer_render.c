@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "core/ot_err.h"
+#include "core/palette.h"
 #include "ot_test.h"
 #include "spritetracer/tracer.h"
 
@@ -41,7 +42,7 @@ enum {
 	PAINT_RAMP = 2,
 	FIRE_RAMP = 5,
 	GREY_RAMP = 3,
-	GROUND_SHADOW = TRACER_FIRST_RAMP_COLOR + (TRACER_SHADES * GREY_RAMP),
+	GROUND_SHADOW = CORE_PALETTE_FIRST_RAMP_COLOR + (CORE_PALETTE_SHADES * GREY_RAMP),
 	FLAME_SHADE = 7,
 	CELL_WIDTH = 64,
 	CELL_HEIGHT = 56,
@@ -63,8 +64,8 @@ enum {
 	NORTH = 0,
 	OBLIQUE = 5,
 	LIT_SHADE = 5,
-	LIT_COLOR = TRACER_FIRST_RAMP_COLOR + (TRACER_SHADES * PAINT_RAMP) + LIT_SHADE,
-	FLAME_COLOR = TRACER_FIRST_RAMP_COLOR + (TRACER_SHADES * FIRE_RAMP) + FLAME_SHADE,
+	LIT_COLOR = CORE_PALETTE_FIRST_RAMP_COLOR + (CORE_PALETTE_SHADES * PAINT_RAMP) + LIT_SHADE,
+	FLAME_COLOR = CORE_PALETTE_FIRST_RAMP_COLOR + (CORE_PALETTE_SHADES * FIRE_RAMP) + FLAME_SHADE,
 	PICTURE_SIDE = 8,
 	PICTURE_PIXELS = PICTURE_SIDE * PICTURE_SIDE,
 };
@@ -122,10 +123,10 @@ static const ground_case k_shadow_edge[] = {
 	{ "14 of 16 blocked", NORTH, 20, 9, GROUND_SHADOW },
 	{ "9 of 16 blocked", NORTH, 21, 10, GROUND_SHADOW },
 	{ "8 of 16 blocked", OBLIQUE, 25, 5, GROUND_SHADOW },
-	{ "7 of 16 blocked", NORTH, 21, 2, TRACER_TRANSPARENT },
-	{ "5 of 16 blocked", NORTH, 21, 11, TRACER_TRANSPARENT },
-	{ "2 of 16 blocked", NORTH, 22, 11, TRACER_TRANSPARENT },
-	{ "west of the box", NORTH, -20, -10, TRACER_TRANSPARENT },
+	{ "7 of 16 blocked", NORTH, 21, 2, CORE_PALETTE_TRANSPARENT },
+	{ "5 of 16 blocked", NORTH, 21, 11, CORE_PALETTE_TRANSPARENT },
+	{ "2 of 16 blocked", NORTH, 22, 11, CORE_PALETTE_TRANSPARENT },
+	{ "west of the box", NORTH, -20, -10, CORE_PALETTE_TRANSPARENT },
 	{ "east of the box", NORTH, 12, 6, GROUND_SHADOW },
 };
 
@@ -152,7 +153,7 @@ typedef struct render {
 
 static uint8_t color_of(int32_t ramp, int32_t shade)
 {
-	return (uint8_t)(TRACER_FIRST_RAMP_COLOR + (TRACER_SHADES * ramp) + shade);
+	return (uint8_t)(CORE_PALETTE_FIRST_RAMP_COLOR + (CORE_PALETTE_SHADES * ramp) + shade);
 }
 
 static int render_model_in(const char *text, int32_t direction, uint8_t *color, uint8_t *shadow)
@@ -220,14 +221,14 @@ static int test_a_pixel_is_opaque_when_half_its_samples_hit(void)
 	render r;
 	const char *eight_of_16 = HEAD MATERIALS PART("box", "box", "2 2 2", "2.07", "0", "1", "paint");
 	OT_EXPECT_EQ_I64(render_model(eight_of_16, r.color, r.shadow), 0);
-	OT_EXPECT(r.color[at(0, EDGE_ROW)] != TRACER_TRANSPARENT);
+	OT_EXPECT(r.color[at(0, EDGE_ROW)] != CORE_PALETTE_TRANSPARENT);
 	const char *seven_of_16 = HEAD MATERIALS PART("box", "box", "2 2 2", "2.08", "0", "1", "paint")
 		PART("bead1", "ellipsoid", BEAD, "-1.3645", "-1.3801", "2.6386", "paint")
 			PART("bead2", "ellipsoid", BEAD, "-1.3488", "-1.3957", "2.6386", "paint")
 				PART("bead3", "ellipsoid", BEAD, "-1.3723", "-1.3879", "2.6195", "paint");
 	OT_EXPECT_EQ_I64(render_model(seven_of_16, r.color, r.shadow), 0);
-	OT_EXPECT_EQ_I64(r.color[at(0, EDGE_ROW)], TRACER_TRANSPARENT);
-	OT_EXPECT(r.color[at(1, EDGE_ROW)] != TRACER_TRANSPARENT);
+	OT_EXPECT_EQ_I64(r.color[at(0, EDGE_ROW)], CORE_PALETTE_TRANSPARENT);
+	OT_EXPECT(r.color[at(1, EDGE_ROW)] != CORE_PALETTE_TRANSPARENT);
 	return 0;
 }
 
@@ -249,8 +250,8 @@ static int test_fire_glows_in_its_one_shade(void)
 		render_model(HEAD MATERIALS PART("box", "box", "2 2 2", "0", "0", "1", "flame"), r.color, r.shadow), 0);
 	int32_t opaque = 0;
 	for (int32_t i = 0; i < CELL_PIXELS; i++) {
-		OT_EXPECT(r.color[i] == TRACER_TRANSPARENT || r.color[i] == color_of(FIRE_RAMP, FLAME_SHADE));
-		opaque += r.color[i] == TRACER_TRANSPARENT ? 0 : 1;
+		OT_EXPECT(r.color[i] == CORE_PALETTE_TRANSPARENT || r.color[i] == color_of(FIRE_RAMP, FLAME_SHADE));
+		opaque += r.color[i] == CORE_PALETTE_TRANSPARENT ? 0 : 1;
 	}
 	OT_EXPECT(opaque > 0);
 	return 0;
@@ -288,7 +289,7 @@ static int test_geometry_far_toward_the_camera_renders(void)
 {
 	render r;
 	OT_EXPECT_EQ_I64(render_model(FAR_BOX, r.color, r.shadow), 0);
-	OT_EXPECT(r.color[at(0, FAR_BOX_ROW)] != TRACER_TRANSPARENT);
+	OT_EXPECT(r.color[at(0, FAR_BOX_ROW)] != CORE_PALETTE_TRANSPARENT);
 	return 0;
 }
 
@@ -352,7 +353,7 @@ static uint8_t picture_color(char pixel)
 	case '#':
 		return GROUND_SHADOW;
 	default:
-		return TRACER_TRANSPARENT;
+		return CORE_PALETTE_TRANSPARENT;
 	}
 }
 
@@ -371,7 +372,7 @@ static tracer_cell picture_cell(const picture *p, uint8_t color[PICTURE_PIXELS])
 
 static void outline_picture(const tracer_cell *cell)
 {
-	bool glowing[TRACER_MAX_COLORS] = { false };
+	bool glowing[CORE_PALETTE_MAX_COLORS] = { false };
 	glowing[FLAME_COLOR] = true;
 	tracer_outline(cell, GROUND_SHADOW, glowing);
 }
