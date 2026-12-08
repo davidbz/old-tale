@@ -81,6 +81,7 @@ mud = 0.6
 dust = 0.3
 rust = 0.2
 scorch = 0
+soot = 0
 
 [part hull]
 shape = box
@@ -101,7 +102,7 @@ at = 0.2 0 1.15
 | | `pattern` | name | `solid` or `camo`. It must be `solid` when `ramp` is `fire`. |
 | | `pattern_ramp` | name | Required for `camo`, and not allowed for `solid`: the ramp of the camo's second color. It can't be `fire`. |
 | | `seed` | integer | From 0 to 2147483647. Seeds the material's noise. |
-| | `mud`, `dust`, `rust`, `scorch` | decimal | Required unless `ramp` is `fire`, and not allowed when it is. Each is an amount from 0 to 1. Mud uses the `mud` ramp and gets heavier toward the ground, measured in model space. Dust uses the light shades of `mud` on upward-facing surfaces. Rust uses the `rust` ramp in streaks that run down. Scorch darkens toward the bottom of the `grey` ramp. |
+| | `mud`, `dust`, `rust`, `scorch`, `soot` | decimal | Required unless `ramp` is `fire`, and not allowed when it is. Each is an amount from 0 to 1. Mud uses the `mud` ramp and gets heavier toward the ground, measured in model space. Dust uses the light shades of `mud` on upward-facing surfaces. Rust uses the `rust` ramp in streaks that run down. Scorch darkens toward the bottom of the `grey` ramp. Soot paints dark `grey` shades that follow the light, and wins over every other kind. Each kind and the camo pattern draw on their own noise layer, and a new kind takes the next layer, so no existing pattern moves. |
 | | `shade` | integer | Required when `ramp` is `fire`, and not allowed otherwise: the one shade, from 0 to 7, that the material shows. |
 | `[part NAME]` | `shape` | name | `box`, `cylinder`, `ellipsoid`, or `wedge`. |
 | | `size` | 3 decimals | The full extents of the shape's bounding box along local x, y, and z. Each is above 0. A cylinder's axis is local z, and unequal x and y sizes make it elliptical. A wedge is its bounding box cut by the plane through the top edge at `x = -size_x / 2` and the bottom edge at `x = +size_x / 2`. It keeps the half that rests on its base, the local points where `size_z · x + size_x · z ≤ 0`: the back face at `x = -size_x / 2` is full height, and the slope falls to the bottom edge at `x = +size_x / 2`. |

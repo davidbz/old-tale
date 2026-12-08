@@ -11,6 +11,7 @@ The season is the turn of autumn into winter. Old snow lies in patches among the
 Nothing is clean. Every model carries mud on its tracks, wheels, and lower body, dust on its upper surfaces, and rust streaks below bolts and hatches. An undamaged vehicle is still dirty. Damage adds scorch, bent parts, and missing parts on top of the dirt.
 
 The tracer paints dirt from noise of each material's seed. Where two kinds overlap, the first in this list wins:
+- Soot turns the deck and hatches charcoal grey.
 - Scorch turns the surface grey, darker as its amount grows.
 - Mud fades out 1.2 m above the ground.
 - Dust takes the light half of the mud ramp and settles more on surfaces that face up.

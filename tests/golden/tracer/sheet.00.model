@@ -11,6 +11,7 @@ mud = 0
 dust = 0.2
 rust = 0.1
 scorch = 0
+soot = 0
 
 [material steel]
 ramp = grey
@@ -20,6 +21,7 @@ mud = 0
 dust = 0
 rust = 0.3
 scorch = 0
+soot = 0
 
 [part turret]
 shape = cylinder

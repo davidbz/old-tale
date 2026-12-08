@@ -25,7 +25,7 @@
 #define RUST "[ramp rust]\nshades = 191210 30221c 463129 5d4134 75503f 8d5e4a a66d54 b58069\n"
 #define WEATHERING HEAD GREY MUD RUST FACTION_RAMP WEST
 #define MODEL_TAIL \
-	"seed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\n" \
+	"seed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\nsoot = 0\n" \
 	"[part hull]\nshape = box\nsize = 1 1 1\ntransform = 1 0 0 0 0 1 0 0 0 0 1 0\nmaterial = paint\n"
 #define MODEL(ramps) "[model]\nversion = 1\nground = 0\n[material paint]\n" ramps MODEL_TAIL
 #define CAMO_IN_SNOW MODEL("ramp = faction\npattern = camo\npattern_ramp = snow\n")

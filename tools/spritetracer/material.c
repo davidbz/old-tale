@@ -13,7 +13,6 @@ enum {
 };
 
 enum {
-	CAMO_LAYER = TRACER_WEATHERING_COUNT,
 	CUBE_CORNERS = 8,
 	SHADE_STEPS = TRACER_SHADES - 1,
 	DUST_DARKEST_SHADE = TRACER_SHADES / 2,
@@ -37,6 +36,17 @@ static const double k_mud_reach_m = 1.2;
 static const double k_dust_cell_m = 0.25;
 static const double k_rust_width_m = 0.06;
 static const double k_rust_length_m = 0.5;
+static const double k_soot_cell_m = 0.25;
+static const double k_soot_darkest_shade = 1.0;
+static const double k_soot_brightest_shade = 4.4;
+
+const tracer_noise_layer k_tracer_weathering_layer[TRACER_WEATHERING_COUNT] = {
+	[TRACER_WEATHERING_MUD] = TRACER_LAYER_MUD,
+	[TRACER_WEATHERING_DUST] = TRACER_LAYER_DUST,
+	[TRACER_WEATHERING_RUST] = TRACER_LAYER_RUST,
+	[TRACER_WEATHERING_SCORCH] = TRACER_LAYER_SCORCH,
+	[TRACER_WEATHERING_SOOT] = TRACER_LAYER_SOOT,
+};
 
 static uint32_t mix(uint32_t h)
 {
@@ -142,15 +152,21 @@ static bool covered(
 	const tracer_model *model, int32_t material, tracer_weathering kind, tracer_vec3 cells, double share)
 {
 	const double amount = model->material_weathering[material][kind] * share;
-	return (bool)(value_noise(model->material_seed[material], (uint32_t)kind, cells) < amount);
+	const uint32_t layer = (uint32_t)k_tracer_weathering_layer[kind];
+	return (bool)(value_noise(model->material_seed[material], layer, cells) < amount);
 }
 
 static tracer_paint unweathered(
 	const tracer_model *model, const tracer_ramps *ramps, int32_t m, tracer_vec3 local, double level)
 {
 	const bool second_color = (bool)(model->material_pattern[m] == TRACER_PATTERN_CAMO &&
-		value_noise(model->material_seed[m], CAMO_LAYER, in_cells(local, k_camo_cell_m)) < k_half);
+		value_noise(model->material_seed[m], TRACER_LAYER_CAMO, in_cells(local, k_camo_cell_m)) < k_half);
 	return (tracer_paint){ .ramp = second_color ? ramps->pattern[m] : ramps->material[m], .level = level };
+}
+
+static double soot_level(double light)
+{
+	return k_soot_darkest_shade + (light * (k_soot_brightest_shade - k_soot_darkest_shade));
 }
 
 tracer_paint tracer_paint_at(
@@ -162,6 +178,9 @@ tracer_paint tracer_paint_at(
 	const tracer_affine *from_model = &model->part_from_model[at->part];
 	const tracer_vec3 local = to_part(from_model, at->point);
 	const double level = light * k_shade_steps;
+	if (covered(model, m, TRACER_WEATHERING_SOOT, in_cells(local, k_soot_cell_m), 1.0)) {
+		return (tracer_paint){ .ramp = ramps->grey, .level = soot_level(light) };
+	}
 	if (covered(model, m, TRACER_WEATHERING_SCORCH, in_cells(local, k_scorch_cell_m), 1.0)) {
 		const double unburnt = 1.0 - model->material_weathering[m][TRACER_WEATHERING_SCORCH];
 		return (tracer_paint){ .ramp = ramps->grey, .level = level * unburnt };

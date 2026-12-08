@@ -1,0 +1,19 @@
+[model]
+version = 1
+ground = 0
+
+[material deck_soot]
+ramp = rust
+pattern = solid
+seed = 59
+mud = 0
+dust = 0
+rust = 0.2
+scorch = 0
+soot = 0.85
+
+[part engine_deck]
+shape = box
+size = 1.4 2.2 0.1
+transform = 1 0 0 -1.2 0 1 0 0 0 0 1 1.05
+material = deck_soot

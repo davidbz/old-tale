@@ -156,6 +156,7 @@ class Weathering:
     dust: float
     rust: float
     scorch: float
+    soot: float = 0
 
     def __post_init__(self) -> None:
         if not all(0 <= amount <= 1 for _, amount in self.amounts()):

@@ -9,7 +9,7 @@
 #include "spritetracer/tracer.h"
 
 #define HEAD "[model]\nversion = 1\nground = 0\n"
-#define WEATHERING "seed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\n"
+#define WEATHERING "seed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\nsoot = 0\n"
 #define PAINT "[material paint]\nramp = olive\npattern = solid\n" WEATHERING
 #define EMBERS "[material embers]\nramp = fire\npattern = solid\nseed = 1\nshade = 0\n"
 #define FLAME "[material flame]\nramp = fire\npattern = solid\nseed = 1\nshade = 7\n"

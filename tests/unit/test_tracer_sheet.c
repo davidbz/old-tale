@@ -12,7 +12,9 @@
 #include "spritetracer/tracer.h"
 
 #define HEAD(ground) "[model]\nversion = 1\nground = " ground "\n"
-#define PAINT "[material paint]\nramp = olive\npattern = solid\nseed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\n"
+#define PAINT \
+	"[material paint]\nramp = olive\npattern = solid\nseed = 1\n" \
+	"mud = 0\ndust = 0\nrust = 0\nscorch = 0\nsoot = 0\n"
 #define PART(name, shape, size, x, y, z) \
 	"[part " name "]\nshape = " shape "\nsize = " size "\ntransform = 1 0 0 " x " 0 1 0 " y " 0 0 1 " z \
 	"\nmaterial = paint\n"

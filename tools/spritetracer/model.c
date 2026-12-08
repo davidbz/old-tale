@@ -19,6 +19,7 @@ static const char *const k_material_keys[] = {
 	"dust",
 	"rust",
 	"scorch",
+	"soot",
 	"shade",
 };
 static const char *const k_part_keys[] = { "shape", "size", "transform", "material" };
@@ -39,6 +40,7 @@ static const char *const k_weathering[] = {
 	[TRACER_WEATHERING_DUST] = "dust",
 	[TRACER_WEATHERING_RUST] = "rust",
 	[TRACER_WEATHERING_SCORCH] = "scorch",
+	[TRACER_WEATHERING_SOOT] = "soot",
 };
 
 const char *const k_tracer_point_kinds[] = {

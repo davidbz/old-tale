@@ -89,7 +89,7 @@ ot_add_tracer_cli_test(tracer_cli_writes_the_golden_sheet_twice tracer_writes_a_
 )
 ot_add_tracer_cli_test(tracer_cli_rejects_a_bad_model tracer_fails_cleanly.cmake
   MODELS cli/hull.model cli/unknown_shape.model
-  ARGS "-DPATTERN=OT_ERR_MODEL_UNKNOWN_SHAPE: [^\r\n]*unknown_shape[.]model:15[\r\n]"
+  ARGS "-DPATTERN=OT_ERR_MODEL_UNKNOWN_SHAPE: [^\r\n]*unknown_shape[.]model:16[\r\n]"
 )
 ot_add_tracer_cli_test(tracer_cli_rejects_frames_that_differ tracer_fails_cleanly.cmake
   MODELS cli/hull.model cli/lowered_ground.model

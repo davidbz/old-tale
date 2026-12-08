@@ -24,6 +24,7 @@ mud = 0
 dust = 1
 rust = 0.05
 scorch = 0.9999
+soot = 0
 [material flame]
 ramp = fire
 pattern = solid

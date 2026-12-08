@@ -52,8 +52,23 @@ typedef enum tracer_weathering {
 	TRACER_WEATHERING_DUST,
 	TRACER_WEATHERING_RUST,
 	TRACER_WEATHERING_SCORCH,
+	TRACER_WEATHERING_SOOT,
 	TRACER_WEATHERING_COUNT,
 } tracer_weathering;
+
+/* Each weathering kind and the camo pattern draw noise from their own layer.
+ * Layers are append-only: a new kind takes the next one, so no pattern moves. */
+typedef enum tracer_noise_layer {
+	TRACER_LAYER_MUD,
+	TRACER_LAYER_DUST,
+	TRACER_LAYER_RUST,
+	TRACER_LAYER_SCORCH,
+	TRACER_LAYER_CAMO,
+	TRACER_LAYER_SOOT,
+	TRACER_NOISE_LAYERS,
+} tracer_noise_layer;
+
+extern const tracer_noise_layer k_tracer_weathering_layer[TRACER_WEATHERING_COUNT];
 
 typedef enum tracer_point_kind {
 	TRACER_POINT_MOUNT,
@@ -281,8 +296,9 @@ tracer_pixel_offset tracer_point_offset(const tracer_camera *camera, tracer_vec3
  * from 0 to 1 (docs/asset-formats.md). The level is the light's share of the
  * ramp. Camo picks the material's ramp or its pattern ramp from value noise
  * of the seed in part space, so the pattern moves with its part. Weathering
- * covers it, each kind where its own noise falls below its amount: scorch,
- * darker in grey as the amount grows; then mud, fading out 1.2 m above the
+ * covers it, each kind where its own noise falls below its amount: soot, in
+ * dark grey shades that follow the light; then scorch, darker in grey as the
+ * amount grows; then mud, fading out 1.2 m above the
  * ground; then dust in the light half of mud, as much as the surface faces
  * up; then rust in streaks that run down the model. ramps are the model's. */
 tracer_paint tracer_paint_at(
