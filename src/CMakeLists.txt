@@ -2,7 +2,7 @@ add_library(ot_core STATIC core/ot_err.c core/str.c core/tbl.c core/fx.c core/rn
 ot_configure_target(ot_core)
 target_include_directories(ot_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-add_library(ot_sim STATIC sim/sim.c)
+add_library(ot_sim STATIC sim/sim.c sim/command.c)
 ot_configure_target(ot_sim)
 target_link_libraries(ot_sim PUBLIC ot_core)
 

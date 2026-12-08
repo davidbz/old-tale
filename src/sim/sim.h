@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "core/fx.h"
+#include "core/ot_err.h"
 #include "core/rng.h"
 
 enum {
@@ -13,6 +14,8 @@ enum {
 	SIM_MAX_COMMANDS = 64,
 	SIM_COMMAND_MAX_ENTITIES = 64,
 	SIM_FIRST_SERIAL = 1,
+	SIM_MAX_MAP_SIDE = 256,
+	SIM_MAX_UNIT_TYPES = 32,
 };
 
 /* Index in the low 16 bits, generation in the high 16. Generations start at 1, so bits == 0 is never live. */
@@ -65,6 +68,30 @@ typedef struct sim_command_list {
 	sim_command commands[SIM_MAX_COMMANDS];
 } sim_command_list;
 
+typedef struct sim_position {
+	core_fx x;
+	core_fx y;
+} sim_position;
+
+typedef struct sim_tile {
+	int32_t x;
+	int32_t y;
+} sim_tile;
+
+/* Live entities only, in index order. */
+typedef struct sim_snapshot {
+	uint32_t tick;
+	uint32_t count;
+	sim_entity entity[SIM_MAX_ENTITIES];
+	uint32_t serial[SIM_MAX_ENTITIES];
+	uint8_t owner[SIM_MAX_ENTITIES];
+	uint8_t unit_type[SIM_MAX_ENTITIES];
+	core_fx x[SIM_MAX_ENTITIES];
+	core_fx y[SIM_MAX_ENTITIES];
+	core_angle heading[SIM_MAX_ENTITIES];
+	uint8_t move_state[SIM_MAX_ENTITIES];
+} sim_snapshot;
+
 typedef struct sim_match {
 	uint64_t seed;
 	uint8_t player_count;
@@ -82,18 +109,29 @@ typedef struct sim_state {
 	uint32_t rejected_commands;
 } sim_state;
 
+/* The checks that need no state, for every caller that builds or reads commands for the match. */
+OT_MUST_USE ot_err sim_command_check(const sim_command *command, const sim_match *match);
+OT_MUST_USE ot_err sim_command_list_check(const sim_command_list *commands, const sim_match *match);
+
 void sim_init(sim_state *state, const sim_match *match);
-/* Applies the commands in list order, then advances the tick. Each handle must be alive and the command
- * player's, or it is skipped. A command that does nothing adds 1 to rejected_commands. */
+/* The commands must pass sim_command_list_check for the match the state was made from. Applies them in list
+ * order, then advances the tick. Each handle must be alive and the command player's, or it is skipped. A
+ * command that does nothing adds 1 to rejected_commands. */
 void sim_step(sim_state *state, const sim_command_list *commands);
 /* FNV-1a 64 over every field, dead slots included, as little-endian values. */
 uint64_t sim_hash(const sim_state *state);
+void sim_snapshot_take(const sim_state *state, sim_snapshot *out);
+
+uint32_t sim_tick(const sim_state *state);
+uint32_t sim_live_count(const sim_state *state);
 
 uint32_t sim_entity_index(sim_entity entity);
 bool sim_entity_alive(const sim_state *state, sim_entity entity);
 /* The entity must be alive. */
 uint8_t sim_entity_owner(const sim_state *state, sim_entity entity);
 sim_move_state sim_entity_move_state(const sim_state *state, sim_entity entity);
+sim_position sim_entity_position(const sim_state *state, sim_entity entity);
+sim_tile sim_entity_tile(const sim_state *state, sim_entity entity);
 /* SIM_NO_ENTITY when no live entity has the serial. */
 sim_entity sim_entity_by_serial(const sim_state *state, uint32_t serial);
 

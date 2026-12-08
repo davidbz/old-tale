@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "core/fx.h"
 #include "ot_test.h"
 #include "sim/sim.h"
 
@@ -19,6 +20,18 @@ enum {
 	TICKS = 3,
 	GARBAGE = 0xA5,
 	OTHER_GARBAGE = 0x5A,
+	HALF_TILE = CORE_FX_ONE / 2,
+	SECOND_SLOT = 1,
+	THIRD_SLOT = 2,
+	THIRD_SPAWN = 2,
+	RESPAWN = 3,
+	SECOND_TILE_X = 20,
+	SECOND_TILE_Y = 22,
+	THIRD_TILE_X = 30,
+	THIRD_TILE_Y = 32,
+	RESPAWN_TILE_X = 40,
+	RESPAWN_TILE_Y = 42,
+	NORTH = 0,
 };
 
 static const uint64_t k_seed = 0x0123456789ABCDEFULL;
@@ -30,15 +43,20 @@ static void init(sim_state *state, bool cheats)
 	sim_init(state, &match);
 }
 
-static sim_command spawn(uint8_t player)
+static sim_command spawn_at(uint8_t player, uint8_t tile_x, uint8_t tile_y)
 {
 	return (sim_command){
 		.player = player,
 		.kind = SIM_CMD_SPAWN,
-		.target_x = TILE_X,
-		.target_y = TILE_Y,
+		.target_x = tile_x,
+		.target_y = tile_y,
 		.unit_type = UNIT_TYPE,
 	};
+}
+
+static sim_command spawn(uint8_t player)
+{
+	return spawn_at(player, TILE_X, TILE_Y);
 }
 
 static sim_command order(sim_command_kind kind, uint8_t player, const sim_entity *entities, size_t count)
@@ -231,12 +249,85 @@ static int test_each_step_advances_the_tick(void)
 	sim_state state;
 	init(&state, false);
 	for (uint32_t i = 0; i < TICKS; i++) {
-		OT_EXPECT_EQ_I64(state.tick, i);
+		OT_EXPECT_EQ_I64(sim_tick(&state), i);
 		step_one(&state, spawn(WEST));
 	}
 	const sim_command_list empty = { 0 };
 	sim_step(&state, &empty);
-	OT_EXPECT_EQ_I64(state.tick, TICKS + 1);
+	OT_EXPECT_EQ_I64(sim_tick(&state), TICKS + 1);
+	return 0;
+}
+
+static int test_a_unit_stands_at_the_center_of_its_spawn_tile(void)
+{
+	sim_state state;
+	init(&state, true);
+	step_one(&state, spawn(WEST));
+	const sim_entity unit = by_serial(&state, 0);
+	const sim_position position = sim_entity_position(&state, unit);
+	OT_EXPECT_EQ_I64(position.x, (TILE_X * CORE_FX_ONE) + HALF_TILE);
+	OT_EXPECT_EQ_I64(position.y, (TILE_Y * CORE_FX_ONE) + HALF_TILE);
+	const sim_tile tile = sim_entity_tile(&state, unit);
+	OT_EXPECT_EQ_I64(tile.x, TILE_X);
+	OT_EXPECT_EQ_I64(tile.y, TILE_Y);
+	return 0;
+}
+
+static void spawn_three_and_reuse_a_slot(sim_state *state)
+{
+	init(state, true);
+	const sim_command spawns[] = {
+		spawn(WEST),
+		spawn_at(EAST, SECOND_TILE_X, SECOND_TILE_Y),
+		spawn_at(WEST, THIRD_TILE_X, THIRD_TILE_Y),
+	};
+	step(state, spawns, OT_TEST_COUNT(spawns));
+	const sim_entity first = by_serial(state, 0);
+	const sim_entity second = by_serial(state, 1);
+	step_one(state, order(SIM_CMD_DESTROY, WEST, &first, 1));
+	step_one(state, order(SIM_CMD_DESTROY, EAST, &second, 1));
+	step_one(state, spawn_at(EAST, RESPAWN_TILE_X, RESPAWN_TILE_Y));
+}
+
+typedef struct snapshot_row {
+	uint32_t index;
+	uint32_t nth;
+} snapshot_row;
+
+static const snapshot_row k_rows_after_reuse[] = {
+	{ SECOND_SLOT, RESPAWN },
+	{ THIRD_SLOT, THIRD_SPAWN },
+};
+
+static int test_the_live_count_follows_spawns_and_destroys(void)
+{
+	sim_state state;
+	spawn_three_and_reuse_a_slot(&state);
+	OT_EXPECT_EQ_I64(sim_live_count(&state), OT_TEST_COUNT(k_rows_after_reuse));
+	return 0;
+}
+
+static bool snapshot_has_row(const sim_snapshot *snapshot, uint32_t n, const sim_state *state, snapshot_row row)
+{
+	const sim_entity unit = by_serial(state, row.nth);
+	const sim_position position = sim_entity_position(state, unit);
+	return (bool)(snapshot->entity[n].bits == unit.bits && sim_entity_index(unit) == row.index &&
+		snapshot->serial[n] == SIM_FIRST_SERIAL + row.nth && snapshot->owner[n] == sim_entity_owner(state, unit) &&
+		snapshot->unit_type[n] == UNIT_TYPE && snapshot->x[n] == position.x && snapshot->y[n] == position.y &&
+		snapshot->heading[n] == NORTH && (sim_move_state)snapshot->move_state[n] == sim_entity_move_state(state, unit));
+}
+
+static int test_a_snapshot_lists_live_entities_in_index_order(void)
+{
+	sim_state state;
+	spawn_three_and_reuse_a_slot(&state);
+	static sim_snapshot snapshot;
+	sim_snapshot_take(&state, &snapshot);
+	OT_EXPECT_EQ_I64(snapshot.tick, sim_tick(&state));
+	OT_EXPECT_EQ_I64(snapshot.count, OT_TEST_COUNT(k_rows_after_reuse));
+	for (uint32_t n = 0; n < OT_TEST_COUNT(k_rows_after_reuse); n++) {
+		OT_EXPECT(snapshot_has_row(&snapshot, n, &state, k_rows_after_reuse[n]));
+	}
 	return 0;
 }
 
@@ -343,6 +434,9 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_stop_skips_stale_handles_and_other_players_units),
 	OT_TEST_CASE(test_destroy_skips_other_players_units),
 	OT_TEST_CASE(test_each_step_advances_the_tick),
+	OT_TEST_CASE(test_a_unit_stands_at_the_center_of_its_spawn_tile),
+	OT_TEST_CASE(test_the_live_count_follows_spawns_and_destroys),
+	OT_TEST_CASE(test_a_snapshot_lists_live_entities_in_index_order),
 	OT_TEST_CASE(test_two_runs_from_different_memory_hash_the_same),
 	OT_TEST_CASE(test_a_fixed_script_gives_a_fixed_hash),
 	OT_TEST_CASE(test_the_hash_sees_every_field_and_dead_slots),
