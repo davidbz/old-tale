@@ -371,3 +371,28 @@ Every error test expects its specific `ot_err`.
 5. **E2E on Windows and macOS as required checks.** §11 requires the smoke suite on all three OSes. Issue #84 made window-smoke on Windows and macOS optional because GitHub's runners stalled. Recommended: the `e2e` job runs on all three from PR 18, `e2e (linux)` becomes required at once, and Windows and macOS become required together with #84.
 6. **"Open the menu"** in the smoke suite. There is no menu before M9. Recommended: M9 adds that step to the smoke suite.
 7. **Coverage** of SDL-facing code. `tools/lint/coverage.sh` runs the sandbox with only `--max-frames`, and the coverage job downloads no assets, so the map and units never draw under coverage. If thin SDL wrappers still pull the total under 80%, the options are a coverage run that also builds the assets and plays the smoke suite under the offscreen driver, or an exclusion. Recommended: the smoke suite under coverage. That changes `tools/lint/coverage.sh` and the coverage job, so it needs your label when it happens.
+
+## Decisions from review
+
+#114 merged before the open questions were answered. You answered them in chat, and the answers are posted on #114.
+
+1. **Pathfinding scope.** Approved: plain A* and separate destination tiles in M2, so the work that matters now moves faster. You asked that the migration not be forgotten. Issue #115 tracks hierarchical A*, flow fields, and steering for M4, and ADR 0014 will point to it.
+2. **Terrain tiles.** You saw the prototype, 4 × 4 patches in four styles, and chose traced tiles with the outline off and the ground light lowered. Its measurements:
+   - At direction 0, a 4 m slab projects to the exact 64 × 32 diamond, pixel for pixel.
+   - The patches tile with 0 gaps and 0 overlaps.
+   - With the outline on, the edges form a black grid 2 px wide.
+   - At full light, ground faces up toward the sky, so it lands on the lightest shade.
+
+   PR 12 makes three changes, and a new ADR next to ADR 0011 records them:
+   - the sheet format, the tracer, the gallery, and the game accept `directions = 1`;
+   - an item can turn the outline off;
+   - an item can scale its ground light (the prototype used 0.62).
+
+   A Python check keeps raised features, such as road ridges, inside the diamond.
+3. **Spawn keys** until the sandbox can draw text. You weren't sure this was a question. It was a recommendation that needed only a yes, so the keys stand.
+4. **Exact screenshot goldens.** You weren't sure this was a question either. It is the stricter reading of §9.4, so it stands. PR 18 proves it on all three OSes before any golden is committed.
+5. **Windows and macOS stay optional for now.** Only `e2e (linux)` becomes required. Windows and macOS follow with #84.
+6. **"Open the menu"** in the smoke suite waits for M9's menu. You weren't sure this was a question. It stands.
+7. **Coverage.** Approved: if the floor is at risk, the coverage job plays the smoke suite, with your label.
+
+Later design notes list only real choices as open questions. A recommendation that needs no decision goes in the body of the note.
