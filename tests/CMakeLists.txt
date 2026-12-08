@@ -38,6 +38,10 @@ target_link_libraries(test_sim_state PRIVATE ot_sim)
 ot_add_test(test_sim_command unit/test_sim_command.c)
 target_link_libraries(test_sim_command PRIVATE ot_sim)
 
+ot_add_test(test_sim_tables unit/test_sim_tables.c)
+target_link_libraries(test_sim_tables PRIVATE ot_sim SDL3::SDL3)
+target_compile_definitions(test_sim_tables PRIVATE OT_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
+
 ot_add_test(test_tracer_model unit/test_tracer_model.c)
 target_link_libraries(test_tracer_model PRIVATE ot_tracer)
 

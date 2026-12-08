@@ -1,0 +1,4 @@
+[terrain]
+foot = 4
+wheeled = 4
+tracked = 4
