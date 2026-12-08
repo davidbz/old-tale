@@ -1,0 +1,4 @@
+[terrain grass]
+foot = 4
+wheeled = -1
+tracked = 4
