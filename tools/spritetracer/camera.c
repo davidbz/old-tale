@@ -117,18 +117,26 @@ static tracer_camera camera_for(tracer_turn turn, double height_px)
 	return camera;
 }
 
-void tracer_cameras_init(tracer_camera out[TRACER_DIRECTIONS])
+void tracer_turns_init(tracer_turn out[TRACER_DIRECTIONS])
 {
 	double cosines[QUARTER_STEPS];
 	quarter_cosines(cosines);
-	const double height_px = sqrt(HEIGHT_PX_SQUARED);
 	for (int32_t d = 0; d < TRACER_DIRECTIONS; d++) {
 		const int32_t quarter_turn_back = (d + THREE_QUARTER_TURN) % TRACER_DIRECTIONS;
-		const tracer_turn turn = {
+		out[d] = (tracer_turn){
 			.cosine = direction_cosine(cosines, d),
 			.sine = direction_cosine(cosines, quarter_turn_back),
 		};
-		out[d] = camera_for(turn, height_px);
+	}
+}
+
+void tracer_cameras_init(tracer_camera out[TRACER_DIRECTIONS])
+{
+	tracer_turn turns[TRACER_DIRECTIONS];
+	tracer_turns_init(turns);
+	const double height_px = sqrt(HEIGHT_PX_SQUARED);
+	for (int32_t d = 0; d < TRACER_DIRECTIONS; d++) {
+		out[d] = camera_for(turns[d], height_px);
 	}
 }
 
