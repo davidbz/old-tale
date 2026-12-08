@@ -84,6 +84,9 @@ static bool is_parse_error(ot_err err)
 	case OT_ERR_SHEET_POINTS:
 	case OT_ERR_SHEET_TOO_LARGE:
 	case OT_ERR_SHEET_SAVE:
+	case OT_ERR_FILE_READ:
+	case OT_ERR_FILE_RENAME:
+	case OT_ERR_NO_MEMORY:
 		return false;
 	}
 	abort();

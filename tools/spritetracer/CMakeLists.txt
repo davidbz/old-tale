@@ -14,3 +14,7 @@ if(CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
   set(ot_fp_contract_off /clang:-ffp-contract=off)
 endif()
 target_compile_options(ot_tracer PRIVATE ${ot_fp_contract_off})
+
+add_executable(old-tale-spritetracer main.c)
+ot_configure_target(old-tale-spritetracer)
+target_link_libraries(old-tale-spritetracer PRIVATE ot_tracer SDL3::SDL3)

@@ -50,6 +50,55 @@ target_compile_definitions(test_tracer_golden PRIVATE
   OT_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden/tracer"
 )
 
+add_test(NAME tracer_cli_prints_its_usage
+  COMMAND ${CMAKE_COMMAND}
+    -DEXE=$<TARGET_FILE:old-tale-spritetracer>
+    "-DPATTERN=OT_ERR_ARGS[\r\n]+usage: old-tale-spritetracer PALETTE OUTDIR NAME MODEL"
+    -P ${PROJECT_SOURCE_DIR}/cmake/expect_failure.cmake
+)
+
+add_test(NAME tracer_cli_rejects_a_name_with_a_slash
+  COMMAND ${CMAKE_COMMAND}
+    -DEXE=$<TARGET_FILE:old-tale-spritetracer>
+    "-DARGS=${PROJECT_SOURCE_DIR}/data/palette.tbl ${CMAKE_CURRENT_BINARY_DIR} sub/sheet ${CMAKE_CURRENT_SOURCE_DIR}/cli/hull.model"
+    "-DPATTERN=OT_ERR_ARGS[\r\n]+usage: "
+    -P ${PROJECT_SOURCE_DIR}/cmake/expect_failure.cmake
+)
+
+# MODELS are files in cli/, joined with | because ; would split the argument.
+function(ot_add_tracer_cli_test name script)
+  cmake_parse_arguments(PARSE_ARGV 2 arg "" "" "MODELS;ARGS")
+  list(TRANSFORM arg_MODELS PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/cli/)
+  string(JOIN "|" models ${arg_MODELS})
+  add_test(NAME ${name}
+    COMMAND ${CMAKE_COMMAND}
+      -DEXE=$<TARGET_FILE:old-tale-spritetracer>
+      -DPALETTE=${PROJECT_SOURCE_DIR}/data/palette.tbl
+      -DOUT=${CMAKE_CURRENT_BINARY_DIR}/${name}
+      -DMODELS=${models}
+      ${arg_ARGS}
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/${script}
+  )
+endfunction()
+
+ot_add_tracer_cli_test(tracer_cli_writes_a_sheet_twice tracer_writes_a_sheet.cmake MODELS hull.model hull.model)
+ot_add_tracer_cli_test(tracer_cli_rejects_a_bad_model tracer_fails_cleanly.cmake
+  MODELS hull.model unknown_shape.model
+  ARGS "-DPATTERN=OT_ERR_MODEL_UNKNOWN_SHAPE: [^\r\n]*unknown_shape[.]model:15[\r\n]"
+)
+ot_add_tracer_cli_test(tracer_cli_rejects_frames_that_differ tracer_fails_cleanly.cmake
+  MODELS hull.model lowered_ground.model
+  ARGS "-DPATTERN=OT_ERR_SHEET_GROUND: [^\r\n]*lowered_ground[.]model: differs from [^\r\n]*hull[.]model[\r\n]"
+)
+ot_add_tracer_cli_test(tracer_cli_removes_its_files_when_a_rename_fails tracer_fails_cleanly.cmake
+  MODELS hull.model
+  ARGS -DBLOCK=sheet.sheet "-DPATTERN=OT_ERR_FILE_RENAME: [^\r\n]*sheet[.]sheet: [^\r\n]"
+)
+ot_add_tracer_cli_test(tracer_cli_removes_its_files_when_a_save_fails tracer_fails_cleanly.cmake
+  MODELS hull.model
+  ARGS -DBLOCK=sheet.sheet.part "-DPATTERN=OT_ERR_SHEET_SAVE: [^\r\n]*sheet[.]sheet[.]part: [^\r\n]"
+)
+
 foreach(case IN ITEMS "video;nosuchdriver;" "render;offscreen;nosuchdriver")
   list(GET case 0 name)
   list(GET case 1 video)
