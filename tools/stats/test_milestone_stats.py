@@ -165,6 +165,8 @@ class ClassifyTest(unittest.TestCase):
             "hygiene": "lint",
             "sanitizers": "tests",
             "fuzz-short": "tests",
+            "golden-diff": "tests",
+            "assets": "build",
             "window-smoke (macos)": "tests",
             "guardrails": "guardrails",
             "test-list-head": "guardrails",
