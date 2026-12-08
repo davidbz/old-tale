@@ -8,30 +8,70 @@
 #include "spritetracer/tracer.h"
 
 #define HEAD "[model]\nversion = 1\nground = 0\n"
-#define CLEAN "mud = 0\ndust = 0\nrust = 0\nscorch = 0\n"
+#define AMOUNTS(mud, dust, rust, scorch) "mud = " mud "\ndust = " dust "\nrust = " rust "\nscorch = " scorch "\n"
+#define CLEAN AMOUNTS("0", "0", "0", "0")
 #define SOLID "[material paint]\nramp = olive\npattern = solid\nseed = 17\n" CLEAN
-#define CAMO(seed) "[material paint]\nramp = olive\npattern = camo\npattern_ramp = mud\nseed = " seed "\n" CLEAN
+#define CAMO(seed) "[material paint]\nramp = olive\npattern = camo\npattern_ramp = faction\nseed = " seed "\n" CLEAN
+#define WEATHERED(amounts) "[material paint]\nramp = olive\npattern = solid\nseed = 17\n" amounts
+#define WEATHERED_CAMO \
+	"[material paint]\nramp = olive\npattern = camo\npattern_ramp = faction\nseed = 17\n" AMOUNTS( \
+		"0", "0", "0.3", "0.2")
 #define PART(transform) "[part box]\nshape = box\nsize = 6 6 6\ntransform = " transform "\nmaterial = paint\n"
 #define AT_ORIGIN PART("1 0 0 0 0 1 0 0 0 0 1 3")
 #define MOVED_AND_TURNED PART("0 -1 0 0.3 1 0 0 0.7 0 0 1 3.2")
+#define TILTED PART("1 0 0 0 0 0.8 -0.6 0 0 0.6 0.8 3")
 
 enum {
-	OLIVE_RAMP = 2,
+	GREY_RAMP = 0,
 	MUD_RAMP = 1,
+	OLIVE_RAMP = 2,
+	RUST_RAMP = 3,
+	FACTION_RAMP = 4,
 	GRID = 40,
 	GRID_POINTS = GRID * GRID,
 	NEIGHBOR_PAIRS = 2 * GRID * (GRID - 1),
 	AXIS_X = 0,
+	AXIS_Y = 1,
+	AXIS_Z = 2,
+	STREAKS_TIMES_LONGER = 3,
+	DUST_DARKEST_SHADE = TRACER_SHADES / 2,
+	FIRST_ACROSS = 1,
+	SECOND_ACROSS = 2,
 	PERCENT = 100,
 	LEAST_SHARE_PERCENT = 25,
 	MOST_CHANGES_PERCENT = 20,
 };
 
-static const tracer_ramps k_ramps = { .material = { OLIVE_RAMP }, .pattern = { MUD_RAMP } };
+static const tracer_ramps k_ramps = {
+	.material = { OLIVE_RAMP },
+	.pattern = { FACTION_RAMP },
+	.mud = MUD_RAMP,
+	.rust = RUST_RAMP,
+	.grey = GREY_RAMP,
+};
 static const double k_lights[] = { 0.0, 0.25, 0.5, 1.0 };
 static const double k_light = 0.5;
 static const double k_shade_steps = TRACER_SHADES - 1;
 static const double k_face_inset = 0.025;
+static const double k_walk_start_m = -2.0;
+static const double k_walk_spacing_m = 0.1;
+static const double k_walk_step_m = 0.05;
+static const double k_tilt_cos = 0.8;
+static const double k_tilt_sin = 0.6;
+static const double k_dust_darkest_level = DUST_DARKEST_SHADE;
+static const double k_mud_band_m = 0.4;
+static const double k_mud_reach_m = 1.2;
+static const double k_cube_m = 6.0;
+static const double k_half_scorched = 0.5;
+
+typedef struct face {
+	int32_t axis;
+	double side;
+} face;
+
+static const face k_east = { AXIS_X, 1.0 };
+static const face k_top = { AXIS_Z, 1.0 };
+static const face k_bottom = { AXIS_Z, -1.0 };
 
 static int load(const char *text, tracer_model *model)
 {
@@ -40,13 +80,8 @@ static int load(const char *text, tracer_model *model)
 	return 0;
 }
 
-/* A point on the part's +x face, i and j steps along its local y and z. */
-static tracer_surface on_face(const tracer_model *model, int32_t i, int32_t j)
+static tracer_surface surface_at(const tracer_model *model, face f, const double local[TRACER_AXES])
 {
-	const double half = model->part_half_size[0].xyz[AXIS_X];
-	const double inner_half = half - k_face_inset;
-	const double step = (inner_half + inner_half) / (GRID - 1);
-	const double local[TRACER_AXES] = { half, ((double)i * step) - inner_half, ((double)j * step) - inner_half };
 	const tracer_affine *to_model = &model->part_to_model[0];
 	tracer_surface s = { .part = 0 };
 	for (int32_t row = 0; row < TRACER_AXES; row++) {
@@ -54,22 +89,40 @@ static tracer_surface on_face(const tracer_model *model, int32_t i, int32_t j)
 		for (int32_t col = 0; col < TRACER_AXES; col++) {
 			s.point.xyz[row] += to_model->rows[row][col] * local[col];
 		}
-		s.normal.xyz[row] = to_model->rows[row][AXIS_X];
+		s.normal.xyz[row] = f.side * to_model->rows[row][f.axis];
 	}
 	return s;
 }
 
+/* A point on a face of the part, i and j steps along the next two local axes. */
+static tracer_surface on_face(const tracer_model *model, face f, int32_t i, int32_t j)
+{
+	const double half = model->part_half_size[0].xyz[f.axis];
+	const double inner_half = half - k_face_inset;
+	const double step = (inner_half + inner_half) / (GRID - 1);
+	double local[TRACER_AXES];
+	local[f.axis] = f.side * half;
+	local[(f.axis + FIRST_ACROSS) % TRACER_AXES] = ((double)i * step) - inner_half;
+	local[(f.axis + SECOND_ACROSS) % TRACER_AXES] = ((double)j * step) - inner_half;
+	return surface_at(model, f, local);
+}
+
+static tracer_paint paint_on(const tracer_model *model, face f, int32_t i, int32_t j)
+{
+	const tracer_surface s = on_face(model, f, i, j);
+	return tracer_paint_at(model, &k_ramps, &s, k_light);
+}
+
 static int32_t face_ramp(const tracer_model *model, int32_t i, int32_t j)
 {
-	const tracer_surface s = on_face(model, i, j);
-	return tracer_paint_at(model, &k_ramps, &s, k_light).ramp;
+	return paint_on(model, k_east, i, j).ramp;
 }
 
 static int test_the_light_picks_the_level_of_a_solid_material(void)
 {
 	tracer_model model;
 	OT_EXPECT_EQ_I64(load(HEAD SOLID AT_ORIGIN, &model), 0);
-	const tracer_surface s = on_face(&model, 0, 0);
+	const tracer_surface s = on_face(&model, k_east, 0, 0);
 	for (size_t i = 0; i < OT_TEST_COUNT(k_lights); i++) {
 		const tracer_paint paint = tracer_paint_at(&model, &k_ramps, &s, k_lights[i]);
 		OT_EXPECT_EQ_I64(paint.ramp, OLIVE_RAMP);
@@ -106,10 +159,10 @@ static int test_camo_paints_both_ramps_in_patches(void)
 	tracer_model model;
 	OT_EXPECT_EQ_I64(load(HEAD CAMO("17") AT_ORIGIN, &model), 0);
 	const int32_t olive = count_ramp(&model, OLIVE_RAMP);
-	const int32_t mud = count_ramp(&model, MUD_RAMP);
-	OT_EXPECT_EQ_I64(olive + mud, GRID_POINTS);
+	const int32_t second = count_ramp(&model, FACTION_RAMP);
+	OT_EXPECT_EQ_I64(olive + second, GRID_POINTS);
 	OT_EXPECT(olive * PERCENT >= LEAST_SHARE_PERCENT * GRID_POINTS);
-	OT_EXPECT(mud * PERCENT >= LEAST_SHARE_PERCENT * GRID_POINTS);
+	OT_EXPECT(second * PERCENT >= LEAST_SHARE_PERCENT * GRID_POINTS);
 	OT_EXPECT(count_changes(&model) * PERCENT <= MOST_CHANGES_PERCENT * NEIGHBOR_PAIRS);
 	return 0;
 }
@@ -126,12 +179,12 @@ static bool same_pattern(const tracer_model *a, const tracer_model *b)
 	return true;
 }
 
-static int test_camo_moves_with_its_part(void)
+static int test_camo_and_weathering_move_with_their_part(void)
 {
 	tracer_model at_origin;
 	tracer_model moved;
-	OT_EXPECT_EQ_I64(load(HEAD CAMO("17") AT_ORIGIN, &at_origin), 0);
-	OT_EXPECT_EQ_I64(load(HEAD CAMO("17") MOVED_AND_TURNED, &moved), 0);
+	OT_EXPECT_EQ_I64(load(HEAD WEATHERED_CAMO AT_ORIGIN, &at_origin), 0);
+	OT_EXPECT_EQ_I64(load(HEAD WEATHERED_CAMO MOVED_AND_TURNED, &moved), 0);
 	OT_EXPECT(same_pattern(&at_origin, &moved));
 	return 0;
 }
@@ -146,11 +199,131 @@ static int test_the_seed_picks_the_pattern(void)
 	return 0;
 }
 
+static int32_t mud_between(const tracer_model *model, double low_m, double high_m)
+{
+	int32_t count = 0;
+	for (int32_t j = 0; j < GRID; j++) {
+		for (int32_t i = 0; i < GRID; i++) {
+			const double z = on_face(model, k_east, i, j).point.xyz[AXIS_Z];
+			const bool in_band = (bool)(z >= low_m && z < high_m);
+			count += in_band && paint_on(model, k_east, i, j).ramp == MUD_RAMP ? 1 : 0;
+		}
+	}
+	return count;
+}
+
+static int test_mud_is_heavier_toward_the_ground(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load(HEAD WEATHERED(AMOUNTS("1", "0", "0", "0")) AT_ORIGIN, &model), 0);
+	const int32_t low = mud_between(&model, 0.0, k_mud_band_m);
+	const int32_t middle = mud_between(&model, k_mud_band_m, k_mud_band_m + k_mud_band_m);
+	const int32_t high = mud_between(&model, k_mud_band_m + k_mud_band_m, k_mud_reach_m);
+	OT_EXPECT(low > middle && middle > high);
+	OT_EXPECT_EQ_I64(mud_between(&model, k_mud_reach_m, k_cube_m), 0);
+	return 0;
+}
+
+static int32_t count_dust(const tracer_model *model, face f)
+{
+	int32_t count = 0;
+	for (int32_t j = 0; j < GRID; j++) {
+		for (int32_t i = 0; i < GRID; i++) {
+			const tracer_paint paint = paint_on(model, f, i, j);
+			count += paint.ramp == MUD_RAMP && paint.level >= k_dust_darkest_level ? 1 : 0;
+		}
+	}
+	return count;
+}
+
+static int test_dust_settles_in_light_mud_on_upward_faces(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load(HEAD WEATHERED(AMOUNTS("0", "0.5", "0", "0")) AT_ORIGIN, &model), 0);
+	OT_EXPECT(count_dust(&model, k_top) * PERCENT >= LEAST_SHARE_PERCENT * GRID_POINTS);
+	OT_EXPECT_EQ_I64(count_ramp(&model, MUD_RAMP), 0);
+	OT_EXPECT_EQ_I64(count_dust(&model, k_bottom), 0);
+	return 0;
+}
+
+static bool rusty_at(const tracer_model *model, double y, double z)
+{
+	const double local[TRACER_AXES] = { model->part_half_size[0].xyz[AXIS_X], y, z };
+	const tracer_surface s = surface_at(model, k_east, local);
+	return (bool)(tracer_paint_at(model, &k_ramps, &s, k_light).ramp == RUST_RAMP);
+}
+
+/* Steps of k_walk_step_m along (dy, dz) on the +x face, from a grid of points. */
+static int32_t rust_changes(const tracer_model *model, double dy, double dz)
+{
+	int32_t changes = 0;
+	for (int32_t j = 0; j < GRID; j++) {
+		for (int32_t i = 0; i < GRID; i++) {
+			const double y = k_walk_start_m + ((double)i * k_walk_spacing_m);
+			const double z = k_walk_start_m + ((double)j * k_walk_spacing_m);
+			const bool next = rusty_at(model, y + (dy * k_walk_step_m), z + (dz * k_walk_step_m));
+			changes += rusty_at(model, y, z) != next ? 1 : 0;
+		}
+	}
+	return changes;
+}
+
+static int test_rust_streaks_run_down_the_model(void)
+{
+	tracer_model upright;
+	tracer_model tilted;
+	OT_EXPECT_EQ_I64(load(HEAD WEATHERED(AMOUNTS("0", "0", "0.5", "0")) AT_ORIGIN, &upright), 0);
+	OT_EXPECT_EQ_I64(load(HEAD WEATHERED(AMOUNTS("0", "0", "0.5", "0")) TILTED, &tilted), 0);
+	OT_EXPECT(count_ramp(&upright, RUST_RAMP) > 0);
+	OT_EXPECT(rust_changes(&upright, 0.0, 1.0) * STREAKS_TIMES_LONGER < rust_changes(&upright, 1.0, 0.0));
+	const int32_t down_the_tilt = rust_changes(&tilted, k_tilt_sin, k_tilt_cos);
+	OT_EXPECT(down_the_tilt * STREAKS_TIMES_LONGER < rust_changes(&tilted, -k_tilt_cos, k_tilt_sin));
+	return 0;
+}
+
+static int32_t count_paint(const tracer_model *model, tracer_paint paint)
+{
+	int32_t count = 0;
+	for (int32_t j = 0; j < GRID; j++) {
+		for (int32_t i = 0; i < GRID; i++) {
+			const tracer_paint here = paint_on(model, k_east, i, j);
+			count += here.ramp == paint.ramp && here.level == paint.level ? 1 : 0;
+		}
+	}
+	return count;
+}
+
+static int test_full_scorch_is_the_darkest_grey(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load(HEAD WEATHERED(AMOUNTS("0", "0", "0", "1")) AT_ORIGIN, &model), 0);
+	const tracer_paint darkest_grey = { .ramp = GREY_RAMP, .level = 0.0 };
+	OT_EXPECT_EQ_I64(count_paint(&model, darkest_grey), GRID_POINTS);
+	return 0;
+}
+
+static int test_half_scorch_halves_the_light_on_grey(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load(HEAD WEATHERED(AMOUNTS("0", "0", "0", "0.5")) AT_ORIGIN, &model), 0);
+	const tracer_paint half_lit_grey = { .ramp = GREY_RAMP, .level = k_light * k_shade_steps * k_half_scorched };
+	const tracer_paint lit_olive = { .ramp = OLIVE_RAMP, .level = k_light * k_shade_steps };
+	const int32_t scorched = count_paint(&model, half_lit_grey);
+	OT_EXPECT(scorched > 0);
+	OT_EXPECT_EQ_I64(scorched + count_paint(&model, lit_olive), GRID_POINTS);
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_the_light_picks_the_level_of_a_solid_material),
 	OT_TEST_CASE(test_camo_paints_both_ramps_in_patches),
-	OT_TEST_CASE(test_camo_moves_with_its_part),
+	OT_TEST_CASE(test_camo_and_weathering_move_with_their_part),
 	OT_TEST_CASE(test_the_seed_picks_the_pattern),
+	OT_TEST_CASE(test_mud_is_heavier_toward_the_ground),
+	OT_TEST_CASE(test_dust_settles_in_light_mud_on_upward_faces),
+	OT_TEST_CASE(test_rust_streaks_run_down_the_model),
+	OT_TEST_CASE(test_full_scorch_is_the_darkest_grey),
+	OT_TEST_CASE(test_half_scorch_halves_the_light_on_grey),
 };
 
 int main(void)

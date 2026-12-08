@@ -33,6 +33,8 @@
 enum {
 	PAINT_RAMP = 2,
 	FIRE_RAMP = 5,
+	GREY_RAMP = 3,
+	GROUND_SHADOW = TRACER_FIRST_RAMP_COLOR + (TRACER_SHADES * GREY_RAMP),
 	FLAME_SHADE = 7,
 	CELL_WIDTH = 64,
 	CELL_HEIGHT = 56,
@@ -95,14 +97,14 @@ static const window_case k_windows[] = {
 /* The ground around the box near its shadow's edge, named by how many of the
  * 16 shadow rays the box blocks. */
 static const ground_case k_shadow_edge[] = {
-	{ "14 of 16 blocked", NORTH, 20, 9, TRACER_GROUND_SHADOW },
-	{ "9 of 16 blocked", NORTH, 21, 10, TRACER_GROUND_SHADOW },
-	{ "8 of 16 blocked", OBLIQUE, 25, 5, TRACER_GROUND_SHADOW },
+	{ "14 of 16 blocked", NORTH, 20, 9, GROUND_SHADOW },
+	{ "9 of 16 blocked", NORTH, 21, 10, GROUND_SHADOW },
+	{ "8 of 16 blocked", OBLIQUE, 25, 5, GROUND_SHADOW },
 	{ "7 of 16 blocked", NORTH, 21, 2, TRACER_TRANSPARENT },
 	{ "5 of 16 blocked", NORTH, 21, 11, TRACER_TRANSPARENT },
 	{ "2 of 16 blocked", NORTH, 22, 11, TRACER_TRANSPARENT },
 	{ "west of the box", NORTH, -20, -10, TRACER_TRANSPARENT },
-	{ "east of the box", NORTH, 12, 6, TRACER_GROUND_SHADOW },
+	{ "east of the box", NORTH, 12, 6, GROUND_SHADOW },
 };
 
 /* The slab where the wall hides part of the sun. A hard shadow would show
@@ -117,6 +119,7 @@ static const pixel_case k_penumbra[] = {
 static const tracer_ramps k_ramps = {
 	.material = { PAINT_RAMP, FIRE_RAMP, FIRE_RAMP },
 	.pattern = { PAINT_RAMP, FIRE_RAMP, FIRE_RAMP },
+	.grey = GREY_RAMP,
 };
 
 typedef struct render {

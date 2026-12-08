@@ -22,11 +22,14 @@
 #define WEST_ALT "[faction west_alt]\nshades = 060609 0f1017 181925 202333 292c40 32364e 3b3f5c 44496a\n"
 #define PALETTE TWO_RAMPS FACTION_RAMP WEST
 #define CONTRACT HEAD GREY FACTION_RAMP WEST WEST_ALT
+#define RUST "[ramp rust]\nshades = 191210 30221c 463129 5d4134 75503f 8d5e4a a66d54 b58069\n"
+#define WEATHERING HEAD GREY MUD RUST FACTION_RAMP WEST
 #define MODEL_TAIL \
 	"seed = 1\nmud = 0\ndust = 0\nrust = 0\nscorch = 0\n" \
 	"[part hull]\nshape = box\nsize = 1 1 1\ntransform = 1 0 0 0 0 1 0 0 0 0 1 0\nmaterial = paint\n"
 #define MODEL(ramps) "[model]\nversion = 1\nground = 0\n[material paint]\n" ramps MODEL_TAIL
-#define CAMO_IN_RUST MODEL("ramp = faction\npattern = camo\npattern_ramp = rust\n")
+#define CAMO_IN_SNOW MODEL("ramp = faction\npattern = camo\npattern_ramp = snow\n")
+#define FACTION_PAINT MODEL("ramp = faction\npattern = solid\n")
 
 enum {
 	UNTOUCHED_LINE = -7,
@@ -46,7 +49,9 @@ enum {
 	PALETTE_RAMPS = 3,
 	CONTRACT_RAMPS = 2,
 	GREY_RAMP = 0,
-	FACTION_RAMP_INDEX = 1,
+	MUD_RAMP = 1,
+	RUST_RAMP = 2,
+	FACTION_RAMP_INDEX = 3,
 	NO_RAMP = -1,
 	SECOND_RAMP_FIRST_COLOR = TRACER_FIRST_RAMP_COLOR + TRACER_SHADES,
 	THIRD_RAMP_FIRST_COLOR = SECOND_RAMP_FIRST_COLOR + TRACER_SHADES,
@@ -57,6 +62,15 @@ typedef struct load_case {
 	ot_err err;
 	int32_t line;
 } load_case;
+
+typedef struct weathering_case {
+	const char *palette;
+	const char *unknown_ramp;
+	ot_err err;
+	int32_t mud;
+	int32_t rust;
+	int32_t grey;
+} weathering_case;
 
 typedef struct ramp_case {
 	const char *model;
@@ -100,7 +114,14 @@ static const ramp_case k_ramps[] = {
 	{ MODEL("ramp = faction\npattern = solid\n"), OT_OK, "", FACTION_RAMP_INDEX, FACTION_RAMP_INDEX },
 	{ MODEL("ramp = faction\npattern = camo\npattern_ramp = grey\n"), OT_OK, "", FACTION_RAMP_INDEX, GREY_RAMP },
 	{ MODEL("ramp = olive\npattern = solid\n"), OT_ERR_MODEL_UNKNOWN_RAMP, "olive", NO_RAMP, NO_RAMP },
-	{ CAMO_IN_RUST, OT_ERR_MODEL_UNKNOWN_RAMP, "rust", NO_RAMP, NO_RAMP },
+	{ CAMO_IN_SNOW, OT_ERR_MODEL_UNKNOWN_RAMP, "snow", NO_RAMP, NO_RAMP },
+};
+
+static const weathering_case k_weathering[] = {
+	{ HEAD GREY RUST FACTION_RAMP WEST, "mud", OT_ERR_PALETTE_NO_WEATHERING_RAMP, NO_RAMP, NO_RAMP, NO_RAMP },
+	{ HEAD GREY MUD FACTION_RAMP WEST, "rust", OT_ERR_PALETTE_NO_WEATHERING_RAMP, NO_RAMP, NO_RAMP, NO_RAMP },
+	{ HEAD MUD RUST FACTION_RAMP WEST, "grey", OT_ERR_PALETTE_NO_WEATHERING_RAMP, NO_RAMP, NO_RAMP, NO_RAMP },
+	{ WEATHERING, "", OT_OK, MUD_RAMP, RUST_RAMP, GREY_RAMP },
 };
 
 static const uint32_t k_mud[] = { 0x171412, 0x2e2822, 0x453c32, 0x5d4f42, 0x746352, 0x8c7761, 0xa18a74, 0xb19e8b };
@@ -273,9 +294,38 @@ static int check_ramps(const tracer_palette *palette, const ramp_case *c)
 static int test_a_model_uses_only_the_palette_s_ramps(void)
 {
 	tracer_palette palette;
-	OT_EXPECT_EQ_I64(load_ok(CONTRACT, &palette), 0);
+	OT_EXPECT_EQ_I64(load_ok(WEATHERING, &palette), 0);
 	for (size_t i = 0; i < OT_TEST_COUNT(k_ramps); i++) {
 		const int64_t failed_case = check_ramps(&palette, &k_ramps[i]) == 0 ? NO_FAILED_CASE : (int64_t)i;
+		OT_EXPECT_EQ_I64(failed_case, NO_FAILED_CASE);
+	}
+	return 0;
+}
+
+static bool has_weathering_ramps(const tracer_ramps *ramps, const weathering_case *c)
+{
+	return (bool)(ramps->mud == c->mud && ramps->rust == c->rust && ramps->grey == c->grey);
+}
+
+static int check_weathering(const weathering_case *c)
+{
+	tracer_palette palette;
+	OT_EXPECT_EQ_I64(load_ok(c->palette, &palette), 0);
+	tracer_model model;
+	int32_t line = UNTOUCHED_LINE;
+	OT_EXPECT_EQ_I64(tracer_model_load(FACTION_PAINT, (int32_t)strlen(FACTION_PAINT), &model, &line), OT_OK);
+	core_str unknown_ramp = { .ptr = "", .len = 0 };
+	tracer_ramps ramps = { .mud = NO_RAMP, .rust = NO_RAMP, .grey = NO_RAMP };
+	OT_EXPECT_EQ_I64(tracer_ramps_init(&model, &palette, &ramps, &unknown_ramp), c->err);
+	OT_EXPECT(core_str_eq(unknown_ramp, c->unknown_ramp));
+	OT_EXPECT(has_weathering_ramps(&ramps, c));
+	return 0;
+}
+
+static int test_weathering_needs_the_mud_rust_and_grey_ramps(void)
+{
+	for (size_t i = 0; i < OT_TEST_COUNT(k_weathering); i++) {
+		const int64_t failed_case = check_weathering(&k_weathering[i]) == 0 ? NO_FAILED_CASE : (int64_t)i;
 		OT_EXPECT_EQ_I64(failed_case, NO_FAILED_CASE);
 	}
 	return 0;
@@ -293,6 +343,7 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_rejects_a_9th_faction),
 	OT_TEST_CASE(test_an_error_leaves_the_palette_untouched),
 	OT_TEST_CASE(test_a_model_uses_only_the_palette_s_ramps),
+	OT_TEST_CASE(test_weathering_needs_the_mud_rust_and_grey_ramps),
 };
 
 int main(void)
