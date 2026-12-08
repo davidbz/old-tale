@@ -133,6 +133,9 @@ class ParseRunsTest(unittest.TestCase):
     def test_a_run_cancelled_before_its_jobs_is_not_counted(self) -> None:
         self.assertEqual(parse_runs(self.run_json | {"conclusion": "cancelled"}, []), [])
 
+    def test_a_run_that_failed_to_start_is_not_counted(self) -> None:
+        self.assertEqual(parse_runs(self.run_json | {"conclusion": "startup_failure"}, []), [])
+
 
 class ClassifyTest(unittest.TestCase):
     def test_a_ctest_step_counts_toward_tests_whether_it_passes_or_fails(self) -> None:

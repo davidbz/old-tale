@@ -44,6 +44,7 @@ OUTCOMES: dict[str, Outcome] = {
     "failure": "fail",
     "timed_out": "fail",
     "cancelled": "uncounted",
+    "startup_failure": "uncounted",
     "skipped": "uncounted",
 }
 REVERT = re.compile(r'^(?:revert[:(]|Revert ")', re.IGNORECASE)
