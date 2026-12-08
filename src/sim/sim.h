@@ -18,6 +18,7 @@ enum {
 	SIM_MAX_MAP_SIDE = 256,
 	SIM_MAX_UNIT_TYPES = 32,
 	SIM_MAX_TERRAINS = 32,
+	SIM_MAX_MAP_TILES = SIM_MAX_MAP_SIDE * SIM_MAX_MAP_SIDE,
 	SIM_IMPASSABLE = 0,
 };
 
@@ -34,6 +35,13 @@ typedef struct sim_terrain {
 	core_str name[SIM_MAX_TERRAINS];
 	uint8_t cost[SIM_MOVEMENT_COUNT][SIM_MAX_TERRAINS];
 } sim_terrain;
+
+/* Row by row: the tile at (x, y) is terrain[y × width + x], an index into the terrain table. */
+typedef struct sim_map {
+	uint16_t width;
+	uint16_t height;
+	uint8_t terrain[SIM_MAX_MAP_TILES];
+} sim_map;
 
 /* Index in the low 16 bits, generation in the high 16. Generations start at 1, so bits == 0 is never live. */
 typedef struct sim_entity {
@@ -126,10 +134,13 @@ typedef struct sim_state {
 	uint32_t rejected_commands;
 } sim_state;
 
-/* The parser reads text the caller loaded, and names are views into it, so text must outlive out. On failure,
+/* Each parser reads text the caller loaded, and names are views into it, so text must outlive out. On failure,
  * out is untouched and *error_line is the 1-based line at fault, or 1 when the file lacks a section. On success,
  * *error_line is untouched. */
 OT_MUST_USE ot_err sim_terrain_parse(const char *text, int32_t len, sim_terrain *out, int32_t *error_line);
+/* Every tile is below terrain->count, and every tile past width × height is 0. */
+OT_MUST_USE ot_err sim_map_parse(
+	const char *text, int32_t len, const sim_terrain *terrain, sim_map *out, int32_t *error_line);
 
 /* The checks that need no state, for every caller that builds or reads commands for the match. */
 OT_MUST_USE ot_err sim_command_check(const sim_command *command, const sim_match *match);

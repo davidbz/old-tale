@@ -1,0 +1,9 @@
+[map]
+version = 1
+[terrain g]
+name = grass
+[terrain w]
+name = water
+[rows]
+r00 = gwg
+r01 = wgg
