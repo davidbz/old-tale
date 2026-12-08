@@ -48,7 +48,19 @@ jobs:
         with:
           persist-credentials: false
 
+      # The week in the key starts a fresh cache weekly, as Ubuntu updates packages.
+      - id: apt-week
+        shell: bash
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: apt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-linux-build-deps.sh') }}-${{ steps.apt-week.outputs.week }}
+
       - name: Install Ninja and SDL3 build dependencies
+        env:
+          APT_ARCHIVE_DIR: ${{ runner.temp }}/apt-archives
         run: bash .github/scripts/install-linux-build-deps.sh
 
       - name: build
