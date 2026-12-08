@@ -80,16 +80,9 @@ JERRYCAN_Z = (ENGINE_DECK_Z, 1.24)
 TOOL_X = -1.05
 TOOL_LENGTH = 0.9
 SHOVEL: Spans = (around(TOOL_X, TOOL_LENGTH), (0.52, 0.64), (ENGINE_DECK_Z, 1.12))
-CROWBAR_DIAMETER = 0.1
-CROWBAR: RodSize = (CROWBAR_DIAMETER, TOOL_LENGTH)
-CROWBAR_AT: Vec3 = (TOOL_X, -0.58, ENGINE_DECK_Z + CROWBAR_DIAMETER * HALF)
 MG_LENGTH = 0.36
 MG: RodSize = (0.1, MG_LENGTH)
 BOW_MG_AT: Vec3 = (GLACIS_X + MG_LENGTH * HALF, -0.35, FRONT_PLATE_Z)
-HEADLIGHT_LENGTH = 0.12
-HEADLIGHT: RodSize = (0.14, HEADLIGHT_LENGTH)
-HEADLIGHT_X = GLACIS_X + HEADLIGHT_LENGTH * HALF
-HEADLIGHT_Y = 0.58
 MUFFLER_DIAMETER = 0.18
 MUFFLER_LENGTH = 0.8
 MUFFLER: RodSize = (MUFFLER_DIAMETER, MUFFLER_LENGTH)
@@ -97,7 +90,7 @@ MUFFLER_X = HULL_REAR_X - MUFFLER_DIAMETER * HALF
 MUFFLER_Z = 0.8
 EXHAUST_AT: Vec3 = (MUFFLER_X, -MUFFLER_LENGTH * HALF, MUFFLER_Z)
 
-TRACK_WIDTH = 0.34
+TRACK_WIDTH = 0.44
 TRACK_HEIGHT = 0.72
 TRACK_END: RodSize = (TRACK_HEIGHT, TRACK_WIDTH)
 TRACK_RUN = 3.7
@@ -105,60 +98,60 @@ TRACK_Y = (HULL_WIDTH + TRACK_WIDTH) * HALF
 AXLE_Z = TRACK_HEIGHT * HALF
 ROAD_WHEELS = 4
 WHEEL_DIAMETER = 0.56
-WHEEL: RodSize = (WHEEL_DIAMETER, 0.4)
+WHEEL: RodSize = (WHEEL_DIAMETER, 0.5)
 WHEEL_SPACING = 0.7
 TRACK_THICKNESS = 0.04
 WHEEL_Z = TRACK_THICKNESS + WHEEL_DIAMETER * HALF
-HUB: RodSize = (0.44, 0.38)
+HUB: RodSize = (0.44, 0.48)
 LINKS = 10
 LINK_SPACING = 0.36
 LINK_LENGTH = 0.12
 LINK_HEIGHT = 0.04
 LINK_Z = (TRACK_HEIGHT, TRACK_HEIGHT + LINK_HEIGHT)
-FENDER_SIZE: Vec3 = (0.6, 0.4, 0.03)
+FENDER_SIZE: Vec3 = (0.7, 0.56, 0.08)
 FENDER_X = 1.95
 FENDER_Z = 0.8
 FENDER_TILT_DEGREES = 12
 SKIRT_LENGTH = 2.9
-SKIRT_THICKNESS = 0.03
+SKIRT_THICKNESS = 0.06
 SKIRT_GAP = 0.06
 SKIRT_Y = TRACK_Y + TRACK_WIDTH * HALF + SKIRT_GAP
-SKIRT_Z = (0.44, 0.78)
+SKIRT_Z = (0.38, 0.82)
 
-TURRET_REAR_X = -0.725
-TURRET_HEIGHT = 0.48
-TURRET_BODY: Spans = ((TURRET_REAR_X, 0.525), around(0, 1.2), (0, TURRET_HEIGHT))
-GUN_Z = 0.26
-MANTLET_X = 0.56
-MANTLET_DIAMETER = 0.36
-MANTLET: RodSize = (MANTLET_DIAMETER, 0.56)
+TURRET_REAR_X = -0.87
+TURRET_HEIGHT = 0.58
+TURRET_BODY: Spans = ((TURRET_REAR_X, 0.63), around(0, 1.44), (0, TURRET_HEIGHT))
+GUN_Z = 0.31
+MANTLET_X = 0.67
+MANTLET_DIAMETER = 0.44
+MANTLET: RodSize = (MANTLET_DIAMETER, 0.68)
 SLEEVE_LENGTH = 0.4
-SLEEVE: RodSize = (0.2, SLEEVE_LENGTH)
+SLEEVE: RodSize = (0.26, SLEEVE_LENGTH)
 SLEEVE_AT: Vec3 = (MANTLET_X + (MANTLET_DIAMETER + SLEEVE_LENGTH) * HALF, 0, GUN_Z)
-BARREL_LENGTH = 1.7
-BARREL: RodSize = (0.13, BARREL_LENGTH)
-COAX_AT: Vec3 = (MANTLET_X + MANTLET_DIAMETER * HALF, -0.17, GUN_Z)
-CUPOLA_HEIGHT = 0.2
-CUPOLA: RodSize = (0.5, CUPOLA_HEIGHT)
-CUPOLA_AT: Vec3 = (-0.35, 0.25, TURRET_HEIGHT + CUPOLA_HEIGHT * HALF)
-CUPOLA_HATCH: RodSize = (0.42, HATCH_THICKNESS)
-CUPOLA_HATCH_AT: Vec3 = (-0.35, 0.25, TURRET_HEIGHT + CUPOLA_HEIGHT + HATCH_THICKNESS * HALF)
-LOADER_HATCH: Spans = ((-0.45, -0.05), (-0.5, -0.1), (TURRET_HEIGHT, 0.52))
-STOWAGE_BIN: Spans = ((-1.0, TURRET_REAR_X), around(0, 0.9), (0.08, 0.38))
+BARREL_LENGTH = 2.15
+BARREL: RodSize = (0.2, BARREL_LENGTH)
+BRAKE_LENGTH = 0.2
+BRAKE: RodSize = (0.3, BRAKE_LENGTH)
+CUPOLA_HEIGHT = 0.22
+CUPOLA: RodSize = (0.6, CUPOLA_HEIGHT)
+CUPOLA_AT: Vec3 = (-0.42, 0.3, TURRET_HEIGHT + CUPOLA_HEIGHT * HALF)
+CUPOLA_HATCH: RodSize = (0.5, HATCH_THICKNESS)
+CUPOLA_HATCH_AT: Vec3 = (-0.42, 0.3, TURRET_HEIGHT + CUPOLA_HEIGHT + HATCH_THICKNESS * HALF)
+STOWAGE_BIN: Spans = ((-1.17, TURRET_REAR_X), around(0, 1.1), (0.1, 0.46))
 
 
 def dirt(mud: float, dust: float, rust: float) -> Weathering:
     return Weathering(mud=mud, dust=dust, rust=rust, scorch=0)
 
 
-HULL_PAINT = Paint("hull_paint", Ramp.FACTION, SEED, dirt(MEDIUM, MEDIUM, LIGHT), Ramp.OLIVE)
-GLACIS_PAINT = Paint("glacis_paint", Ramp.FACTION, SEED, dirt(MEDIUM, MEDIUM, LIGHT), Ramp.OLIVE)
-TURRET_PAINT = Paint("turret_paint", Ramp.FACTION, SEED, dirt(MEDIUM, MEDIUM, LIGHT), Ramp.OLIVE)
-RUNNING_GEAR = Paint("running_gear", Ramp.FACTION, SEED, dirt(HEAVY, LIGHT, LIGHT))
-TRACK = Paint("track", Ramp.GREY, SEED, dirt(HEAVY, TRACE, MEDIUM))
-LINK = Paint("link", Ramp.GREY, SEED, dirt(TRACE, LIGHT, LIGHT))
-STEEL = Paint("steel", Ramp.GREY, SEED, dirt(LIGHT, MEDIUM, MEDIUM))
-GUN = Paint("gun", Ramp.GREY, SEED, dirt(TRACE, LIGHT, MEDIUM))
+HULL_PAINT = Paint("hull_paint", Ramp.FACTION, SEED, dirt(MEDIUM, LIGHT, TRACE), Ramp.OLIVE)
+GLACIS_PAINT = Paint("glacis_paint", Ramp.FACTION, SEED, dirt(MEDIUM, LIGHT, TRACE), Ramp.OLIVE)
+TURRET_PAINT = Paint("turret_paint", Ramp.FACTION, SEED, dirt(MEDIUM, LIGHT, TRACE), Ramp.OLIVE)
+RUNNING_GEAR = Paint("running_gear", Ramp.FACTION, SEED, dirt(HEAVY, LIGHT, TRACE))
+TRACK = Paint("track", Ramp.GREY, SEED, dirt(MEDIUM, TRACE, LIGHT))
+LINK = Paint("link", Ramp.GREY, SEED, dirt(TRACE, LIGHT, TRACE))
+STEEL = Paint("steel", Ramp.GREY, SEED, dirt(LIGHT, LIGHT, LIGHT))
+GUN = Paint("gun", Ramp.GREY, SEED, dirt(TRACE, TRACE, 0))
 EXHAUST = Paint("exhaust", Ramp.RUST, SEED, dirt(LIGHT, LIGHT, HEAVY))
 WOOD = Paint("wood", Ramp.MUD, SEED, dirt(TRACE, MEDIUM, TRACE))
 CAN = Paint("can", Ramp.OLIVE, SEED, dirt(LIGHT, MEDIUM, MEDIUM))
@@ -231,22 +224,11 @@ def body() -> list[Part]:
         block("glacis", Shape.WEDGE, GLACIS_PAINT, GLACIS),
         block("superstructure", Shape.BOX, HULL_PAINT, SUPERSTRUCTURE),
         block("engine_deck", Shape.BOX, HULL_PAINT, ENGINE_DECK),
-        block("engine_grille", Shape.BOX, STEEL, ENGINE_GRILLE),
+        block("engine_grille", Shape.BOX, HULL_PAINT, ENGINE_GRILLE),
         block("driver_hatch", Shape.BOX, HULL_PAINT, DRIVER_HATCH),
         rod("bow_mg", STEEL, MG, Axis.X, BOW_MG_AT),
         rod("muffler", EXHAUST, MUFFLER, Axis.Y, (MUFFLER_X, 0, MUFFLER_Z)),
         block("shovel", Shape.BOX, WOOD, SHOVEL),
-        rod("crowbar", STEEL, CROWBAR, Axis.X, CROWBAR_AT),
-        *(
-            rod(
-                f"{side}_headlight",
-                STEEL,
-                HEADLIGHT,
-                Axis.X,
-                (HEADLIGHT_X, sign * HEADLIGHT_Y, FRONT_PLATE_Z),
-            )
-            for side, sign in SIDES
-        ),
         *(
             block(
                 f"{side}_jerrycan",
@@ -275,10 +257,9 @@ def turret(recoil: float) -> Model:
         rod("mantlet", TURRET_PAINT, MANTLET, Axis.Y, (MANTLET_X, 0, GUN_Z)),
         rod("recoil_sleeve", GUN, SLEEVE, Axis.X, SLEEVE_AT),
         rod("barrel", GUN, BARREL, Axis.X, (muzzle_x - BARREL_LENGTH * HALF, 0, GUN_Z)),
-        rod("coax_mg", GUN, MG, Axis.X, COAX_AT),
+        rod("muzzle_brake", GUN, BRAKE, Axis.X, (muzzle_x - BRAKE_LENGTH * HALF, 0, GUN_Z)),
         rod("cupola", TURRET_PAINT, CUPOLA, Axis.Z, CUPOLA_AT),
         rod("cupola_hatch", TURRET_PAINT, CUPOLA_HATCH, Axis.Z, CUPOLA_HATCH_AT),
-        block("loader_hatch", Shape.BOX, TURRET_PAINT, LOADER_HATCH),
         block("stowage_bin", Shape.BOX, TURRET_PAINT, STOWAGE_BIN),
     )
     muzzle = Point("muzzle", PointKind.MUZZLE, (muzzle_x, 0, GUN_Z))
@@ -301,7 +282,7 @@ HEAVY_SCORCH = 0.35
 WRECK_SCORCH = 1
 FENDER_BEND_DEGREES = 35
 FENDERS = tuple(f"{side}_{end}_fender" for side, _ in SIDES for end in ("front", "rear"))
-TOOLS = ("shovel", "crowbar")
+TOOLS = ("shovel",)
 SKIRTS = tuple(f"{side}_skirt" for side, _ in SIDES)
 BROKEN_TRACK = ("left_track", "left_track_front", *(f"left_link_{i + 1}" for i in range(LINKS)))
 THROWN_TRACK_SIZE: Vec3 = (1.4, TRACK_WIDTH, TRACK_THICKNESS)
