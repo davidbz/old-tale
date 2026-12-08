@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "ot_test.h"
@@ -13,10 +14,15 @@ enum {
 	TILE_X = 10,
 	TILE_Y = 12,
 	UNIT_TYPE = 2,
+	LIVE_SLOT = 1,
+	DEAD_SLOT = SIM_MAX_ENTITIES - 1,
 	TICKS = 3,
+	GARBAGE = 0xA5,
+	OTHER_GARBAGE = 0x5A,
 };
 
 static const uint64_t k_seed = 0x0123456789ABCDEFULL;
+static const uint64_t k_script_hash = 0xacc94a45eddbca48ULL;
 
 static void init(sim_state *state, bool cheats)
 {
@@ -211,6 +217,98 @@ static int test_each_step_advances_the_tick(void)
 	return 0;
 }
 
+static void run_script(sim_state *state)
+{
+	init(state, true);
+	const sim_command spawns[] = { spawn(WEST), spawn(EAST), spawn(WEST) };
+	step(state, spawns, OT_TEST_COUNT(spawns));
+	const sim_entity first = by_serial(state, 0);
+	const sim_entity east = by_serial(state, 1);
+	step_one(state, order(SIM_CMD_DESTROY, WEST, &first, 1));
+	const sim_command later[] = {
+		order(SIM_CMD_STOP, WEST, &east, 1),
+		spawn(EAST),
+		order(SIM_CMD_STOP, EAST, &east, 1),
+	};
+	step(state, later, OT_TEST_COUNT(later));
+}
+
+static int test_two_runs_from_different_memory_hash_the_same(void)
+{
+	sim_state a;
+	sim_state b;
+	memset(&a, GARBAGE, sizeof a);
+	memset(&b, OTHER_GARBAGE, sizeof b);
+	run_script(&a);
+	run_script(&b);
+	OT_EXPECT(sim_hash(&a) == sim_hash(&b));
+	return 0;
+}
+
+static int test_a_fixed_script_gives_a_fixed_hash(void)
+{
+	sim_state state;
+	run_script(&state);
+	OT_EXPECT(sim_hash(&state) == k_script_hash);
+	return 0;
+}
+
+typedef struct field_case {
+	const char *name;
+	size_t offset;
+	size_t size;
+} field_case;
+
+#define FIELD(member) { #member, offsetof(sim_state, member), sizeof(((sim_state *)NULL)->member) }
+
+static const field_case k_hashed_fields[] = {
+	FIELD(tick),
+	FIELD(rng.state),
+	FIELD(rng.inc),
+	FIELD(player_count),
+	FIELD(cheats),
+	FIELD(next_serial),
+	FIELD(rejected_commands),
+	FIELD(entities.x[LIVE_SLOT]),
+	FIELD(entities.generation[LIVE_SLOT]),
+	FIELD(entities.x[DEAD_SLOT]),
+	FIELD(entities.y[DEAD_SLOT]),
+	FIELD(entities.heading[DEAD_SLOT]),
+	FIELD(entities.move_state[DEAD_SLOT]),
+	FIELD(entities.generation[DEAD_SLOT]),
+	FIELD(entities.alive[DEAD_SLOT]),
+	FIELD(entities.owner[DEAD_SLOT]),
+	FIELD(entities.unit_type[DEAD_SLOT]),
+	FIELD(entities.serial[DEAD_SLOT]),
+	FIELD(entities.free_list[DEAD_SLOT]),
+	FIELD(entities.free_count),
+};
+
+static bool hash_sees_byte(const sim_state *base, size_t offset)
+{
+	sim_state changed = *base;
+	uint8_t *bytes = (uint8_t *)&changed;
+	bytes[offset] = (uint8_t)(bytes[offset] ^ 1U);
+	return (bool)(sim_hash(&changed) != sim_hash(base));
+}
+
+static int test_the_hash_sees_every_field_and_dead_slots(void)
+{
+	sim_state base;
+	run_script(&base);
+	OT_EXPECT(base.entities.alive[LIVE_SLOT] && !base.entities.alive[DEAD_SLOT]);
+	for (size_t i = 0; i < OT_TEST_COUNT(k_hashed_fields); i++) {
+		const field_case *field = &k_hashed_fields[i];
+		/* Bit 0 of the first and the last byte in memory, so on either byte order both the low and the
+		 * high byte change. */
+		if (!hash_sees_byte(&base, field->offset) || !hash_sees_byte(&base, field->offset + field->size - 1)) {
+			(void)fprintf(stderr, "the hash misses part of %s\n", field->name);
+			return 1;
+		}
+	}
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_spawns_hand_out_ascending_indices_and_serials),
 	OT_TEST_CASE(test_a_spawned_unit_is_idle_and_belongs_to_its_player),
@@ -221,6 +319,9 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_spawn_needs_cheats),
 	OT_TEST_CASE(test_destroy_skips_stale_handles),
 	OT_TEST_CASE(test_each_step_advances_the_tick),
+	OT_TEST_CASE(test_two_runs_from_different_memory_hash_the_same),
+	OT_TEST_CASE(test_a_fixed_script_gives_a_fixed_hash),
+	OT_TEST_CASE(test_the_hash_sees_every_field_and_dead_slots),
 };
 
 int main(void)
