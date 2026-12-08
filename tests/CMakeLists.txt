@@ -46,6 +46,9 @@ ot_add_test(test_sim_map unit/test_sim_map.c)
 target_link_libraries(test_sim_map PRIVATE ot_sim SDL3::SDL3)
 target_compile_definitions(test_sim_map PRIVATE OT_DATA_DIR="${PROJECT_SOURCE_DIR}/data")
 
+ot_add_test(test_sim_path unit/test_sim_path.c)
+target_link_libraries(test_sim_path PRIVATE ot_sim)
+
 ot_add_test(test_tracer_model unit/test_tracer_model.c)
 target_link_libraries(test_tracer_model PRIVATE ot_tracer)
 

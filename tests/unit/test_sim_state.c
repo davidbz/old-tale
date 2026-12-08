@@ -42,7 +42,7 @@ enum {
 };
 
 static const uint64_t k_seed = 0x0123456789ABCDEFULL;
-static const uint64_t k_script_hash = 0x658004419ad89c5cULL;
+static const uint64_t k_script_hash = 0x86ad7d4b332706f0ULL;
 
 static const sim_terrain k_terrain = {
 	.count = TERRAINS,
@@ -477,6 +477,8 @@ static const field_case k_hashed_fields[] = {
 	FIELD(map.terrain[LAST_MAP_TILE]),
 	FIELD(cost[SIM_MOVEMENT_FOOT][0]),
 	FIELD(cost[SIM_MOVEMENT_TRACKED][LAST_MAP_TILE]),
+	FIELD(min_cost[SIM_MOVEMENT_FOOT]),
+	FIELD(min_cost[SIM_MOVEMENT_TRACKED]),
 	FIELD(unit_type_count),
 	FIELD(unit_type[LAST_UNIT_TYPE].tiles_per_tick),
 	FIELD(unit_type[LAST_UNIT_TYPE].turn_per_tick),

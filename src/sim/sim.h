@@ -1,6 +1,8 @@
 #ifndef SIM_SIM_H
 #define SIM_SIM_H
 
+#include <assert.h>
+#include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -141,6 +143,53 @@ typedef struct sim_match {
 	const sim_units *units;
 } sim_match;
 
+/* An open tile's place in the heap: f, h, and tile from the high bits down, so keys order as plain integers. */
+typedef uint64_t sim_path_key;
+
+enum {
+	SIM_PATH_KEY_TILE_BITS = 16,
+	SIM_PATH_KEY_H_BITS = 20,
+	SIM_PATH_KEY_F_BITS = 28,
+	SIM_PATH_KEY_H_SHIFT = SIM_PATH_KEY_TILE_BITS,
+	SIM_PATH_KEY_F_SHIFT = SIM_PATH_KEY_H_SHIFT + SIM_PATH_KEY_H_BITS,
+};
+
+static_assert(SIM_PATH_KEY_F_BITS + SIM_PATH_KEY_H_BITS + SIM_PATH_KEY_TILE_BITS == CHAR_BIT * sizeof(sim_path_key),
+	"the key's fields fill it");
+
+static inline sim_path_key sim_path_key_pack(uint32_t f, uint32_t h, uint16_t tile)
+{
+	const sim_path_key high = (sim_path_key)f << (uint32_t)SIM_PATH_KEY_F_SHIFT;
+	const sim_path_key middle = (sim_path_key)h << (uint32_t)SIM_PATH_KEY_H_SHIFT;
+	return high | middle | tile;
+}
+
+static inline uint32_t sim_path_key_f(sim_path_key key)
+{
+	return (uint32_t)(key >> (uint32_t)SIM_PATH_KEY_F_SHIFT);
+}
+
+static inline uint32_t sim_path_key_h(sim_path_key key)
+{
+	return (uint32_t)((key >> (uint32_t)SIM_PATH_KEY_H_SHIFT) & ((UINT64_C(1) << (uint32_t)SIM_PATH_KEY_H_BITS) - 1U));
+}
+
+static inline uint16_t sim_path_key_tile(sim_path_key key)
+{
+	return (uint16_t)(key & ((UINT64_C(1) << (uint32_t)SIM_PATH_KEY_TILE_BITS) - 1U));
+}
+
+/* A tile's g, parent, and slot belong to the current search only when seen[tile] == search. */
+typedef struct sim_path_scratch {
+	uint16_t search;
+	int32_t open_count;
+	uint16_t seen[SIM_MAX_MAP_TILES];
+	uint32_t g[SIM_MAX_MAP_TILES];
+	uint16_t parent[SIM_MAX_MAP_TILES];
+	uint16_t slot[SIM_MAX_MAP_TILES];
+	sim_path_key open[SIM_MAX_MAP_TILES];
+} sim_path_scratch;
+
 /* No pointers, so a copy is a full snapshot. */
 typedef struct sim_state {
 	uint32_t tick;
@@ -152,8 +201,12 @@ typedef struct sim_state {
 	uint32_t rejected_commands;
 	sim_map map;
 	uint8_t cost[SIM_MOVEMENT_COUNT][SIM_MAX_MAP_TILES];
+	/* Per class, the cost of the cheapest passable tile on the map, or SIM_IMPASSABLE when none is. */
+	uint8_t min_cost[SIM_MOVEMENT_COUNT];
 	uint32_t unit_type_count;
 	sim_unit_type unit_type[SIM_MAX_UNIT_TYPES];
+	/* Left out of the hash: no search reads what an earlier search left here. */
+	sim_path_scratch path_scratch;
 } sim_state;
 
 /* Each parser reads text the caller loaded, and names are views into it, so text must outlive out. On failure,
@@ -191,5 +244,18 @@ sim_position sim_entity_position(const sim_state *state, sim_entity entity);
 sim_tile sim_entity_tile(const sim_state *state, sim_entity entity);
 /* SIM_NO_ENTITY when no live entity has the serial. */
 sim_entity sim_entity_by_serial(const sim_state *state, uint32_t serial);
+
+typedef struct sim_path_found {
+	int32_t len;
+	bool reached;
+	bool cut_off;
+} sim_path_found;
+
+/* The cheapest 8-way path from `from`, which must be passable, as the tiles where it turns and its last tile. Writes
+ * the first `capacity` of them to out and their count to len. cut_off is true when more did not fit. reached is
+ * false when `to` is impassable or unreachable: the path then ends on the reachable tile nearest it, ties going to
+ * the cheaper to reach, then the lower index. Only the scratch changes. */
+sim_path_found sim_path_find(
+	sim_state *state, sim_movement movement, sim_tile from, sim_tile to, sim_tile *out, int32_t capacity);
 
 #endif
