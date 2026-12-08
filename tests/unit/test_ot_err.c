@@ -59,6 +59,8 @@ static const named_err k_names[] = {
 	{ OT_ERR_FILE_READ, "OT_ERR_FILE_READ" },
 	{ OT_ERR_FILE_RENAME, "OT_ERR_FILE_RENAME" },
 	{ OT_ERR_NO_MEMORY, "OT_ERR_NO_MEMORY" },
+	{ OT_ERR_CLOCK, "OT_ERR_CLOCK" },
+	{ OT_ERR_LOG_LINE_TOO_LONG, "OT_ERR_LOG_LINE_TOO_LONG" },
 };
 
 static int test_names_match_the_enumerators(void)

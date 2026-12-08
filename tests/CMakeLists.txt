@@ -26,6 +26,12 @@ target_link_libraries(test_core_rng PRIVATE ot_core)
 ot_add_test(test_core_arena unit/test_core_arena.c)
 target_link_libraries(test_core_arena PRIVATE ot_core)
 
+ot_add_test(test_core_time unit/test_core_time.c)
+target_link_libraries(test_core_time PRIVATE ot_core)
+
+ot_add_test(test_core_log unit/test_core_log.c)
+target_link_libraries(test_core_log PRIVATE ot_core)
+
 ot_add_test(test_tracer_model unit/test_tracer_model.c)
 target_link_libraries(test_tracer_model PRIVATE ot_tracer)
 
