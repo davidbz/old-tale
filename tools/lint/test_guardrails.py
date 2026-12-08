@@ -109,57 +109,53 @@ SCENARIO = (
 class ScenariosTest(unittest.TestCase):
     PATH = "tests/e2e/gameplay/move.scn"
 
-    def test_a_lowered_timeout_is_reported(self) -> None:
-        head = SCENARIO.replace("timeout 400", "timeout 300")
-        self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:5", "scenarios:1"])
+    def test_a_changed_timeout_is_reported_either_way(self) -> None:
+        for timeout in ("timeout 300", "timeout 999999"):
+            head = SCENARIO.replace("timeout 400", timeout)
+            self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:1"], timeout)
 
-    def test_a_lowered_repeat_of_a_query_is_reported(self) -> None:
-        base = "wait_until unit(1).idle timeout 100\nwait_until unit(1).idle timeout 100\n"
-        head = "wait_until unit(1).idle timeout 500\nwait_until unit(1).idle timeout 90\n"
-        self.assertEqual(rules(self.PATH, base, head), ["scenarios:2"])
+    def test_a_reworded_check_is_reported(self) -> None:
+        for old, new in (
+            ("expect selected == 1", "expect units == 1"),
+            ("unit(1).tile == 20 14", "units == 1"),
+            ("unit(1).tile == 20 14", "unit(1).tile==20 14"),
+        ):
+            head = SCENARIO.replace(old, new)
+            self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:1"], new)
 
-    def test_swapping_repeats_of_a_query_passes(self) -> None:
-        base = "wait_until unit(1).idle timeout 100\nwait 5\nwait_until unit(1).idle timeout 300\n"
-        head = "wait_until unit(1).idle timeout 300\nwait 5\nwait_until unit(1).idle timeout 100\n"
-        self.assertEqual(rules(self.PATH, base, head), [])
-
-    def test_a_lower_total_of_timeouts_is_reported(self) -> None:
-        head = SCENARIO.replace("unit(1).moving timeout 50", "unit(1).idle timeout 40")
-        self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:1"])
-
-    def test_fewer_wait_until_lines_are_reported(self) -> None:
-        head = SCENARIO.replace("wait_until unit(1).moving timeout 50\n", "").replace(
-            "timeout 400", "timeout 450"
-        )
-        self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:1"])
-
-    def test_fewer_expect_or_screenshot_lines_are_reported(self) -> None:
-        for removed in ("screenshot after_move\n", "expect selected == 1\n"):
+    def test_a_removed_line_is_reported(self) -> None:
+        for removed in (
+            "screenshot after_move\n",
+            "expect selected == 1\n",
+            "right_click 400 220\n",
+        ):
             head = SCENARIO.replace(removed, "")
             self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:1"], removed)
 
+    def test_a_check_moved_before_its_input_is_reported(self) -> None:
+        head = SCENARIO.replace("expect selected == 1\n", "")
+        head = "expect selected == 1\n" + head
+        self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:1"])
+
+    def test_an_early_quit_is_reported(self) -> None:
+        self.assertEqual(rules(self.PATH, SCENARIO, "quit\n" + SCENARIO), ["scenarios:1"])
+        self.assertEqual(rules(self.PATH, None, "quit\nexpect units == 1\n"), ["scenarios:1"])
+
     def test_a_wait_until_without_a_valid_timeout_is_reported(self) -> None:
-        base = "wait_until unit(1).moving timeout 50\nwait_until units == 1 timeout 400\n"
         for tail in ("", "timeout", "timeout 0", "timeout -5", "timeout 1.5", "timeout x"):
-            head = f"wait_until unit(1).moving timeout 450\nwait_until unit(1).idle {tail}\n"
-            self.assertEqual(rules(self.PATH, base, head), ["scenarios:2"], tail)
+            head = SCENARIO + f"wait_until unit(1).idle {tail}\n"
+            self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:8"], tail)
+            self.assertEqual(rules(self.PATH, None, head), ["scenarios:8"], tail)
 
-    def test_a_raised_timeout_reorder_or_added_lines_pass(self) -> None:
-        raised = SCENARIO.replace("timeout 50", "timeout 60")
-        reordered = "".join(reversed(SCENARIO.splitlines(keepends=True)))
-        added = SCENARIO + "wait 10\nexpect units == 1\nscreenshot end\n"
-        for head in (raised, reordered, added):
-            self.assertEqual(rules(self.PATH, SCENARIO, head), [], head)
-
-    def test_comment_and_blank_line_changes_pass(self) -> None:
+    def test_added_lines_comments_and_spacing_pass(self) -> None:
         head = "# moves one tank\n\n" + SCENARIO.replace(
             "unit(1).tile == 20 14 timeout 400", "unit(1).tile ==  20   14  timeout 400  # far"
         )
+        head += "wait 10\nexpect units == 1\nscreenshot end\nquit\n"
         self.assertEqual(rules(self.PATH, SCENARIO, head), [])
 
     def test_a_new_scenario_passes_and_a_deleted_one_is_the_tests_rule(self) -> None:
         self.assertEqual(rules(self.PATH, None, SCENARIO), [])
-        self.assertEqual(rules(self.PATH, None, "wait_until units == 1\n"), ["scenarios:1"])
         self.assertEqual(rules(self.PATH, SCENARIO, None), ["tests:1"])
 
     def test_scenarios_outside_tests_e2e_are_not_checked(self) -> None:
