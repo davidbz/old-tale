@@ -1,0 +1,18 @@
+[model]
+version = 1
+ground = 0
+
+[material paint]
+ramp = faction
+pattern = solid
+seed = 1
+mud = 0
+dust = 0
+rust = 0
+scorch = 0
+
+[part wedge]
+shape = wedge
+size = 1.8 1.4 1
+transform = 1 0 0 0 0 1 0 0 0 0 1 0.5
+material = paint

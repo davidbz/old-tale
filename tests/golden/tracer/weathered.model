@@ -1,0 +1,70 @@
+[model]
+version = 1
+ground = 0
+
+[material paint]
+ramp = faction
+pattern = camo
+pattern_ramp = olive
+seed = 17
+mud = 0.6
+dust = 0.4
+rust = 0.3
+scorch = 0.2
+
+[material steel]
+ramp = grey
+pattern = solid
+seed = 5
+mud = 0.8
+dust = 0.2
+rust = 0.4
+scorch = 0
+
+[material ember]
+ramp = fire
+pattern = solid
+seed = 1
+shade = 5
+
+[part hull]
+shape = box
+size = 2.4 1.6 0.8
+transform = 1 0 0 0 0 1 0 0 0 0 1 0.6
+material = paint
+
+[part track_left]
+shape = box
+size = 2.6 0.35 0.5
+transform = 1 0 0 0 0 1 0 0.75 0 0 1 0.25
+material = steel
+
+[part track_right]
+shape = box
+size = 2.6 0.35 0.5
+transform = 1 0 0 0 0 1 0 -0.75 0 0 1 0.25
+material = steel
+
+[part glacis]
+shape = wedge
+size = 0.5 1.6 0.8
+transform = 1 0 0 1.45 0 1 0 0 0 0 1 0.6
+material = paint
+
+[part turret]
+shape = cylinder
+size = 1.1 1.1 0.5
+transform = 1 0 0 -0.1 0 1 0 0 0 0 1 1.25
+material = paint
+
+[part mantlet]
+shape = ellipsoid
+size = 0.3 0.5 0.3
+transform = 1 0 0 0.45 0 1 0 0 0 0 1 1.25
+material = steel
+
+[part ember]
+shape = ellipsoid
+size = 0.25 0.25 0.15
+transform = 1 0 0 -0.9 0 1 0 0.3 0 0 1 1.05
+material = ember

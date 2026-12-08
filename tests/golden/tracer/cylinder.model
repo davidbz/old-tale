@@ -1,0 +1,18 @@
+[model]
+version = 1
+ground = 0
+
+[material paint]
+ramp = grey
+pattern = solid
+seed = 1
+mud = 0
+dust = 0
+rust = 0
+scorch = 0
+
+[part cylinder]
+shape = cylinder
+size = 1.2 1.2 1.4
+transform = 1 0 0 0 0 1 0 0 0 0 1 0.7
+material = paint
