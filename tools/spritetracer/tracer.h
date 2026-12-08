@@ -32,6 +32,8 @@ enum {
 };
 
 extern const char k_tracer_fire_ramp[];
+/* Each tracer_point_kind's name in model and sheet files. */
+extern const char *const k_tracer_point_kinds[];
 
 typedef enum tracer_shape {
 	TRACER_SHAPE_BOX,
@@ -309,5 +311,16 @@ void tracer_render(
  * untouched. */
 OT_MUST_USE ot_err tracer_sheet_layout(
 	const tracer_model *frames, int32_t frame_count, tracer_sheet *out, int32_t *bad_frame);
+
+/* Renders frame f in direction d into column d and row f of the color and
+ * shadow sheets, each TRACER_DIRECTIONS × cell_width pixels wide and
+ * frame_count × cell_height pixels tall, row by row. ramps[f] are frame f's. */
+void tracer_sheet_render(
+	const tracer_sheet *sheet, const tracer_model *frames, const tracer_ramps *ramps, uint8_t *color, uint8_t *shadow);
+
+/* Writes the sheet's metadata file to path (docs/asset-formats.md), with the
+ * offsets of first_frame's points. On OT_ERR_SHEET_SAVE, SDL_GetError() says
+ * why, and path may hold part of a file. */
+OT_MUST_USE ot_err tracer_sheet_save(const char *path, const tracer_sheet *sheet, const tracer_model *first_frame);
 
 #endif

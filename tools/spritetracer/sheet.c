@@ -1,3 +1,5 @@
+#include <SDL3/SDL_iostream.h>
+
 #include <assert.h>
 #include <math.h>
 #include <stdbool.h>
@@ -7,6 +9,10 @@
 #include "core/ot_err.h"
 #include "core/str.h"
 #include "spritetracer/tracer.h"
+
+enum {
+	SHEET_VERSION = 1,
+};
 
 static const double k_max_cell_side = TRACER_MAX_CELL_SIDE;
 
@@ -105,4 +111,69 @@ ot_err tracer_sheet_layout(const tracer_model *frames, int32_t frame_count, trac
 		box = joined(box, frame_bounds(&frames[f], cameras));
 	}
 	return cell_around(box, frame_count, out);
+}
+
+void tracer_sheet_render(
+	const tracer_sheet *sheet, const tracer_model *frames, const tracer_ramps *ramps, uint8_t *color, uint8_t *shadow)
+{
+	tracer_camera cameras[TRACER_DIRECTIONS];
+	tracer_cameras_init(cameras);
+	const int32_t stride = TRACER_DIRECTIONS * sheet->cell_width;
+	for (int32_t f = 0; f < sheet->frame_count; f++) {
+		for (int32_t d = 0; d < TRACER_DIRECTIONS; d++) {
+			const ptrdiff_t corner = ((ptrdiff_t)f * sheet->cell_height * stride) + ((ptrdiff_t)d * sheet->cell_width);
+			const tracer_cell cell = {
+				.width = sheet->cell_width,
+				.height = sheet->cell_height,
+				.stride = stride,
+				.anchor_x = sheet->anchor_x,
+				.anchor_y = sheet->anchor_y,
+				.color = color + corner,
+				.shadow = shadow + corner,
+			};
+			tracer_render(&frames[f], &ramps[f], &cameras[d], &cell);
+		}
+	}
+}
+
+static bool print_header(SDL_IOStream *io, const tracer_sheet *sheet)
+{
+	const size_t printed =
+		SDL_IOprintf(io, "[sheet]\nversion = %d\ndirections = %d\nframes = %d\ncell = %d %d\nanchor = %d %d\n",
+			SHEET_VERSION, TRACER_DIRECTIONS, (int)sheet->frame_count, (int)sheet->cell_width, (int)sheet->cell_height,
+			(int)sheet->anchor_x, (int)sheet->anchor_y);
+	return printed > 0;
+}
+
+static bool print_point(
+	SDL_IOStream *io, const tracer_model *frame, int32_t point, const tracer_camera cameras[TRACER_DIRECTIONS])
+{
+	const core_str name = frame->point_name[point];
+	const char *kind = k_tracer_point_kinds[frame->point_kind[point]];
+	if (SDL_IOprintf(io, "\n[point %.*s]\nkind = %s\n", (int)name.len, name.ptr, kind) == 0) {
+		return false;
+	}
+	for (int32_t d = 0; d < TRACER_DIRECTIONS; d++) {
+		const tracer_pixel_offset offset = tracer_point_offset(&cameras[d], frame->point_at[point]);
+		if (SDL_IOprintf(io, "d%02d = %lld %lld\n", (int)d, (long long)offset.x, (long long)offset.y) == 0) {
+			return false;
+		}
+	}
+	return true;
+}
+
+ot_err tracer_sheet_save(const char *path, const tracer_sheet *sheet, const tracer_model *first_frame)
+{
+	SDL_IOStream *io = SDL_IOFromFile(path, "wb");
+	if (io == NULL) {
+		return OT_ERR_SHEET_SAVE;
+	}
+	tracer_camera cameras[TRACER_DIRECTIONS];
+	tracer_cameras_init(cameras);
+	bool printed = print_header(io, sheet);
+	for (int32_t p = 0; printed && p < first_frame->point_count; p++) {
+		printed = print_point(io, first_frame, p, cameras);
+	}
+	const bool closed = SDL_CloseIO(io);
+	return (printed && closed) ? OT_OK : OT_ERR_SHEET_SAVE;
 }

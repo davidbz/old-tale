@@ -40,7 +40,8 @@ ot_add_test(test_tracer_material unit/test_tracer_material.c)
 target_link_libraries(test_tracer_material PRIVATE ot_tracer)
 
 ot_add_test(test_tracer_sheet unit/test_tracer_sheet.c)
-target_link_libraries(test_tracer_sheet PRIVATE ot_tracer)
+target_link_libraries(test_tracer_sheet PRIVATE ot_tracer SDL3::SDL3)
+target_compile_definitions(test_tracer_sheet PRIVATE OT_OUT_DIR="${CMAKE_CURRENT_BINARY_DIR}")
 
 ot_add_test(test_tracer_golden golden/test_tracer_golden.c)
 target_link_libraries(test_tracer_golden PRIVATE ot_tracer SDL3::SDL3)

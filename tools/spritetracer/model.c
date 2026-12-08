@@ -41,7 +41,7 @@ static const char *const k_weathering[] = {
 	[TRACER_WEATHERING_SCORCH] = "scorch",
 };
 
-static const char *const k_point_kinds[] = {
+const char *const k_tracer_point_kinds[] = {
 	[TRACER_POINT_MOUNT] = "mount",
 	[TRACER_POINT_MUZZLE] = "muzzle",
 	[TRACER_POINT_FIRE] = "fire",
@@ -430,8 +430,8 @@ static OT_MUST_USE ot_err load_point(loader *l, const core_tbl_section *section)
 	}
 	const int32_t i = model->point_count;
 	int32_t kind = 0;
-	ot_err err =
-		read_choice(l, section, "kind", k_point_kinds, COUNT(k_point_kinds), OT_ERR_MODEL_UNKNOWN_POINT_KIND, &kind);
+	ot_err err = read_choice(
+		l, section, "kind", k_tracer_point_kinds, COUNT(k_tracer_point_kinds), OT_ERR_MODEL_UNKNOWN_POINT_KIND, &kind);
 	if (err != OT_OK) {
 		return err;
 	}
