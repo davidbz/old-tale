@@ -27,6 +27,8 @@ enum {
 	TRACER_SHADOW_RAYS = 16,
 	TRACER_BOX_CORNERS = 8,
 	TRACER_MAX_CORNERS = TRACER_MAX_PARTS * TRACER_BOX_CORNERS,
+	TRACER_MAX_FRAMES = 32,
+	TRACER_MAX_CELL_SIDE = 512,
 };
 
 extern const char k_tracer_fire_ramp[];
@@ -187,6 +189,17 @@ typedef struct tracer_cell {
 	uint8_t *shadow;
 } tracer_cell;
 
+/* A sprite sheet's grid (docs/asset-formats.md): TRACER_DIRECTIONS columns and
+ * frame_count rows of cells, each cell_width × cell_height pixels, with the
+ * model origin on the top-left corner of the anchor pixel in every cell. */
+typedef struct tracer_sheet {
+	int32_t frame_count;
+	int32_t cell_width;
+	int32_t cell_height;
+	int32_t anchor_x;
+	int32_t anchor_y;
+} tracer_sheet;
+
 /* Reads a model file (docs/asset-formats.md). Names are views into text, so
  * text must outlive out. On failure, out is untouched and *error_line is the
  * 1-based line at fault, or 1 when the file lacks its [model] section or a
@@ -220,6 +233,10 @@ OT_MUST_USE ot_err tracer_png_save(
 /* The corners of every part's bounding box in model space, TRACER_BOX_CORNERS
  * a part, so the model lies inside their convex hull. Returns their count. */
 int32_t tracer_model_corners(const tracer_model *model, tracer_vec3 out[TRACER_MAX_CORNERS]);
+
+/* A box that holds the center of every ground pixel that tracer_render shadows
+ * for the model in the camera's direction. */
+tracer_screen_box tracer_shadow_bounds(const tracer_model *model, const tracer_camera *camera);
 
 /* The first crossing of the part's surface at a t above 0, the point
  * ray->origin + t × ray->dir, with the surface's outward unit normal in model
@@ -279,5 +296,18 @@ tracer_paint tracer_paint_at(
  * bounds. */
 void tracer_render(
 	const tracer_model *model, const tracer_ramps *ramps, const tracer_camera *camera, const tracer_cell *cell);
+
+/* The grid of a sheet of frame_count frames, from 1 to TRACER_MAX_FRAMES, in
+ * frame order. Its cell holds the model origin and every pixel that
+ * tracer_render paints, color or ground shadow, for any frame in any
+ * direction. It is sized from the corners of each part's bounding box and the
+ * ground shadows of every shadow ray, so it may have a few pixels to spare.
+ * OT_ERR_SHEET_GROUND when a frame's ground differs from the first
+ * frame's, and OT_ERR_SHEET_POINTS when its point names and kinds do, with
+ * *bad_frame set to that frame. OT_ERR_SHEET_TOO_LARGE when the cell would be
+ * wider or taller than TRACER_MAX_CELL_SIDE pixels. On failure, out is
+ * untouched. */
+OT_MUST_USE ot_err tracer_sheet_layout(
+	const tracer_model *frames, int32_t frame_count, tracer_sheet *out, int32_t *bad_frame);
 
 #endif
