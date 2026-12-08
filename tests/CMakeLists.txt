@@ -20,6 +20,12 @@ if(UNIX)
   target_link_libraries(test_core_fx PRIVATE m)
 endif()
 
+ot_add_test(test_core_rng unit/test_core_rng.c)
+target_link_libraries(test_core_rng PRIVATE ot_core)
+
+ot_add_test(test_core_arena unit/test_core_arena.c)
+target_link_libraries(test_core_arena PRIVATE ot_core)
+
 ot_add_test(test_tracer_model unit/test_tracer_model.c)
 target_link_libraries(test_tracer_model PRIVATE ot_tracer)
 
