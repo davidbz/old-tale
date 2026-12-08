@@ -16,6 +16,7 @@ ruff.toml                  @davidbz
 mypy.ini                   @davidbz
 /tools/lint/               @davidbz
 /tools/requirements-lint.txt @davidbz
+/tools/assets/publish_pages.sh @davidbz
 CMakeLists.txt             @davidbz
 /CMakePresets.json         @davidbz
 /cmake/                    @davidbz
