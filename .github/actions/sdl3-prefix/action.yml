@@ -1,0 +1,83 @@
+name: SDL3 prefix
+description: >-
+  Restores the SDL3 prefix that cmake/sdl3/install.cmake builds for a preset, builds it on a cache miss, and sets
+  OT_SDL3_PREFIX for later steps (ADR 0016). The only definition of the prefix's cache key. Call it after the
+  preset's compiler is on PATH, because the key names that compiler. On Linux, a miss installs SDL3's build
+  packages into the apt cache at runner.temp/apt-archives that the calling job restores.
+
+inputs:
+  preset:
+    description: The configure preset whose compiler, build type, and C settings build SDL3.
+    required: true
+
+outputs:
+  prefix:
+    description: The SDL3 install prefix, relative to the workspace.
+    value: ${{ steps.key.outputs.prefix }}
+
+runs:
+  using: composite
+  steps:
+    # On Windows, vcvars puts Visual Studio's clang-cl on PATH only inside the build step, and the image version
+    # pins Visual Studio.
+    - id: key
+      shell: bash
+      env:
+        PRESET: ${{ inputs.preset }}
+      run: |
+        if [[ ! "$PRESET" =~ ^[a-z0-9-]+$ ]]; then
+          echo "::error::preset '$PRESET' must match ^[a-z0-9-]+$"
+          exit 1
+        fi
+        prefix=build/sdl3-prefix
+        compiler=vcvars
+        if [[ "$RUNNER_OS" != Windows ]]; then
+          name="$(jq --exit-status --raw-output --arg preset "$PRESET" \
+            '.configurePresets[] | select(.name == $preset) | .cacheVariables.CMAKE_C_COMPILER' CMakePresets.json)"
+          compiler="$(realpath "$(command -v "$name")")"
+        fi
+        {
+          echo "prefix=$prefix"
+          echo "image=${ImageOS:?}-${ImageVersion:?}"
+          echo "compiler=$compiler"
+        } >>"$GITHUB_OUTPUT"
+        echo "OT_SDL3_PREFIX=$prefix" >>"$GITHUB_ENV"
+
+    - id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.prefix }}
+        key: sdl3-${{ runner.os }}-${{ runner.arch }}-${{ inputs.preset }}-${{ steps.key.outputs.image }}-${{ steps.key.outputs.compiler }}-${{ hashFiles('CMakePresets.json', 'cmake/c_settings.cmake', 'cmake/sdl3/**', '.github/actions/sdl3-prefix/action.yml', '.github/scripts/install-linux-build-deps.sh') }}
+
+    - name: Install Ninja and SDL3 build dependencies
+      if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+      shell: bash
+      env:
+        APT_ARCHIVE_DIR: ${{ runner.temp }}/apt-archives
+      run: bash .github/scripts/install-linux-build-deps.sh
+
+    - name: Install Ninja
+      if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'macOS'
+      shell: bash
+      run: brew install ninja
+
+    - name: Build SDL3 into the prefix
+      if: steps.cache.outputs.cache-hit != 'true' && runner.os != 'Windows'
+      shell: bash
+      env:
+        PRESET: ${{ inputs.preset }}
+        PREFIX: ${{ steps.key.outputs.prefix }}
+      run: cmake -DPRESET="$PRESET" -DPREFIX="$PREFIX" -P cmake/sdl3/install.cmake
+
+    # clang-cl needs the MSVC environment for the Windows SDK and the linker.
+    - name: Build SDL3 into the prefix
+      if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Windows'
+      shell: cmd
+      env:
+        PRESET: ${{ inputs.preset }}
+        PREFIX: ${{ steps.key.outputs.prefix }}
+      run: |
+        for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath`) do set "VSINSTALL=%%i"
+        if not defined VSINSTALL exit /b 1
+        call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+        cmake "-DPRESET=%PRESET%" "-DPREFIX=%PREFIX%" -P cmake/sdl3/install.cmake || exit /b 1

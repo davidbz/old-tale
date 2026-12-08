@@ -60,11 +60,6 @@ jobs:
           path: ${{ runner.temp }}/apt-archives
           key: apt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-linux-build-deps.sh') }}-${{ steps.apt-week.outputs.week }}
 
-      - name: Install Ninja and SDL3 build dependencies
-        env:
-          APT_ARCHIVE_DIR: ${{ runner.temp }}/apt-archives
-        run: bash .github/scripts/install-linux-build-deps.sh
-
       # The key changes with the pinned version, so a version bump rebuilds it.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -76,6 +71,15 @@ jobs:
           bash .github/scripts/install-c-lint-tools.sh "$RUNNER_TEMP/cppcheck"
           echo "/usr/lib/llvm-23/bin" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/cppcheck/bin" >> "$GITHUB_PATH"
+
+      - uses: ./.github/actions/sdl3-prefix
+        with:
+          preset: lint
+
+      - name: Install Ninja and SDL3 build dependencies
+        env:
+          APT_ARCHIVE_DIR: ${{ runner.temp }}/apt-archives
+        run: bash .github/scripts/install-linux-build-deps.sh
 
       - name: Tool versions
         run: |
@@ -116,6 +120,10 @@ jobs:
           path: ${{ runner.temp }}/apt-archives
           key: apt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-linux-build-deps.sh') }}-${{ steps.apt-week.outputs.week }}
 
+      - uses: ./.github/actions/sdl3-prefix
+        with:
+          preset: asan
+
       - name: Install Ninja and SDL3 build dependencies
         env:
           APT_ARCHIVE_DIR: ${{ runner.temp }}/apt-archives
@@ -154,15 +162,19 @@ jobs:
           path: ${{ runner.temp }}/apt-archives
           key: apt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-linux-build-deps.sh') }}-${{ steps.apt-week.outputs.week }}
 
-      - name: Install Ninja and SDL3 build dependencies
-        env:
-          APT_ARCHIVE_DIR: ${{ runner.temp }}/apt-archives
-        run: bash .github/scripts/install-linux-build-deps.sh
-
       - name: Install pinned LLVM 23
         run: |
           bash .github/scripts/install-c-lint-tools.sh
           echo "/usr/lib/llvm-23/bin" >> "$GITHUB_PATH"
+
+      - uses: ./.github/actions/sdl3-prefix
+        with:
+          preset: coverage
+
+      - name: Install Ninja and SDL3 build dependencies
+        env:
+          APT_ARCHIVE_DIR: ${{ runner.temp }}/apt-archives
+        run: bash .github/scripts/install-linux-build-deps.sh
 
       - name: Install Xvfb
         run: sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri
@@ -187,6 +199,10 @@ jobs:
         with:
           path: ${{ runner.temp }}/apt-archives
           key: apt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-linux-build-deps.sh') }}-${{ steps.apt-week.outputs.week }}
+
+      - uses: ./.github/actions/sdl3-prefix
+        with:
+          preset: fuzz
 
       - name: Install Ninja and SDL3 build dependencies
         env:
@@ -257,6 +273,10 @@ jobs:
           path: ${{ runner.temp }}/apt-archives
           key: apt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-linux-build-deps.sh') }}-${{ steps.apt-week.outputs.week }}
 
+      - uses: ./.github/actions/sdl3-prefix
+        with:
+          preset: linux-clang
+
       - name: Install Ninja and SDL3 build dependencies
         env:
           APT_ARCHIVE_DIR: ${{ runner.temp }}/apt-archives
@@ -309,6 +329,10 @@ jobs:
         with:
           path: ${{ runner.temp }}/apt-archives
           key: apt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-linux-build-deps.sh') }}-${{ steps.apt-week.outputs.week }}
+
+      - uses: ./.github/actions/sdl3-prefix
+        with:
+          preset: ${{ matrix.preset }}
 
       - name: Install Ninja and SDL3 build dependencies
         if: runner.os == 'Linux'

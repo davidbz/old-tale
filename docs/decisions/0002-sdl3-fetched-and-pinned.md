@@ -20,3 +20,4 @@ SDL3 is the platform layer (§4.1). It must be the same version on Linux, Window
 - Linux builds need the X11, Wayland, and audio development packages. CI installs them, and `docs/ENGINEERING.md` will list them.
 - A version bump is a PR that changes `cmake/sdl3.cmake`, `third_party/VERSIONS.md`, and `third_party/licenses/SDL3-<version>.txt` together. The configure step fails if the license file for the pinned version is missing.
 - The shipped notices come from that committed license file. The build never reads SDL3's source (`AGENTS.md`: third-party code is a black box).
+- Amended by ADR 0016: CI builds SDL3 once per preset into a cached prefix, and the pin moved to `cmake/sdl3/pin.cmake`.

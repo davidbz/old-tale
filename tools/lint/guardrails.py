@@ -213,6 +213,7 @@ CONFIG_NAMES = frozenset(
 CONFIG_PATHS = frozenset(
     {
         "CMakePresets.json",
+        "cmake/c_settings.cmake",
         "cmake/warnings.cmake",
         "cmake/sanitizers.cmake",
         "cmake/fuzz.cmake",
@@ -220,7 +221,7 @@ CONFIG_PATHS = frozenset(
         "tools/requirements-lint.txt",
     }
 )
-CONFIG_FOLDERS = ("tools/lint/", ".github/scripts/")
+CONFIG_FOLDERS = ("tools/lint/", ".github/scripts/", ".github/actions/")
 PYPROJECT_TOOL = re.compile(r"^\s*\[tool\.(?:ruff|mypy)\b", re.MULTILINE)
 
 

@@ -33,6 +33,15 @@ python3 -m venv .venv
 
 The first configure downloads SDL3 (pinned by SHA-256, `docs/decisions/0002-sdl3-fetched-and-pinned.md`) and builds it, which takes a few minutes. SDL3 and every other third-party library are a black box: they are built and linked, never linted or analyzed.
 
+CI builds SDL3 once per preset into an install prefix and caches it (`docs/decisions/0016-sdl3-prefix-cache.md`). To do the same, build the prefix, then pass it to the configure. Both commands work with any preset:
+
+```sh
+cmake -DPRESET=dev -DPREFIX=build/sdl3-prefix/dev -P cmake/sdl3/install.cmake
+cmake --preset dev -DOT_SDL3_PREFIX=build/sdl3-prefix/dev
+```
+
+The configure fails if the prefix holds an SDL3 version other than the one `cmake/sdl3/pin.cmake` pins. With `OT_SDL3_PREFIX` set to a complete prefix, `install-linux-build-deps.sh` installs only Ninja.
+
 ## Build and run
 
 Every build configuration is a preset in `CMakePresets.json`. CI calls the same presets, so a CI failure reproduces locally with the same name. Every preset treats warnings as errors.

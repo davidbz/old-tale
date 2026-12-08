@@ -173,12 +173,14 @@ class CheckConfigTest(unittest.TestCase):
             "tools/.ruff.toml",
             "mypy.ini",
             "CMakePresets.json",
+            "cmake/c_settings.cmake",
             "cmake/warnings.cmake",
             "cmake/sanitizers.cmake",
             "cmake/fuzz.cmake",
             "tools/requirements-lint.txt",
             "tools/lint/c_lint.sh",
             ".github/scripts/run-fuzzers.sh",
+            ".github/actions/sdl3-prefix/action.yml",
             "bench/thresholds.tbl",
         ]
         for path in paths:

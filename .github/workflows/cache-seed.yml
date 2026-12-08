@@ -1,0 +1,70 @@
+name: cache-seed
+
+# A PR's run reads caches saved on main but not another PR's, so main keeps the SDL3 prefix of every preset
+# that ci.yml uses (ADR 0016). The daily run rebuilds the prefixes after a runner image update.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sdl3-prefix:
+    name: sdl3-prefix (${{ matrix.preset }})
+    # A dispatch on another branch would save a prefix that the branch's PRs restore.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # llvm: the ci.yml job puts the pinned LLVM on PATH before it builds the prefix.
+          - { preset: lint, os: ubuntu-24.04, llvm: true }
+          - { preset: coverage, os: ubuntu-24.04, llvm: true }
+          - { preset: asan, os: ubuntu-24.04, llvm: false }
+          - { preset: fuzz, os: ubuntu-24.04, llvm: false }
+          - { preset: linux-clang, os: ubuntu-24.04, llvm: false }
+          - { preset: linux-gcc, os: ubuntu-24.04, llvm: false }
+          - { preset: windows-clang-cl, os: windows-2022, llvm: false }
+          - { preset: macos-clang, os: macos-15, llvm: false }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The week in the key starts a fresh cache weekly, as Ubuntu updates packages.
+      - id: apt-week
+        shell: bash
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/apt-archives
+          key: apt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-linux-build-deps.sh') }}-${{ steps.apt-week.outputs.week }}
+
+      # Without OT_SDL3_PREFIX, the script installs every SDL3 build package, so the apt cache saved on a
+      # miss holds them all for PR jobs whose prefix misses.
+      - name: Install Ninja and SDL3 build dependencies
+        if: runner.os == 'Linux'
+        env:
+          APT_ARCHIVE_DIR: ${{ runner.temp }}/apt-archives
+        run: bash .github/scripts/install-linux-build-deps.sh
+
+      - name: Install pinned LLVM 23
+        if: matrix.llvm
+        run: |
+          bash .github/scripts/install-c-lint-tools.sh
+          echo "/usr/lib/llvm-23/bin" >> "$GITHUB_PATH"
+
+      - uses: ./.github/actions/sdl3-prefix
+        with:
+          preset: ${{ matrix.preset }}

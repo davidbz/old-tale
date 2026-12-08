@@ -36,6 +36,10 @@ jobs:
           path: ${{ runner.temp }}/apt-archives
           key: apt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/scripts/install-linux-build-deps.sh') }}-${{ steps.apt-week.outputs.week }}
 
+      - uses: ./.github/actions/sdl3-prefix
+        with:
+          preset: linux-clang
+
       - name: Install Ninja and SDL3 build dependencies
         env:
           APT_ARCHIVE_DIR: ${{ runner.temp }}/apt-archives
