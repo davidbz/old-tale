@@ -3,7 +3,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sprites import DIRECTIONS, Animation, Layer, Problem, SpriteError, read_item, read_palette
+from sprites import (
+    DIRECTIONS,
+    Animation,
+    Layer,
+    Problem,
+    SpriteError,
+    read_item,
+    read_palette,
+    read_sheet,
+)
 from tbl import MAX_ITEMS, Fault, TblError
 from test_palette import PALETTE, WEST_INDEX
 from test_png import png
@@ -12,6 +21,8 @@ CELL = (4, 3)
 ANCHOR = (2, 2)
 SHADOW_INDEX = 1
 FIFTH = 5
+GOLDEN = Path(__file__).resolve().parents[2] / "tests" / "golden" / "tracer"
+GOLDEN_FRAMES = 2
 TOO_MANY_FRAMES = " ".join(["80"] * (MAX_ITEMS + 1))
 
 MANIFEST = """\
@@ -181,6 +192,11 @@ class SpriteTest(unittest.TestCase):
                 with self.assertRaises(SpriteError) as caught:
                     read_item(manifest, self.palette)
                 self.assertEqual(caught.exception.problem, problem)
+
+    def test_reads_the_tracer_s_golden_sheet(self) -> None:
+        sheet = read_sheet(GOLDEN, "sheet", GOLDEN_FRAMES, self.palette)
+        kinds = {name: point.kind for name, point in sheet.points.items()}
+        self.assertEqual(kinds, {"muzzle": "muzzle", "smoke": "smoke"})
 
     def test_fails_on_a_missing_sheet_file(self) -> None:
         (self.tank.parent / "tank.pristine.turret.idle.png").unlink()
