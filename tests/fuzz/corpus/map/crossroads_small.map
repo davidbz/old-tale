@@ -1,0 +1,41 @@
+[map]
+version = 1
+size = 32 24
+
+[terrain g]
+name = grass
+
+[terrain m]
+name = mud
+
+[terrain r]
+name = road
+
+[terrain w]
+name = water
+
+[rows]
+r00 = gggggggggggggggrrggggggggggggggg
+r01 = gggggggggggggggrrggggggggggggggg
+r02 = ggggmmmmmmgggggrrggggggggggggggg
+r03 = gggmmmmmmmmggggrrggggggggggggggg
+r04 = gggmmmmmmmmggggrrggggggggggggggg
+r05 = gggmmmmmmmmggggrrggggggggggggggg
+r06 = gggmmmmmmmmggggrrggggggggggggggg
+r07 = ggggmmmmmmgggggrrggggggggggggggg
+r08 = gggggggggggggggrrggggggggggggggg
+r09 = gggggggggggggggrrggggggggggggggg
+r10 = gggggggggggggggrrggggggggggggggg
+r11 = rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+r12 = rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+r13 = gggggggggggggggrrggggggggggggggg
+r14 = gggggggggggggggrrggggggggggggggg
+r15 = gggggggggggggggrrggggwwwwwwggggg
+r16 = gggggggggggggggrrgggwwwwwwwwgggg
+r17 = gggggggggggggggrrggwwwwwwwwwwggg
+r18 = gggggggggggggggrrggwwwwwwwwwwggg
+r19 = gggggggggggggggrrgggwwwwwwwwgggg
+r20 = gggggggggggggggrrggggwwwwwwggggg
+r21 = gggggggggggggggrrggggggggggggggg
+r22 = gggggggggggggggrrggggggggggggggg
+r23 = gggggggggggggggrrggggggggggggggg

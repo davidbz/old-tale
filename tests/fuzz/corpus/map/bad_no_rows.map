@@ -1,0 +1,7 @@
+[map]
+version = 1
+size = 3 2
+[terrain g]
+name = grass
+[terrain w]
+name = water
