@@ -87,6 +87,8 @@ static bool is_parse_error(ot_err err)
 	case OT_ERR_FILE_READ:
 	case OT_ERR_FILE_RENAME:
 	case OT_ERR_NO_MEMORY:
+	case OT_ERR_CLOCK:
+	case OT_ERR_LOG_LINE_TOO_LONG:
 		return false;
 	}
 	abort();
