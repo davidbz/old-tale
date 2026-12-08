@@ -154,6 +154,17 @@ typedef struct tracer_ramps {
 	int32_t pattern[TRACER_MAX_MATERIALS];
 } tracer_ramps;
 
+/* width × height pixels in rows stride pixels apart, whose anchor pixel has
+ * the model origin on its top-left corner. color receives palette indices. */
+typedef struct tracer_cell {
+	int32_t width;
+	int32_t height;
+	int32_t stride;
+	int32_t anchor_x;
+	int32_t anchor_y;
+	uint8_t *color;
+} tracer_cell;
+
 /* Reads a model file (docs/asset-formats.md). Names are views into text, so
  * text must outlive out. On failure, out is untouched and *error_line is the
  * 1-based line at fault, or 1 when the file lacks its [model] section or a
@@ -214,5 +225,14 @@ tracer_screen_box tracer_bounds(
 /* The point's projection in whole pixels, each axis rounded half away from
  * zero. The point is within the model loader's range. */
 tracer_pixel_offset tracer_point_offset(const tracer_camera *camera, tracer_vec3 point);
+
+/* Renders the model as the camera sees it, lit by the sun and the sky
+ * (docs/art-direction.md). A pixel is opaque when at least half of its
+ * samples hit the model. It shows the hit sample nearest its center, the
+ * first in row order on a tie, as the shade of that material's ramp nearest
+ * its light. ramps are the model's, and every buffer pixel of the cell is in
+ * bounds. */
+void tracer_render(
+	const tracer_model *model, const tracer_ramps *ramps, const tracer_camera *camera, const tracer_cell *cell);
 
 #endif

@@ -43,7 +43,7 @@ The gallery's calibration item shows a 1.8 m figure and one of each primitive at
 ## Light
 
 - One sun for every asset. It stands in map west, 50° above the ground, which is the upper left of the screen. Shadows fall toward the lower right.
-- The sun is weak, and the sky is strong. The sun gives 35% of the light and the sky gives 65%, so the light is overcast and forms are soft.
+- The sun is weak, and the sky is strong. The sun gives 35% of the light and the sky gives 65%, so the light is overcast and forms are soft. The sky lights a surface by the share of the sky it faces: all of it facing up, half on a wall, and none facing down.
 - Shadows on the model are soft. Each shaded point sends 16 shadow rays, in one fixed pattern, toward a round area light 10° across, centered on the sun. The share of rays that reach the light scales the sun's light at that point.
 - Shadows on the ground go on a separate shadow sheet, never into the color sheet. A ground pixel is in shadow when at least half of its 16 rays are blocked, so the shadow sheet is on or off. The game draws every shadow sheet in the darkest `grey` shade at 50% opacity, so shadows from different assets always match.
 - Fire-ramp materials glow. Light doesn't change them. Each fire-ramp material names the one shade it shows.
@@ -54,7 +54,7 @@ The gallery's calibration item shows a 1.8 m figure and one of each primitive at
 
 - Index 0 is transparent, with the color `000000`. A sprite-sheet pixel is either transparent or opaque. Effects blend as §4.4 says: additive for flashes and fire, alpha for smoke.
 - The palette is a list of ramps. Each ramp has 8 shades, from dark to light. The `[ramp …]` sections take indices from 1 on, 8 each, in the order the file lists them. `[faction …]` sections take no indices.
-- A material names one ramp. The light at a pixel picks the shade. Between two shades, a 4 × 4 ordered dither mixes them. Pixel art uses dither, never smooth gradients.
+- A material names one ramp. The light at a pixel picks the shade, from the darkest with no light to the lightest in full sun and sky. The light, scaled from 0 to 7, rounds to the nearest shade, so an evenly lit face is one solid color. Sprites use no dither. Effects still dither instead of using gradients (`docs/BRIEF.md` §3).
 - Every color in the file is unique. The gallery swaps colors by exact match, so a repeated color would be swapped by mistake.
 
 | Ramp | Indices | Use |
