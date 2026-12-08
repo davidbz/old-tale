@@ -276,9 +276,12 @@ FIRE = Animation("fire", FIRE_FRAME_MS, loop=False)
 DAMAGED_SEED = 31
 HEAVY_SEED = 47
 WRECK_SEED = 59
-FRONT_SCORCH = 0.4
+FRONT_SCORCH = 0.6
+DAMAGED_SCORCH = 0.35
+DAMAGED_TURRET_SCORCH = 0.3
+SKIRT_HANG_DEGREES = 14
 HEAVY_FRONT_SCORCH = 0.85
-HEAVY_SCORCH = 0.35
+HEAVY_SCORCH = 0.45
 WRECK_SCORCH = 1
 FENDER_BEND_DEGREES = 35
 FENDERS = tuple(f"{side}_{end}_fender" for side, _ in SIDES for end in ("front", "rear"))
@@ -313,6 +316,8 @@ def damaged(model: Model) -> Model:
     model = remove(model, FENDERS, 1, DAMAGED_SEED)
     remaining = [name for name in FENDERS if name in part_names(model)]
     model = bend(model, remaining, Axis.Z, FENDER_BEND_DEGREES, DAMAGED_SEED)
+    model = bend(model, SKIRTS, Axis.Y, SKIRT_HANG_DEGREES, DAMAGED_SEED)
+    model = scorch(model, (HULL_PAINT.name,), DAMAGED_SCORCH, DAMAGED_SEED)
     return scorch(model, (GLACIS_PAINT.name,), FRONT_SCORCH, DAMAGED_SEED)
 
 
@@ -322,6 +327,10 @@ def heavily_damaged(model: Model) -> Model:
     model = scorch(model, (GLACIS_PAINT.name,), HEAVY_FRONT_SCORCH, HEAVY_SEED)
     model = scorch(model, (HULL_PAINT.name,), HEAVY_SCORCH, HEAVY_SEED)
     return emitters(model, HEAVY_EMITTERS, HEAVY_SEED)
+
+
+def damaged_turret(model: Model) -> Model:
+    return scorch(model, (TURRET_PAINT.name,), DAMAGED_TURRET_SCORCH, DAMAGED_SEED)
 
 
 def heavily_damaged_turret(model: Model) -> Model:
@@ -380,7 +389,7 @@ def item() -> Item:
         NAME,
         (
             variant("pristine", unharmed, unharmed),
-            variant("damaged", damaged, unharmed),
+            variant("damaged", damaged, damaged_turret),
             variant("heavily_damaged", heavily_damaged, heavily_damaged_turret),
             Variant("wreck", (Sheet(WRECK, IDLE, (wreck(),)),)),
         ),
