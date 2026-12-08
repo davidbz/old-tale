@@ -33,7 +33,9 @@ SHEETS = {
 }
 FENDERS = {f"{side}_{end}_fender" for side in ("left", "right") for end in ("front", "rear")}
 SKIRTS = {"left_skirt", "right_skirt"}
-TOOLS = {"shovel", "crowbar"}
+TOOLS = {"shovel"}
+GUN_TIP = {"barrel", "muzzle_brake"}
+GUN_PARTS = GUN_TIP | {"recoil_sleeve"}
 EMITTERS = {PointKind.FIRE, PointKind.SMOKE}
 BLACK = 0.8
 ASKEW_DEGREES = 15
@@ -162,18 +164,19 @@ class LightTankTest(unittest.TestCase):
                 for start, end, shift in moves_by:
                     self.assertAlmostEqual(end - start, shift)
 
-    def test_the_barrel_recoils_and_returns_with_the_muzzle_on_its_tip(self) -> None:
+    def test_the_barrel_and_brake_recoil_and_return_with_the_muzzle_on_their_tip(self) -> None:
         (idle,) = frames("turret", "idle")
         rest = placed(idle)
         recoils = []
         for frame in frames("turret", "fire"):
             parts = placed(frame)
-            self.assertEqual({n for n in rest if rest[n] != parts[n]} - {"barrel"}, set())
+            self.assertEqual({n for n in rest if rest[n] != parts[n]} - GUN_TIP, set())
             recoils.append(rest["barrel"].translation[0] - parts["barrel"].translation[0])
-            barrel = next(part for part, _ in flatten(frame.parts) if part.name == "barrel")
-            _, _, length = barrel.size
             muzzle = point(frame, "muzzle")
-            self.assertAlmostEqual(muzzle.at[0], parts["barrel"].translation[0] + length * HALF)
+            for name in GUN_TIP:
+                tip = next(part for part, _ in flatten(frame.parts) if part.name == name)
+                _, _, length = tip.size
+                self.assertAlmostEqual(muzzle.at[0], parts[name].translation[0] + length * HALF)
             self.assertEqual(muzzle.kind, PointKind.MUZZLE)
         peak = recoils.index(max(recoils))
         self.assertGreater(recoils[peak], 0)
@@ -189,6 +192,8 @@ class LightTankTest(unittest.TestCase):
                     amounts = dict(part.material.weathering.amounts())
                     self.assertEqual(amounts.pop("scorch"), 0, part.name)
                     self.assertEqual(amounts.pop("soot"), 0, part.name)
+                    if part.name in GUN_PARTS:
+                        self.assertEqual(amounts.pop("rust"), 0, part.name)
                     self.assertTrue(all(amount > 0 for amount in amounts.values()), part.name)
 
     def test_the_hull_carries_the_turret_mount_and_engine_smoke(self) -> None:
