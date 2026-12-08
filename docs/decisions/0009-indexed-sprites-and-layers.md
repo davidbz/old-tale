@@ -1,6 +1,6 @@
 # 0009: Indexed sprites, shaded by ramp, in layers
 
-- **Status:** accepted
+- **Status:** accepted, partly superseded by 0011 (the light curve)
 - **Date (UTC):** 2026-12-08
 - **Source:** `docs/design/M01-asset-pipeline.md` ("Sprite data", open questions 3 and 7, and the decisions from review), `docs/art-direction.md`, `docs/asset-formats.md`
 
