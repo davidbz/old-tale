@@ -28,11 +28,13 @@ GENERATED = ("third_party/licenses/",)
 CATEGORIES = ("build", "lint", "tests", "E2E", "guardrails")
 JOB_CATEGORIES = (
     ("build", "build"),
+    ("assets", "build"),
     ("hygiene", "lint"),
     ("lint", "lint"),
     ("sanitizers", "tests"),
     ("coverage", "tests"),
     ("fuzz", "tests"),
+    ("golden-diff", "tests"),
     ("window-smoke", "tests"),
     ("e2e", "E2E"),
     ("guardrails", "guardrails"),
