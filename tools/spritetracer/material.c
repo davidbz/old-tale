@@ -26,15 +26,15 @@ static const uint32_t k_hash_second_multiplier = 0x846ca68bU;
 
 static const double k_unit_per_hash = 0x1p-32;
 static const double k_lattice_limit = 0x1p62;
-static const double k_half = 0.5;
 static const double k_shade_steps = SHADE_STEPS;
 static const double k_dust_darkest_shade = DUST_DARKEST_SHADE;
-static const double k_camo_cell_m = 0.6;
+static const double k_camo_cell_m = 1.8;
+static const double k_camo_share = 0.3;
 static const double k_scorch_cell_m = 0.3;
 static const double k_mud_cell_m = 0.2;
 static const double k_mud_reach_m = 1.2;
-static const double k_dust_cell_m = 0.25;
-static const double k_rust_width_m = 0.06;
+static const double k_dust_cell_m = 0.6;
+static const double k_rust_width_m = 0.12;
 static const double k_rust_length_m = 0.5;
 static const double k_soot_cell_m = 0.25;
 static const double k_soot_darkest_shade = 1.0;
@@ -160,13 +160,14 @@ static tracer_paint unweathered(
 	const tracer_model *model, const tracer_ramps *ramps, int32_t m, tracer_vec3 local, double level)
 {
 	const bool second_color = (bool)(model->material_pattern[m] == TRACER_PATTERN_CAMO &&
-		value_noise(model->material_seed[m], TRACER_LAYER_CAMO, in_cells(local, k_camo_cell_m)) < k_half);
+		value_noise(model->material_seed[m], TRACER_LAYER_CAMO, in_cells(local, k_camo_cell_m)) < k_camo_share);
 	return (tracer_paint){ .ramp = second_color ? ramps->pattern[m] : ramps->material[m], .level = level };
 }
 
 static double soot_level(double light)
 {
-	return k_soot_darkest_shade + (light * (k_soot_brightest_shade - k_soot_darkest_shade));
+	const double direct = light * light;
+	return k_soot_darkest_shade + (direct * (k_soot_brightest_shade - k_soot_darkest_shade));
 }
 
 tracer_paint tracer_paint_at(

@@ -21,6 +21,8 @@
 #define AT_ORIGIN PART("1 0 0 0 0 1 0 0 0 0 1 3")
 #define MOVED_AND_TURNED PART("0 -1 0 0.3 1 0 0 0.7 0 0 1 3.2")
 #define TILTED PART("1 0 0 0 0 0.8 -0.6 0 0 0.6 0.8 3")
+#define TEN_CAMO_PATCHES_ACROSS \
+	"[part box]\nshape = box\nsize = 18 18 18\ntransform = 1 0 0 0 0 1 0 0 0 0 1 9\nmaterial = paint\n"
 
 enum {
 	GREY_RAMP = 0,
@@ -41,6 +43,8 @@ enum {
 	PERCENT = 100,
 	LEAST_SHARE_PERCENT = 25,
 	MOST_CHANGES_PERCENT = 20,
+	SECOND_RAMP_LEAST_PERCENT = 5,
+	SECOND_RAMP_MOST_PERCENT = 25,
 };
 
 static const tracer_ramps k_ramps = {
@@ -157,15 +161,15 @@ static int32_t count_changes(const tracer_model *model)
 	return changes;
 }
 
-static int test_camo_paints_both_ramps_in_patches(void)
+static int test_camo_paints_its_second_ramp_in_a_few_large_patches(void)
 {
 	tracer_model model;
-	OT_EXPECT_EQ_I64(load(HEAD CAMO("17") AT_ORIGIN, &model), 0);
+	OT_EXPECT_EQ_I64(load(HEAD CAMO("17") TEN_CAMO_PATCHES_ACROSS, &model), 0);
 	const int32_t olive = count_ramp(&model, OLIVE_RAMP);
 	const int32_t second = count_ramp(&model, FACTION_RAMP);
 	OT_EXPECT_EQ_I64(olive + second, GRID_POINTS);
-	OT_EXPECT(olive * PERCENT >= LEAST_SHARE_PERCENT * GRID_POINTS);
-	OT_EXPECT(second * PERCENT >= LEAST_SHARE_PERCENT * GRID_POINTS);
+	OT_EXPECT(second * PERCENT >= SECOND_RAMP_LEAST_PERCENT * GRID_POINTS);
+	OT_EXPECT(second * PERCENT <= SECOND_RAMP_MOST_PERCENT * GRID_POINTS);
 	OT_EXPECT(count_changes(&model) * PERCENT <= MOST_CHANGES_PERCENT * NEIGHBOR_PAIRS);
 	return 0;
 }
@@ -376,7 +380,7 @@ static int test_every_weathering_kind_has_its_own_noise_layer(void)
 
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_the_light_picks_the_level_of_a_solid_material),
-	OT_TEST_CASE(test_camo_paints_both_ramps_in_patches),
+	OT_TEST_CASE(test_camo_paints_its_second_ramp_in_a_few_large_patches),
 	OT_TEST_CASE(test_camo_and_weathering_move_with_their_part),
 	OT_TEST_CASE(test_the_seed_picks_the_pattern),
 	OT_TEST_CASE(test_mud_is_heavier_toward_the_ground),

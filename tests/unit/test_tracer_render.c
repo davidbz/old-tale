@@ -22,13 +22,18 @@
 #define BOX HEAD MATERIALS PART("box", "box", "2 2 2", "0", "0", "1", "paint")
 #define TURNED_BOX(transform) \
 	HEAD MATERIALS "[part box]\nshape = box\nsize = 3 3 2\ntransform = " transform "\nmaterial = paint\n"
-#define SIDE_AT_2_495 TURNED_BOX("0.9902 0.1397 0 0 -0.1397 0.9902 0 0 0 0 1 1")
-#define SIDE_AT_2_505 TURNED_BOX("0.9893 0.146 0 0 -0.146 0.9893 0 0 0 0 1 1")
-#define TOP_AT_6_72 TURNED_BOX("1 0 0 0 0 0.9336 0.3584 0 0 -0.3584 0.9336 1")
+#define SIDE_AT_4_495 TURNED_BOX("0.9216 0.3882 0 0 -0.3882 0.9216 0 0 0 0 1 1")
+#define SIDE_AT_4_505 TURNED_BOX("0.9181 0.3964 0 0 -0.3964 0.9181 0 0 0 0 1 1")
+#define TOP_TILTED_21_WEST TURNED_BOX("1 0 0 0 0 0.9336 0.3584 0 0 -0.3584 0.9336 1")
 #define SLAB_TILTED_20_WEST \
 	"[part slab]\nshape = box\nsize = 4 3 0.2\ntransform = 1 0 0 0 0 0.9397 0.342 0 0 -0.342 0.9397 0.6\n" \
 	"material = paint\n"
 #define WALL_ON_SLAB HEAD MATERIALS SLAB_TILTED_20_WEST PART("wall", "box", "4 0.2 2", "0", "1.2", "1.25", "paint")
+#define SLAB_TILTED_30_WEST \
+	"[part slab]\nshape = box\nsize = 4 3 0.2\ntransform = 1 0 0 0 0 0.866 0.5 0 0 -0.5 0.866 0.9\n" \
+	"material = paint\n"
+#define WALL_ON_STEEP_SLAB \
+	HEAD MATERIALS SLAB_TILTED_30_WEST PART("wall", "box", "4 0.2 2", "0", "1.45", "1.9", "paint")
 /* 2000 m toward the camera of direction 0 from the origin, 2 px below it on screen. */
 #define FAR_BOX HEAD MATERIALS PART("box", "box", "2 2 2", "-1225", "-1225", "1000", "paint")
 
@@ -52,10 +57,23 @@ enum {
 	WINDOW = 4,
 	WINDOW_PIXELS = WINDOW * WINDOW,
 	EDGE_ROW = -15,
+	TOP_EDGE_X = -2,
+	TOP_EDGE_ROW = -27,
 	FAR_BOX_ROW = 2,
 	NORTH = 0,
 	OBLIQUE = 5,
+	LIT_SHADE = 5,
+	LIT_COLOR = TRACER_FIRST_RAMP_COLOR + (TRACER_SHADES * PAINT_RAMP) + LIT_SHADE,
+	FLAME_COLOR = TRACER_FIRST_RAMP_COLOR + (TRACER_SHADES * FIRE_RAMP) + FLAME_SHADE,
+	PICTURE_SIDE = 8,
+	PICTURE_PIXELS = PICTURE_SIDE * PICTURE_SIDE,
 };
+
+/* Pictures for the outline: '.' is transparent, 'p' lit paint, 'f' a flame,
+ * and '#' ink. */
+typedef struct picture {
+	const char *rows[PICTURE_SIDE];
+} picture;
 
 typedef struct window_case {
 	const char *name;
@@ -80,20 +98,21 @@ typedef struct pixel_case {
 	uint8_t value;
 } pixel_case;
 
-/* A side gets half the sky, 0.65 × 0.5 × 7 = 2.275 shades, and the south side
- * turned to face a share f of the way west adds (0.35 f cos 50°) × 7 of sun.
- * The top gets the whole sky and the sun 50° up, (0.65 + 0.35 sin 50°) × 7 =
- * 6.43, and a top tilted 21° west gets 6.72, the most any surface can get.
- * The slab, tilted 20° west, gets (0.65 (1 + cos 20°) / 2) × 7 = 4.41 of sky
- * and up to (0.35 cos 20°) × 7 = 2.30 of sun. */
+/* A shade is floor(sqrt(direct) × 7 + 0.5). A side gets half the sky, a
+ * direct light of 0.65 × 0.5 = 0.325, so shade 3.99 rounds to 4, and the south
+ * side turned to face a share f of the way west adds 0.35 f cos 50° of sun.
+ * f = 0.3882 gives 4.495 and f = 0.3964 gives 4.505. The top gets the whole
+ * sky and the sun 50° up, 0.65 + 0.35 sin 50° = 0.918, shade 6.71, and a top
+ * tilted 21° west gets 6.86. The slab, tilted 20° west, gets 0.65 (1 +
+ * cos 20°) / 2 = 0.630 of sky, shade 5.56, and with the sun 0.959, shade 6.86. */
 static const window_case k_windows[] = {
-	{ "top", BOX, -2, -21, 6 },
-	{ "south side", BOX, -10, -8, 2 },
-	{ "east side, away from the sun", BOX, 7, -8, 2 },
-	{ "south side turned to 2.495", SIDE_AT_2_495, -20, -8, 2 },
-	{ "south side turned to 2.505", SIDE_AT_2_505, -20, -8, 3 },
-	{ "top tilted to 6.72", TOP_AT_6_72, -8, -23, 7 },
-	{ "slab behind the wall", WALL_ON_SLAB, -4, -10, 4 },
+	{ "top", BOX, -2, -21, 7 },
+	{ "south side", BOX, -10, -8, 4 },
+	{ "east side, away from the sun", BOX, 7, -8, 4 },
+	{ "south side turned to 4.495", SIDE_AT_4_495, -20, -8, 4 },
+	{ "south side turned to 4.505", SIDE_AT_4_505, -20, -8, 5 },
+	{ "top tilted to 6.86", TOP_TILTED_21_WEST, -8, -23, 7 },
+	{ "slab behind the wall", WALL_ON_SLAB, -4, -10, 6 },
 	{ "slab in the sun", WALL_ON_SLAB, 8, -10, 7 },
 };
 
@@ -110,13 +129,14 @@ static const ground_case k_shadow_edge[] = {
 	{ "east of the box", NORTH, 12, 6, GROUND_SHADOW },
 };
 
-/* The slab where the wall hides part of the sun. A hard shadow would show
- * only shades 4 and 7 here. From 2 to 8 blocked rays give shade 6, and from
- * 9 to 15 give shade 5. */
+/* The slab tilted 30° west, where the wall hides part of the sun. It gets
+ * 0.65 (1 + cos 30°) / 2 = 0.606 of sky, shade 5.45, and up to 0.35 cos 10° =
+ * 0.345 of sun, shade 6.83. A hard shadow would show only shades 5 and 7 here.
+ * From 5 to 15 blocked rays give shade 6. */
 static const pixel_case k_penumbra[] = {
-	{ "9 of 16 blocked", 2, -8, 5 },
-	{ "7 of 16 blocked", 16, -15, 6 },
-	{ "2 of 16 blocked", 17, -15, 6 },
+	{ "16 of 16 blocked", -2, -10, 5 },
+	{ "5 of 16 blocked", 0, -10, 6 },
+	{ "none blocked", 2, -10, 7 },
 };
 
 static const tracer_ramps k_ramps = {
@@ -239,7 +259,7 @@ static int test_fire_glows_in_its_one_shade(void)
 static int test_a_part_casts_a_soft_shadow(void)
 {
 	render r;
-	OT_EXPECT_EQ_I64(render_model(WALL_ON_SLAB, r.color, r.shadow), 0);
+	OT_EXPECT_EQ_I64(render_model(WALL_ON_STEEP_SLAB, r.color, r.shadow), 0);
 	for (size_t i = 0; i < OT_TEST_COUNT(k_penumbra); i++) {
 		const pixel_case *c = &k_penumbra[i];
 		if (r.color[at(c->x, c->y)] != color_of(PAINT_RAMP, c->value)) {
@@ -322,6 +342,123 @@ static int test_moving_the_anchor_moves_the_same_image(void)
 	return 0;
 }
 
+static uint8_t picture_color(char pixel)
+{
+	switch (pixel) {
+	case 'p':
+		return LIT_COLOR;
+	case 'f':
+		return FLAME_COLOR;
+	case '#':
+		return GROUND_SHADOW;
+	default:
+		return TRACER_TRANSPARENT;
+	}
+}
+
+static tracer_cell picture_cell(const picture *p, uint8_t color[PICTURE_PIXELS])
+{
+	tracer_cell cell = { .stride = PICTURE_SIDE, .color = color };
+	for (int32_t row = 0; row < PICTURE_SIDE && p->rows[row] != NULL; row++) {
+		cell.height = row + 1;
+		cell.width = (int32_t)strlen(p->rows[row]);
+		for (int32_t col = 0; col < cell.width; col++) {
+			color[(row * PICTURE_SIDE) + col] = picture_color(p->rows[row][col]);
+		}
+	}
+	return cell;
+}
+
+static void outline_picture(const tracer_cell *cell)
+{
+	bool glowing[TRACER_MAX_COLORS] = { false };
+	glowing[FLAME_COLOR] = true;
+	tracer_outline(cell, GROUND_SHADOW, glowing);
+}
+
+static bool outlines_to(const picture *before, const picture *after)
+{
+	uint8_t color[PICTURE_PIXELS] = { 0 };
+	uint8_t expected[PICTURE_PIXELS] = { 0 };
+	const tracer_cell cell = picture_cell(before, color);
+	(void)picture_cell(after, expected);
+	outline_picture(&cell);
+	return (bool)(memcmp(color, expected, sizeof color) == 0);
+}
+
+static int test_the_silhouette_is_inked_and_the_inside_is_not(void)
+{
+	const picture block = { { ".......", ".ppppp.", ".ppppp.", ".ppppp.", ".ppppp.", ".ppppp.", "......." } };
+	const picture inked = { { ".......", ".#####.", ".#ppp#.", ".#ppp#.", ".#ppp#.", ".#####.", "......." } };
+	OT_EXPECT(outlines_to(&block, &inked));
+	return 0;
+}
+
+static int test_pixels_past_the_cell_edge_count_as_transparent(void)
+{
+	const picture full = { { "ppppp", "ppppp", "ppppp", "ppppp" } };
+	const picture inked = { { "#####", "#ppp#", "#ppp#", "#####" } };
+	OT_EXPECT(outlines_to(&full, &inked));
+	return 0;
+}
+
+static int test_a_one_pixel_part_keeps_its_light(void)
+{
+	const picture lines = { { "........", ".pppp.p.", "......p.", ".p....p.", "..p.....", "...p..p.", "........" } };
+	OT_EXPECT(outlines_to(&lines, &lines));
+	return 0;
+}
+
+static int test_a_two_pixel_part_keeps_its_near_side_lit(void)
+{
+	const picture across = { { ".......", ".ppppp.", ".ppppp.", "......." } };
+	const picture across_inked = { { ".......", ".ppppp.", ".#####.", "......." } };
+	const picture down = { { "....", ".pp.", ".pp.", ".pp.", ".pp.", ".pp.", "...." } };
+	const picture down_inked = { { "....", ".p#.", ".p#.", ".p#.", ".p#.", ".p#.", "...." } };
+	OT_EXPECT(outlines_to(&across, &across_inked));
+	OT_EXPECT(outlines_to(&down, &down_inked));
+	return 0;
+}
+
+static int test_a_three_pixel_part_is_inked_on_both_sides(void)
+{
+	const picture bar = { { ".......", ".ppppp.", ".ppppp.", ".ppppp.", "......." } };
+	const picture inked = { { ".......", ".#####.", ".#ppp#.", ".#####.", "......." } };
+	OT_EXPECT(outlines_to(&bar, &inked));
+	return 0;
+}
+
+static int test_fire_is_never_inked(void)
+{
+	const picture burning = { { ".....", ".fpp.", ".ppp.", ".ppf.", "....." } };
+	const picture inked = { { ".....", ".f##.", ".#p#.", ".##f.", "....." } };
+	OT_EXPECT(outlines_to(&burning, &inked));
+	return 0;
+}
+
+static int test_the_outline_reads_only_opacity(void)
+{
+	const picture shape = { { "........", ".pppp.p.", ".pppppp.", ".pp.ppp.", ".pppppp.", "..ppp...", "........" } };
+	uint8_t once[PICTURE_PIXELS] = { 0 };
+	uint8_t twice[PICTURE_PIXELS] = { 0 };
+	const tracer_cell first = picture_cell(&shape, once);
+	const tracer_cell second = picture_cell(&shape, twice);
+	outline_picture(&first);
+	outline_picture(&second);
+	outline_picture(&second);
+	OT_EXPECT(memcmp(once, twice, sizeof once) == 0);
+	return 0;
+}
+
+static int test_a_rendered_model_is_outlined(void)
+{
+	render r;
+	OT_EXPECT_EQ_I64(render_model(BOX, r.color, r.shadow), 0);
+	OT_EXPECT_EQ_I64(r.color[at(TOP_EDGE_X, TOP_EDGE_ROW)], GROUND_SHADOW);
+	OT_EXPECT(r.color[at(TOP_EDGE_X, TOP_EDGE_ROW + 1)] != GROUND_SHADOW);
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_a_flat_face_is_the_shade_nearest_its_light),
 	OT_TEST_CASE(test_a_pixel_is_opaque_when_half_its_samples_hit),
@@ -331,6 +468,14 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_ground_is_shadowed_when_half_the_rays_are_blocked),
 	OT_TEST_CASE(test_moving_the_anchor_moves_the_same_image),
 	OT_TEST_CASE(test_geometry_far_toward_the_camera_renders),
+	OT_TEST_CASE(test_the_silhouette_is_inked_and_the_inside_is_not),
+	OT_TEST_CASE(test_pixels_past_the_cell_edge_count_as_transparent),
+	OT_TEST_CASE(test_a_one_pixel_part_keeps_its_light),
+	OT_TEST_CASE(test_a_two_pixel_part_keeps_its_near_side_lit),
+	OT_TEST_CASE(test_a_three_pixel_part_is_inked_on_both_sides),
+	OT_TEST_CASE(test_fire_is_never_inked),
+	OT_TEST_CASE(test_the_outline_reads_only_opacity),
+	OT_TEST_CASE(test_a_rendered_model_is_outlined),
 };
 
 int main(void)

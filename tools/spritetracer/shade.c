@@ -25,6 +25,8 @@ enum {
 	MORE_RIMS_THAN_ANY_SAMPLE = PIXEL_AXES + 1,
 	NO_PART = -1,
 	DARKEST_SHADE = 0,
+	THIN_PART_PIXELS = 2,
+	NEAR_NEIGHBOUR = -1,
 };
 
 _Static_assert((TRACER_SHADOW_RAYS * SPOKE_STEP) == TRACER_DIRECTIONS, "the shadow rays take every other turn");
@@ -41,6 +43,13 @@ static const double k_shadow_lift_m = 1e-4;
 static const double k_ray_lead_m = 1.0;
 static const double k_shadow_rays = TRACER_SHADOW_RAYS;
 static const double k_shade_steps = SHADE_STEPS;
+
+typedef struct pixel_step {
+	int32_t rows;
+	int32_t cols;
+} pixel_step;
+
+static const pixel_step k_near_sides[] = { { .rows = 1, .cols = 0 }, { .rows = 0, .cols = 1 } };
 
 typedef struct light {
 	tracer_vec3 sun;
@@ -118,7 +127,7 @@ static int32_t rays_blocked(const scene *s, tracer_vec3 point, tracer_vec3 norma
 	return count;
 }
 
-static double light_at(const scene *s, const tracer_surface *at)
+static double direct_light_at(const scene *s, const tracer_surface *at)
 {
 	const double sky = k_sky_share * (1.0 + at->normal.xyz[AXIS_Z]) * k_half;
 	const double facing = dot(at->normal, s->light.sun);
@@ -127,6 +136,11 @@ static double light_at(const scene *s, const tracer_surface *at)
 	}
 	const double reached = (double)(TRACER_SHADOW_RAYS - rays_blocked(s, at->point, at->normal)) / k_shadow_rays;
 	return sky + (k_sun_share * facing * reached);
+}
+
+static double light_at(const scene *s, const tracer_surface *at)
+{
+	return sqrt(direct_light_at(s, at));
 }
 
 static bool first_hit(const tracer_model *model, const tracer_ray *ray, tracer_surface *out)
@@ -256,6 +270,66 @@ static double ray_start(const tracer_model *model, const tracer_camera *camera)
 	return nearest - k_ray_lead_m;
 }
 
+static bool see_through(const tracer_cell *cell, int32_t row, int32_t col)
+{
+	if (row < 0 || col < 0 || row >= cell->height || col >= cell->width) {
+		return true;
+	}
+	return (bool)(cell->color[(row * cell->stride) + col] == TRACER_TRANSPARENT);
+}
+
+static bool on_silhouette(const tracer_cell *cell, int32_t row, int32_t col)
+{
+	return (bool)(see_through(cell, row - 1, col) || see_through(cell, row + 1, col) ||
+		see_through(cell, row, col - 1) || see_through(cell, row, col + 1));
+}
+
+static bool see_through_at(const tracer_cell *cell, int32_t row, int32_t col, pixel_step step, int32_t steps)
+{
+	return see_through(cell, row + (step.rows * steps), col + (step.cols * steps));
+}
+
+static bool keeps_light(const tracer_cell *cell, int32_t row, int32_t col)
+{
+	for (size_t a = 0; a < sizeof k_near_sides / sizeof k_near_sides[0]; a++) {
+		if (!see_through_at(cell, row, col, k_near_sides[a], NEAR_NEIGHBOUR)) {
+			continue;
+		}
+		for (int32_t far = 1; far <= THIN_PART_PIXELS; far++) {
+			if (see_through_at(cell, row, col, k_near_sides[a], far)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void tracer_outline(const tracer_cell *cell, uint8_t ink, const bool glowing[TRACER_MAX_COLORS])
+{
+	for (int32_t row = 0; row < cell->height; row++) {
+		for (int32_t col = 0; col < cell->width; col++) {
+			uint8_t *color = &cell->color[(row * cell->stride) + col];
+			if (*color == TRACER_TRANSPARENT || glowing[*color] || !on_silhouette(cell, row, col) ||
+				keeps_light(cell, row, col)) {
+				continue;
+			}
+			*color = ink;
+		}
+	}
+}
+
+static void mark_glowing(const tracer_model *model, const tracer_ramps *ramps, bool glowing[TRACER_MAX_COLORS])
+{
+	for (int32_t m = 0; m < model->material_count; m++) {
+		if (!core_str_eq(model->material_ramp[m], k_tracer_fire_ramp)) {
+			continue;
+		}
+		for (int32_t shade = 0; shade < TRACER_SHADES; shade++) {
+			glowing[color_index(ramps->material[m], shade)] = true;
+		}
+	}
+}
+
 void tracer_render(
 	const tracer_model *model, const tracer_ramps *ramps, const tracer_camera *camera, const tracer_cell *cell)
 {
@@ -279,4 +353,7 @@ void tracer_render(
 			cell->shadow[at] = ground_shadowed(&s, x, y) ? ground_shadow : TRACER_TRANSPARENT;
 		}
 	}
+	bool glowing[TRACER_MAX_COLORS] = { false };
+	mark_glowing(model, ramps, glowing);
+	tracer_outline(cell, ground_shadow, glowing);
 }
