@@ -34,64 +34,24 @@ static bool inside(core_str str, const uint8_t *data, size_t size)
 	return (bool)(str.len >= 0 && start >= data && start + str.len <= data + size);
 }
 
+static const ot_err k_parse_errors[] = {
+	OT_ERR_TBL_SYNTAX,
+	OT_ERR_TBL_NUL,
+	OT_ERR_TBL_CR,
+	OT_ERR_TBL_NO_SECTION,
+	OT_ERR_TBL_DUPLICATE_SECTION,
+	OT_ERR_TBL_DUPLICATE_KEY,
+	OT_ERR_TBL_FULL,
+};
+
 static bool is_parse_error(ot_err err)
 {
-	switch (err) {
-	case OT_ERR_TBL_SYNTAX:
-	case OT_ERR_TBL_NUL:
-	case OT_ERR_TBL_CR:
-	case OT_ERR_TBL_NO_SECTION:
-	case OT_ERR_TBL_DUPLICATE_SECTION:
-	case OT_ERR_TBL_DUPLICATE_KEY:
-	case OT_ERR_TBL_FULL:
-		return true;
-	case OT_OK:
-	case OT_ERR_ARGS:
-	case OT_ERR_PLATFORM:
-	case OT_ERR_TBL_VALUE:
-	case OT_ERR_TBL_RANGE:
-	case OT_ERR_MODEL_UNKNOWN_SECTION:
-	case OT_ERR_MODEL_SECTION_NAME:
-	case OT_ERR_MODEL_UNKNOWN_KEY:
-	case OT_ERR_MODEL_MISSING_KEY:
-	case OT_ERR_MODEL_VERSION:
-	case OT_ERR_MODEL_NO_MODEL_SECTION:
-	case OT_ERR_MODEL_FULL:
-	case OT_ERR_MODEL_UNKNOWN_POINT_KIND:
-	case OT_ERR_MODEL_RANGE:
-	case OT_ERR_MODEL_KEY_NOT_ALLOWED:
-	case OT_ERR_MODEL_UNKNOWN_PATTERN:
-	case OT_ERR_MODEL_FIRE_CAMO:
-	case OT_ERR_MODEL_NO_PARTS:
-	case OT_ERR_MODEL_UNKNOWN_SHAPE:
-	case OT_ERR_MODEL_UNKNOWN_MATERIAL:
-	case OT_ERR_MODEL_TRANSFORM:
-	case OT_ERR_PALETTE_UNKNOWN_SECTION:
-	case OT_ERR_PALETTE_SECTION_NAME:
-	case OT_ERR_PALETTE_UNKNOWN_KEY:
-	case OT_ERR_PALETTE_MISSING_KEY:
-	case OT_ERR_PALETTE_VERSION:
-	case OT_ERR_PALETTE_NO_PALETTE_SECTION:
-	case OT_ERR_PALETTE_FULL:
-	case OT_ERR_PALETTE_COLOR:
-	case OT_ERR_PALETTE_RAMP:
-	case OT_ERR_PALETTE_FACTION:
-	case OT_ERR_PALETTE_UNKNOWN_FACTION:
-	case OT_ERR_MODEL_UNKNOWN_RAMP:
-	case OT_ERR_PNG_SAVE:
-	case OT_ERR_PALETTE_NO_WEATHERING_RAMP:
-	case OT_ERR_SHEET_GROUND:
-	case OT_ERR_SHEET_POINTS:
-	case OT_ERR_SHEET_TOO_LARGE:
-	case OT_ERR_SHEET_SAVE:
-	case OT_ERR_FILE_READ:
-	case OT_ERR_FILE_RENAME:
-	case OT_ERR_NO_MEMORY:
-	case OT_ERR_CLOCK:
-	case OT_ERR_LOG_LINE_TOO_LONG:
-		return false;
+	for (size_t i = 0; i < sizeof k_parse_errors / sizeof k_parse_errors[0]; i++) {
+		if (k_parse_errors[i] == err) {
+			return true;
+		}
 	}
-	abort();
+	return false;
 }
 
 static bool is_clean_value(core_str value)
