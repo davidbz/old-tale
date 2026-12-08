@@ -186,6 +186,37 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ASSETS_BUILD: build/linux-clang-assets
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Ninja and SDL3 build dependencies
+        run: bash .github/scripts/install-linux-build-deps.sh
+
+      - name: build
+        run: |
+          cmake --preset linux-clang -B "$ASSETS_BUILD" -DOT_ASSETS=ON
+          cmake --build "$ASSETS_BUILD" --target assets
+          mv "$ASSETS_BUILD/assets" build/assets
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: assets
+          path: build/assets/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: determinism
+        run: |
+          cmake --build "$ASSETS_BUILD" --target assets
+          diff --recursive build/assets "$ASSETS_BUILD/assets"
+
   build:
     name: build (${{ matrix.preset }})
     runs-on: ${{ matrix.os }}

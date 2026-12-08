@@ -54,6 +54,17 @@ build/dev/src/old-tale-sandbox                       # open the sandbox window
 
 The sandbox takes `--max-frames <n>` to exit on its own after `n` frames, which CI uses to prove a window opens.
 
+## Build the assets
+
+The `assets` target writes the models of every item registered in `tools/assets/build_assets.py`, traces each sprite sheet with `old-tale-spritetracer`, and writes the gallery (`docs/design/M01-asset-pipeline.md`). It needs Python 3.12, so it exists only when you configure with `OT_ASSETS` on:
+
+```sh
+cmake --preset linux-clang -B build/linux-clang-assets -DOT_ASSETS=ON
+cmake --build build/linux-clang-assets --target assets
+```
+
+Open `build/linux-clang-assets/assets/gallery/index.html` in a browser. Each PR's CI run uploads the same folder as the `assets` artifact, then fails if a second build differs by any byte.
+
 ## The local gate
 
 Run this before you open or update a PR:
@@ -70,6 +81,7 @@ It runs every Linux check from CI's `ci.yml`, one after the other, and stops at 
 5. **sanitizers:** the `asan` preset, tested, plus the sandbox on an Xvfb window.
 6. **coverage:** line coverage of `src/` must stay at or above the floor in `tools/lint/coverage-threshold.txt`. Lowering the floor needs the owner's label.
 7. **fuzz:** each fuzz target for 60 seconds.
+8. **assets:** the `assets` target, built twice, with a byte comparison of the two builds.
 
 A first run builds SDL3 for each preset it uses, which takes a few minutes.
 
