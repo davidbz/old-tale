@@ -106,6 +106,7 @@ static const double k_cos_30_over_root_2 = 0.612372435695794524549321;
 static const double k_tolerance = 1e-9;
 static const double k_samples_per_side = TRACER_SAMPLES_PER_SIDE;
 static const double k_half = 0.5;
+static const double k_start_depth_m = -2.0;
 
 static bool near(double a, double b)
 {
@@ -234,10 +235,10 @@ static tracer_vec3 along(const tracer_ray *ray, double t)
 
 static int check_sample_ray(const tracer_camera *camera, const tracer_model *box, pixel_case px, int32_t sample)
 {
-	const tracer_ray ray = tracer_sample_ray(camera, px.x, px.y, sample);
+	const tracer_ray ray = tracer_sample_ray(camera, k_start_depth_m, px.x, px.y, sample);
 	const tracer_vec2 center = sample_center(px, sample);
 	OT_EXPECT(near_vec2(tracer_project(camera, ray.origin), center.x, center.y) &&
-		near(dot(camera->view, ray.origin), -TRACER_CAMERA_DISTANCE_M));
+		near(dot(camera->view, ray.origin), k_start_depth_m));
 	tracer_hit hit;
 	OT_EXPECT(tracer_part_hit(box, 0, &ray, &hit));
 	const tracer_vec3 at = along(&ray, hit.t);

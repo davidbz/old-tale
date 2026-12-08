@@ -25,9 +25,8 @@ enum {
 	TRACER_SAMPLES_PER_SIDE = 4,
 	TRACER_SAMPLES = TRACER_SAMPLES_PER_SIDE * TRACER_SAMPLES_PER_SIDE,
 	TRACER_SHADOW_RAYS = 16,
-	/* Sample rays start this far before the plane through the model origin, so
-	 * geometry farther than this toward the camera renders wrong. */
-	TRACER_CAMERA_DISTANCE_M = 1000,
+	TRACER_BOX_CORNERS = 8,
+	TRACER_MAX_CORNERS = TRACER_MAX_PARTS * TRACER_BOX_CORNERS,
 };
 
 extern const char k_tracer_fire_ramp[];
@@ -218,6 +217,10 @@ OT_MUST_USE ot_err tracer_ramps_init(
 OT_MUST_USE ot_err tracer_png_save(
 	const char *path, const tracer_palette *palette, int32_t width, int32_t height, const uint8_t *pixels);
 
+/* The corners of every part's bounding box in model space, TRACER_BOX_CORNERS
+ * a part, so the model lies inside their convex hull. Returns their count. */
+int32_t tracer_model_corners(const tracer_model *model, tracer_vec3 out[TRACER_MAX_CORNERS]);
+
 /* The first crossing of the part's surface at a t above 0, the point
  * ray->origin + t × ray->dir, with the surface's outward unit normal in model
  * space. Every shape is closed, so a ray that touches an edge or a curved
@@ -242,8 +245,9 @@ tracer_vec3 tracer_unproject(const tracer_camera *camera, tracer_vec2 screen, do
 /* The ray through sample 0 to TRACER_SAMPLES - 1 of the pixel x columns right
  * of and y rows below the anchor pixel, whose top-left corner is the model
  * origin. The samples are the centers of a 4 × 4 grid over the pixel, row by
- * row. */
-tracer_ray tracer_sample_ray(const tracer_camera *camera, int32_t x, int32_t y, int32_t sample);
+ * row. The ray starts start_depth meters along view from the plane through the
+ * model origin. */
+tracer_ray tracer_sample_ray(const tracer_camera *camera, double start_depth, int32_t x, int32_t y, int32_t sample);
 
 /* The smallest box that holds every point's projection in every direction.
  * count is above 0. */

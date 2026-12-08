@@ -46,7 +46,6 @@ static const double k_north_right_px = NORTH_RIGHT_PX;
 static const double k_north_up_px = NORTH_UP_PX;
 static const double k_px_per_m_squared = PX_PER_M_SQUARED;
 static const double k_samples_per_side = TRACER_SAMPLES_PER_SIDE;
-static const double k_camera_distance_m = TRACER_CAMERA_DISTANCE_M;
 static const double k_int64_limit = 0x1p63;
 
 static double dot(tracer_vec3 a, tracer_vec3 b)
@@ -160,14 +159,14 @@ static double sample_center(int32_t index)
 	return ((double)index + k_half) / k_samples_per_side;
 }
 
-tracer_ray tracer_sample_ray(const tracer_camera *camera, int32_t x, int32_t y, int32_t sample)
+tracer_ray tracer_sample_ray(const tracer_camera *camera, double start_depth, int32_t x, int32_t y, int32_t sample)
 {
 	assert(sample >= 0 && sample < TRACER_SAMPLES);
 	const tracer_vec2 screen = {
 		.x = (double)x + sample_center(sample % TRACER_SAMPLES_PER_SIDE),
 		.y = (double)y + sample_center(sample / TRACER_SAMPLES_PER_SIDE),
 	};
-	return (tracer_ray){ .origin = tracer_unproject(camera, screen, -k_camera_distance_m), .dir = camera->view };
+	return (tracer_ray){ .origin = tracer_unproject(camera, screen, start_depth), .dir = camera->view };
 }
 
 static double lesser(double a, double b)
