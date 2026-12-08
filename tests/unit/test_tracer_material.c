@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "core/ot_err.h"
+#include "core/palette.h"
 #include "ot_test.h"
 #include "spritetracer/tracer.h"
 
@@ -37,7 +38,7 @@ enum {
 	AXIS_Y = 1,
 	AXIS_Z = 2,
 	STREAKS_TIMES_LONGER = 3,
-	DUST_DARKEST_SHADE = TRACER_SHADES / 2,
+	DUST_DARKEST_SHADE = CORE_PALETTE_SHADES / 2,
 	FIRST_ACROSS = 1,
 	SECOND_ACROSS = 2,
 	PERCENT = 100,
@@ -56,7 +57,7 @@ static const tracer_ramps k_ramps = {
 };
 static const double k_lights[] = { 0.0, 0.25, 0.5, 1.0 };
 static const double k_light = 0.5;
-static const double k_shade_steps = TRACER_SHADES - 1;
+static const double k_shade_steps = CORE_PALETTE_SHADES - 1;
 static const double k_face_inset = 0.025;
 static const double k_walk_start_m = -2.0;
 static const double k_walk_spacing_m = 0.1;

@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "core/ot_err.h"
+#include "core/palette.h"
 #include "core/str.h"
 
 enum {
@@ -15,12 +16,6 @@ enum {
 	TRACER_AXES = 3,
 	TRACER_AFFINE_COLUMNS = 4,
 	TRACER_TRANSLATION = 3,
-	TRACER_TRANSPARENT = 0,
-	TRACER_FIRST_RAMP_COLOR = 1,
-	TRACER_SHADES = 8,
-	TRACER_MAX_COLORS = 256,
-	TRACER_MAX_RAMPS = (TRACER_MAX_COLORS - TRACER_FIRST_RAMP_COLOR) / TRACER_SHADES,
-	TRACER_MAX_FACTIONS = 8,
 	TRACER_DIRECTIONS = 32,
 	TRACER_SAMPLES_PER_SIDE = 4,
 	TRACER_SAMPLES = TRACER_SAMPLES_PER_SIDE * TRACER_SAMPLES_PER_SIDE,
@@ -112,18 +107,6 @@ typedef struct tracer_model {
 	tracer_vec3 point_at[TRACER_MAX_POINTS];
 } tracer_model;
 
-/* The master palette, as 0xRRGGBB colors. color[TRACER_TRANSPARENT] is 000000,
- * and shade s of ramp r is color[TRACER_FIRST_RAMP_COLOR + TRACER_SHADES × r + s],
- * with the ramps in file order and each one's shades from dark to light, so
- * color_count is TRACER_FIRST_RAMP_COLOR + TRACER_SHADES × ramp_count. Every
- * color is unique. */
-typedef struct tracer_palette {
-	int32_t ramp_count;
-	core_str ramp_name[TRACER_MAX_RAMPS];
-	int32_t color_count;
-	uint32_t color[TRACER_MAX_COLORS];
-} tracer_palette;
-
 typedef struct tracer_ray {
 	tracer_vec3 origin;
 	tracer_vec3 dir;
@@ -185,7 +168,7 @@ typedef struct tracer_surface {
 	tracer_vec3 normal;
 } tracer_surface;
 
-/* A ramp, and a level from 0, its darkest shade, to TRACER_SHADES - 1, its
+/* A ramp, and a level from 0, its darkest shade, to CORE_PALETTE_SHADES - 1, its
  * lightest, that rounds to the nearest shade. */
 typedef struct tracer_paint {
 	int32_t ramp;
@@ -194,7 +177,7 @@ typedef struct tracer_paint {
 
 /* width × height pixels in rows stride pixels apart, whose anchor pixel has
  * the model origin on its top-left corner. color receives palette indices,
- * and shadow receives TRACER_TRANSPARENT or the darkest shade of the grey
+ * and shadow receives CORE_PALETTE_TRANSPARENT or the darkest shade of the grey
  * ramp, which is index 1 in the master palette. */
 typedef struct tracer_cell {
 	int32_t width;
@@ -223,12 +206,6 @@ typedef struct tracer_sheet {
  * part. On success, *error_line is untouched. */
 OT_MUST_USE ot_err tracer_model_load(const char *text, int32_t len, tracer_model *out, int32_t *error_line);
 
-/* Reads the palette file (docs/asset-formats.md). Ramp names are views into
- * text, so text must outlive out. On failure, out is untouched and *error_line
- * is the 1-based line at fault, or 1 when the file lacks its [palette] section
- * or a faction ramp. On success, *error_line is untouched. */
-OT_MUST_USE ot_err tracer_palette_load(const char *text, int32_t len, tracer_palette *out, int32_t *error_line);
-
 /* OT_ERR_PALETTE_NO_WEATHERING_RAMP when the palette lacks the mud, rust, or
  * grey ramp, with *unknown_ramp set to that name. Otherwise
  * OT_ERR_MODEL_UNKNOWN_RAMP when a material's ramp or pattern ramp is not a
@@ -236,7 +213,7 @@ OT_MUST_USE ot_err tracer_palette_load(const char *text, int32_t len, tracer_pal
  * model's text. On failure, out is untouched. On success, *unknown_ramp is
  * untouched. */
 OT_MUST_USE ot_err tracer_ramps_init(
-	const tracer_model *model, const tracer_palette *palette, tracer_ramps *out, core_str *unknown_ramp);
+	const tracer_model *model, const core_palette *palette, tracer_ramps *out, core_str *unknown_ramp);
 
 /* Writes pixels, width × height palette indices row by row, to path as an
  * 8-bit indexed PNG whose PLTE is the master palette, whose tRNS makes index
@@ -245,7 +222,7 @@ OT_MUST_USE ot_err tracer_ramps_init(
  * On OT_ERR_PNG_SAVE, SDL_GetError() says why, and path may hold part of a
  * file. */
 OT_MUST_USE ot_err tracer_png_save(
-	const char *path, const tracer_palette *palette, int32_t width, int32_t height, const uint8_t *pixels);
+	const char *path, const core_palette *palette, int32_t width, int32_t height, const uint8_t *pixels);
 
 /* The corners of every part's bounding box in model space, TRACER_BOX_CORNERS
  * a part, so the model lies inside their convex hull. Returns their count. */
@@ -323,7 +300,7 @@ void tracer_render(
  * thick from it: the near side of a thin part stays lit, and a 1-px part is
  * never ink. Only colors change, never opacity, so the order of visits does
  * not matter. */
-void tracer_outline(const tracer_cell *cell, uint8_t ink, const bool glowing[TRACER_MAX_COLORS]);
+void tracer_outline(const tracer_cell *cell, uint8_t ink, const bool glowing[CORE_PALETTE_MAX_COLORS]);
 
 /* The grid of a sheet of frame_count frames, from 1 to TRACER_MAX_FRAMES, in
  * frame order. Its cell holds the model origin and every pixel that

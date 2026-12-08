@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "core/ot_err.h"
+#include "core/palette.h"
 #include "ot_test.h"
 #include "spritetracer/tracer.h"
 
@@ -135,7 +136,7 @@ static int paint(const tracer_model *model, const tracer_sheet *sheet, const tra
 	for (int32_t y = 0; y < height; y++) {
 		for (int32_t x = 0; x < width; x++) {
 			const int32_t at = (y * width) + x;
-			if (canvas.color[at] != TRACER_TRANSPARENT || canvas.shadow[at] != TRACER_TRANSPARENT) {
+			if (canvas.color[at] != CORE_PALETTE_TRANSPARENT || canvas.shadow[at] != CORE_PALETTE_TRANSPARENT) {
 				*painted = grown(*painted, x - MARGIN, y - MARGIN);
 			}
 		}
