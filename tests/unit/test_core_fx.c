@@ -1,6 +1,9 @@
+#include <inttypes.h>
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "core/fx.h"
 #include "ot_test.h"
@@ -8,22 +11,34 @@
 enum {
 	TABLE_STEPS = 1024,
 	SIN_KNOT_SPACING = CORE_ANGLE_QUARTER_TURN / TABLE_STEPS,
+	GRID_REACH = 64,
+	SYMMETRY_REACH = 1024,
+	RANDOM_VECTORS = 1000000,
 	DIRECTION_STEP = CORE_ANGLE_FULL_TURN / CORE_FX_DIRECTIONS,
 	DIRECTION_HALF_STEP = DIRECTION_STEP / 2,
 	LAST_DIRECTION = CORE_FX_DIRECTIONS - 1,
 	ROOT_SWEEP = 131072,
 	WALK_TICKS = 1000,
 	WALK_HEADING_STRIDE = 251,
+	SWEEP_RADIUS = 1073741824,
 };
 
 static const double k_pi = 3.14159265358979323846;
 static const double k_fx_one = CORE_FX_ONE;
 static const double k_half_turn = CORE_ANGLE_HALF_TURN;
+static const double k_table_steps = TABLE_STEPS;
+static const double k_sweep_radius = SWEEP_RADIUS;
 static const double k_correctly_rounded = 0.5 + 1e-9;
 static const double k_trig_tolerance = 2.0;
+/* Half a step from rounding, plus at most 0.0009 of a step from interpolating the table. */
+static const double k_angle_tolerance = 0.501;
 
 static const core_fx k_sin_table[] = {
 #include "core/fx_sin_table.inc"
+};
+
+static const core_fx k_atan_table[] = {
+#include "core/fx_atan_table.inc"
 };
 
 typedef struct fx_case {
@@ -89,6 +104,62 @@ static const fx_case k_div_halves[] = {
 
 static const core_fx k_walk_speeds[] = { 6554, CORE_FX_ONE / 2, CORE_FX_ONE / 8 };
 
+typedef struct symmetry {
+	int32_t x_sign;
+	int32_t y_sign;
+	int32_t turn;
+	core_angle offset;
+	bool swap;
+} symmetry;
+
+static const symmetry k_symmetries[] = {
+	{ 1, 1, 1, 0, false },
+	{ -1, 1, -1, 0, false },
+	{ 1, -1, -1, CORE_ANGLE_HALF_TURN, false },
+	{ -1, -1, 1, CORE_ANGLE_HALF_TURN, false },
+	{ 1, 1, -1, CORE_ANGLE_HALF_TURN + CORE_ANGLE_QUARTER_TURN, true },
+	{ -1, 1, 1, CORE_ANGLE_QUARTER_TURN, true },
+	{ 1, -1, 1, CORE_ANGLE_HALF_TURN + CORE_ANGLE_QUARTER_TURN, true },
+	{ -1, -1, -1, CORE_ANGLE_QUARTER_TURN, true },
+};
+
+static const uint64_t k_random_seed = 20261208;
+static const uint64_t k_lcg_multiplier = 6364136223846793005ULL;
+static const uint64_t k_lcg_increment = 1442695040888963407ULL;
+static const uint32_t k_magnitude_shift = 33U;
+static const uint32_t k_shape_shift = 58U;
+
+static const core_fx k_extremes[] = { INT32_MIN, -1000000007, -65536, -1, 0, 1, 3, 65536, 123456789, INT32_MAX };
+
+static const fx_case k_length_cases[] = {
+	{ CORE_FX_ONE, 0, CORE_FX_ONE },
+	{ 0, -5 * CORE_FX_ONE, 5 * CORE_FX_ONE },
+	{ 3 * CORE_FX_ONE, 4 * CORE_FX_ONE, 5 * CORE_FX_ONE },
+	{ -3 * CORE_FX_ONE, -4 * CORE_FX_ONE, 5 * CORE_FX_ONE },
+	{ 1, 1, 1 },
+	{ 2, -3, 4 },
+	{ INT32_MAX, 0, INT32_MAX },
+	{ 0, INT32_MIN + 1, INT32_MAX },
+	{ 1518500249, -1518500249, INT32_MAX },
+};
+
+typedef struct delta_case {
+	core_angle from;
+	core_angle to;
+	int32_t want;
+} delta_case;
+
+static const delta_case k_delta_cases[] = {
+	{ 100, 300, 200 },
+	{ 300, 100, -200 },
+	{ UINT16_MAX, 1, 2 },
+	{ 1, UINT16_MAX, -2 },
+	{ 0, CORE_ANGLE_HALF_TURN - 1, CORE_ANGLE_HALF_TURN - 1 },
+	{ 0, CORE_ANGLE_HALF_TURN + 1, 1 - CORE_ANGLE_HALF_TURN },
+	{ 0, CORE_ANGLE_HALF_TURN, -CORE_ANGLE_HALF_TURN },
+	{ CORE_ANGLE_HALF_TURN, 0, -CORE_ANGLE_HALF_TURN },
+};
+
 static const uint64_t k_large_roots[] = { 2147483648, 3037000499, 3037000500, UINT32_MAX };
 
 typedef struct axis_case {
@@ -124,6 +195,17 @@ static int test_sin_table_is_correctly_rounded(void)
 	return 0;
 }
 
+static int test_atan_table_is_correctly_rounded(void)
+{
+	const double steps_per_radian = (double)CORE_ANGLE_HALF_TURN * (double)CORE_FX_ONE / k_pi;
+	OT_EXPECT_EQ_I64((int64_t)OT_TEST_COUNT(k_atan_table), TABLE_STEPS + 1);
+	for (int32_t i = 0; i <= TABLE_STEPS; i++) {
+		const double exact = atan((double)i / k_table_steps) * steps_per_radian;
+		OT_EXPECT(table_error(k_atan_table[i], exact) <= k_correctly_rounded);
+	}
+	return 0;
+}
+
 static int test_sin_and_cos_follow_libm(void)
 {
 	for (int32_t a = 0; a < CORE_ANGLE_FULL_TURN; a++) {
@@ -138,6 +220,102 @@ static int test_sin_and_cos_are_exact_on_the_axes(void)
 	for (size_t i = 0; i < OT_TEST_COUNT(k_axes); i++) {
 		OT_EXPECT_EQ_I64(core_fx_sin(k_axes[i].a), k_axes[i].sin);
 		OT_EXPECT_EQ_I64(core_fx_cos(k_axes[i].a), k_axes[i].cos);
+	}
+	return 0;
+}
+
+static int expect_angle_of(core_fx dx, core_fx dy)
+{
+	if (dx == 0 && dy == 0) {
+		return 0;
+	}
+	const double want = atan2(dx, -(double)dy) * k_half_turn / k_pi;
+	const double off = remainder(core_fx_angle_of(dx, dy) - want, CORE_ANGLE_FULL_TURN);
+	if (fabs(off) > k_angle_tolerance) {
+		(void)fprintf(stderr, "angle_of(%" PRId32 ", %" PRId32 ") is %f steps from atan2\n", dx, dy, off);
+		return 1;
+	}
+	return 0;
+}
+
+static int expect_symmetric(core_fx dx, core_fx dy)
+{
+	if (dx == 0 && dy == 0) {
+		return 0;
+	}
+	const core_angle a = core_fx_angle_of(dx, dy);
+	for (size_t i = 0; i < OT_TEST_COUNT(k_symmetries); i++) {
+		const symmetry *s = &k_symmetries[i];
+		const core_fx x = s->x_sign * (s->swap ? dy : dx);
+		const core_fx y = s->y_sign * (s->swap ? dx : dy);
+		if (core_fx_angle_of(x, y) != (core_angle)(s->offset + (s->turn * a))) {
+			(void)fprintf(stderr, "angle_of(%" PRId32 ", %" PRId32 ") breaks symmetry %zu\n", dx, dy, i);
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static uint64_t next_random(uint64_t *state)
+{
+	*state = (*state * k_lcg_multiplier) + k_lcg_increment;
+	return *state;
+}
+
+static core_fx random_component(uint64_t *state)
+{
+	const uint64_t magnitude = next_random(state) >> k_magnitude_shift;
+	const uint64_t shape = next_random(state) >> k_shape_shift;
+	const core_fx value = (core_fx)(magnitude >> (shape >> 1U));
+	return (shape & 1U) != 0 ? -value : value;
+}
+
+static int test_angle_of_is_symmetric_on_a_grid(void)
+{
+	for (core_fx dx = -SYMMETRY_REACH; dx <= SYMMETRY_REACH; dx++) {
+		for (core_fx dy = -SYMMETRY_REACH; dy <= SYMMETRY_REACH; dy++) {
+			OT_EXPECT(expect_symmetric(dx, dy) == 0);
+		}
+	}
+	return 0;
+}
+
+static int test_angle_of_is_symmetric_on_random_vectors(void)
+{
+	uint64_t state = k_random_seed;
+	for (int32_t i = 0; i < RANDOM_VECTORS; i++) {
+		const core_fx dx = random_component(&state);
+		OT_EXPECT(expect_symmetric(dx, random_component(&state)) == 0);
+	}
+	return 0;
+}
+
+static int test_angle_of_follows_atan2_on_a_grid(void)
+{
+	for (core_fx dx = -GRID_REACH; dx <= GRID_REACH; dx++) {
+		for (core_fx dy = -GRID_REACH; dy <= GRID_REACH; dy++) {
+			OT_EXPECT(expect_angle_of(dx, dy) == 0);
+		}
+	}
+	return 0;
+}
+
+static int test_angle_of_follows_atan2_at_the_extremes(void)
+{
+	for (size_t i = 0; i < OT_TEST_COUNT(k_extremes); i++) {
+		for (size_t j = 0; j < OT_TEST_COUNT(k_extremes); j++) {
+			OT_EXPECT(expect_angle_of(k_extremes[i], k_extremes[j]) == 0);
+		}
+	}
+	return 0;
+}
+
+static int test_angle_of_follows_atan2_all_the_way_round(void)
+{
+	for (int32_t a = 0; a < CORE_ANGLE_FULL_TURN; a++) {
+		const core_fx dx = (core_fx)lround(sin(radians(a)) * k_sweep_radius);
+		const core_fx dy = (core_fx)lround(-cos(radians(a)) * k_sweep_radius);
+		OT_EXPECT(expect_angle_of(dx, dy) == 0);
 	}
 	return 0;
 }
@@ -189,6 +367,20 @@ static int test_walking_out_and_back_returns_home(void)
 {
 	for (size_t i = 0; i < OT_TEST_COUNT(k_walk_speeds); i++) {
 		OT_EXPECT(expect_walk_returns_home(k_walk_speeds[i]) == 0);
+	}
+	return 0;
+}
+
+static int test_length_rounds_to_nearest(void)
+{
+	OT_EXPECT(expect_cases(core_fx_length, k_length_cases, OT_TEST_COUNT(k_length_cases)) == 0);
+	return 0;
+}
+
+static int test_angle_delta_takes_the_shortest_turn(void)
+{
+	for (size_t i = 0; i < OT_TEST_COUNT(k_delta_cases); i++) {
+		OT_EXPECT_EQ_I64(core_angle_delta(k_delta_cases[i].from, k_delta_cases[i].to), k_delta_cases[i].want);
 	}
 	return 0;
 }
@@ -245,12 +437,20 @@ static int test_direction32_is_the_nearest_of_32(void)
 
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_sin_table_is_correctly_rounded),
+	OT_TEST_CASE(test_atan_table_is_correctly_rounded),
 	OT_TEST_CASE(test_sin_and_cos_follow_libm),
 	OT_TEST_CASE(test_sin_and_cos_are_exact_on_the_axes),
+	OT_TEST_CASE(test_angle_of_follows_atan2_on_a_grid),
+	OT_TEST_CASE(test_angle_of_follows_atan2_at_the_extremes),
+	OT_TEST_CASE(test_angle_of_follows_atan2_all_the_way_round),
+	OT_TEST_CASE(test_angle_of_is_symmetric_on_a_grid),
+	OT_TEST_CASE(test_angle_of_is_symmetric_on_random_vectors),
 	OT_TEST_CASE(test_mul_and_div_round_to_nearest),
 	OT_TEST_CASE(test_mul_and_div_round_halves_to_even),
 	OT_TEST_CASE(test_walking_out_and_back_returns_home),
 	OT_TEST_CASE(test_isqrt64_is_the_exact_floor),
+	OT_TEST_CASE(test_length_rounds_to_nearest),
+	OT_TEST_CASE(test_angle_delta_takes_the_shortest_turn),
 	OT_TEST_CASE(test_direction32_wraps_around_north),
 	OT_TEST_CASE(test_direction32_steps_at_each_boundary),
 	OT_TEST_CASE(test_direction32_is_the_nearest_of_32),
