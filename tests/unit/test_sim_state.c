@@ -22,7 +22,7 @@ enum {
 };
 
 static const uint64_t k_seed = 0x0123456789ABCDEFULL;
-static const uint64_t k_script_hash = 0xacc94a45eddbca48ULL;
+static const uint64_t k_script_hash = 0xe5bf194cdb136d31ULL;
 
 static void init(sim_state *state, bool cheats)
 {
@@ -189,17 +189,40 @@ static int test_spawn_needs_cheats(void)
 	return 0;
 }
 
-static int test_destroy_skips_stale_handles(void)
+static int test_stop_skips_stale_handles_and_other_players_units(void)
 {
 	sim_state state;
 	init(&state, true);
-	step_one(&state, spawn(WEST));
-	const sim_entity stale = by_serial(&state, 0);
+	const sim_command spawns[] = { spawn(WEST), spawn(EAST), spawn(WEST) };
+	step(&state, spawns, OT_TEST_COUNT(spawns));
+	const sim_entity west = by_serial(&state, 0);
+	const sim_entity east = by_serial(&state, 1);
+	const sim_entity stale = by_serial(&state, 2);
 	step_one(&state, order(SIM_CMD_DESTROY, WEST, &stale, 1));
 	step_one(&state, spawn(WEST));
-	const sim_entity skipped[] = { stale, { UINT32_MAX }, SIM_NO_ENTITY };
-	step_one(&state, order(SIM_CMD_DESTROY, WEST, skipped, OT_TEST_COUNT(skipped)));
-	OT_EXPECT(sim_entity_alive(&state, by_serial(&state, 1)));
+	const sim_entity skipped[] = { east, stale, { UINT32_MAX }, SIM_NO_ENTITY };
+	for (uint32_t i = 0; i < OT_TEST_COUNT(skipped); i++) {
+		step_one(&state, order(SIM_CMD_STOP, WEST, &skipped[i], 1));
+		OT_EXPECT_EQ_I64(state.rejected_commands, i + 1);
+	}
+	const sim_entity mixed[] = { east, stale, west };
+	step_one(&state, order(SIM_CMD_STOP, WEST, mixed, OT_TEST_COUNT(mixed)));
+	OT_EXPECT_EQ_I64(state.rejected_commands, OT_TEST_COUNT(skipped));
+	return 0;
+}
+
+static int test_destroy_skips_other_players_units(void)
+{
+	sim_state state;
+	init(&state, true);
+	const sim_command spawns[] = { spawn(WEST), spawn(EAST) };
+	step(&state, spawns, OT_TEST_COUNT(spawns));
+	const sim_entity units[] = { by_serial(&state, 0), by_serial(&state, 1) };
+	step_one(&state, order(SIM_CMD_DESTROY, EAST, units, OT_TEST_COUNT(units)));
+	step_one(&state, order(SIM_CMD_DESTROY, EAST, units, OT_TEST_COUNT(units)));
+	OT_EXPECT(sim_entity_alive(&state, units[0]));
+	OT_EXPECT(!sim_entity_alive(&state, units[1]));
+	OT_EXPECT_EQ_I64(state.rejected_commands, 1);
 	return 0;
 }
 
@@ -317,7 +340,8 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_a_full_pool_rejects_a_spawn),
 	OT_TEST_CASE(test_the_first_of_two_spawns_racing_for_the_last_slot_wins),
 	OT_TEST_CASE(test_spawn_needs_cheats),
-	OT_TEST_CASE(test_destroy_skips_stale_handles),
+	OT_TEST_CASE(test_stop_skips_stale_handles_and_other_players_units),
+	OT_TEST_CASE(test_destroy_skips_other_players_units),
 	OT_TEST_CASE(test_each_step_advances_the_tick),
 	OT_TEST_CASE(test_two_runs_from_different_memory_hash_the_same),
 	OT_TEST_CASE(test_a_fixed_script_gives_a_fixed_hash),

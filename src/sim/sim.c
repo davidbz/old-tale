@@ -101,6 +101,11 @@ void sim_init(sim_state *state, const sim_match *match)
 	entities->free_count = SIM_MAX_ENTITIES;
 }
 
+static bool owned_by(const sim_state *state, sim_entity entity, uint8_t player)
+{
+	return (bool)(sim_entity_alive(state, entity) && state->entities.owner[sim_entity_index(entity)] == player);
+}
+
 static bool spawn(sim_state *state, const sim_command *command)
 {
 	sim_entities *entities = &state->entities;
@@ -123,14 +128,16 @@ static bool spawn(sim_state *state, const sim_command *command)
 
 static bool stop(sim_state *state, const sim_command *command)
 {
+	bool applied = false;
 	for (uint32_t i = 0; i < command->entity_count; i++) {
 		const sim_entity entity = command->entities[i];
-		if (!sim_entity_alive(state, entity)) {
+		if (!owned_by(state, entity, command->player)) {
 			continue;
 		}
 		state->entities.move_state[sim_entity_index(entity)] = SIM_MOVE_IDLE;
+		applied = true;
 	}
-	return true;
+	return applied;
 }
 
 static void free_slot(sim_entities *entities, uint32_t index)
@@ -146,14 +153,16 @@ static bool destroy(sim_state *state, const sim_command *command)
 	if (!state->cheats) {
 		return false;
 	}
+	bool applied = false;
 	for (uint32_t i = 0; i < command->entity_count; i++) {
 		const sim_entity entity = command->entities[i];
-		if (!sim_entity_alive(state, entity)) {
+		if (!owned_by(state, entity, command->player)) {
 			continue;
 		}
 		free_slot(&state->entities, sim_entity_index(entity));
+		applied = true;
 	}
-	return true;
+	return applied;
 }
 
 static bool apply(sim_state *state, const sim_command *command)
