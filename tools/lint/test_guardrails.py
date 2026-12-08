@@ -95,6 +95,73 @@ class TestsRuleTest(unittest.TestCase):
         self.assertEqual(rules("tests/unit/a.c", "int x;\n", "int y;\n"), [])
 
 
+SCENARIO = (
+    "load_map crossroads_small\n"
+    "spawn west light_tank 10 12\n"
+    "right_click 400 220\n"
+    "wait_until unit(1).moving timeout 50\n"
+    "wait_until unit(1).tile == 20 14 timeout 400\n"
+    "screenshot after_move\n"
+    "expect selected == 1\n"
+)
+
+
+class ScenariosTest(unittest.TestCase):
+    PATH = "tests/e2e/gameplay/move.scn"
+
+    def test_a_changed_timeout_is_reported_either_way(self) -> None:
+        for timeout in ("timeout 300", "timeout 999999"):
+            head = SCENARIO.replace("timeout 400", timeout)
+            self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:1"], timeout)
+
+    def test_a_reworded_check_is_reported(self) -> None:
+        for old, new in (
+            ("expect selected == 1", "expect units == 1"),
+            ("unit(1).tile == 20 14", "units == 1"),
+            ("unit(1).tile == 20 14", "unit(1).tile==20 14"),
+        ):
+            head = SCENARIO.replace(old, new)
+            self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:1"], new)
+
+    def test_a_removed_line_is_reported(self) -> None:
+        for removed in (
+            "screenshot after_move\n",
+            "expect selected == 1\n",
+            "right_click 400 220\n",
+        ):
+            head = SCENARIO.replace(removed, "")
+            self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:1"], removed)
+
+    def test_a_check_moved_before_its_input_is_reported(self) -> None:
+        head = SCENARIO.replace("expect selected == 1\n", "")
+        head = "expect selected == 1\n" + head
+        self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:1"])
+
+    def test_an_early_quit_is_reported(self) -> None:
+        self.assertEqual(rules(self.PATH, SCENARIO, "quit\n" + SCENARIO), ["scenarios:1"])
+        self.assertEqual(rules(self.PATH, None, "quit\nexpect units == 1\n"), ["scenarios:1"])
+
+    def test_a_wait_until_without_a_valid_timeout_is_reported(self) -> None:
+        for tail in ("", "timeout", "timeout 0", "timeout -5", "timeout 1.5", "timeout x"):
+            head = SCENARIO + f"wait_until unit(1).idle {tail}\n"
+            self.assertEqual(rules(self.PATH, SCENARIO, head), ["scenarios:8"], tail)
+            self.assertEqual(rules(self.PATH, None, head), ["scenarios:8"], tail)
+
+    def test_added_lines_comments_and_spacing_pass(self) -> None:
+        head = "# moves one tank\n\n" + SCENARIO.replace(
+            "unit(1).tile == 20 14 timeout 400", "unit(1).tile ==  20   14  timeout 400  # far"
+        )
+        head += "wait 10\nexpect units == 1\nscreenshot end\nquit\n"
+        self.assertEqual(rules(self.PATH, SCENARIO, head), [])
+
+    def test_a_new_scenario_passes_and_a_deleted_one_is_the_tests_rule(self) -> None:
+        self.assertEqual(rules(self.PATH, None, SCENARIO), [])
+        self.assertEqual(rules(self.PATH, SCENARIO, None), ["tests:1"])
+
+    def test_scenarios_outside_tests_e2e_are_not_checked(self) -> None:
+        self.assertEqual(rules("tests/scenario/move.scn", SCENARIO, ""), [])
+
+
 class CheckConfigTest(unittest.TestCase):
     def test_any_change_to_a_check_config_is_reported(self) -> None:
         paths = [
