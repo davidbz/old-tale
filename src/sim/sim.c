@@ -74,6 +74,57 @@ sim_move_state sim_entity_move_state(const sim_state *state, sim_entity entity)
 	return (sim_move_state)state->entities.move_state[sim_entity_index(entity)];
 }
 
+sim_position sim_entity_position(const sim_state *state, sim_entity entity)
+{
+	assert(sim_entity_alive(state, entity));
+	const uint32_t index = sim_entity_index(entity);
+	return (sim_position){ state->entities.x[index], state->entities.y[index] };
+}
+
+static int32_t tile_of(core_fx coordinate)
+{
+	assert(coordinate >= 0);
+	return coordinate / CORE_FX_ONE;
+}
+
+sim_tile sim_entity_tile(const sim_state *state, sim_entity entity)
+{
+	const sim_position position = sim_entity_position(state, entity);
+	return (sim_tile){ tile_of(position.x), tile_of(position.y) };
+}
+
+uint32_t sim_tick(const sim_state *state)
+{
+	return state->tick;
+}
+
+uint32_t sim_live_count(const sim_state *state)
+{
+	return SIM_MAX_ENTITIES - state->entities.free_count;
+}
+
+void sim_snapshot_take(const sim_state *state, sim_snapshot *out)
+{
+	const sim_entities *entities = &state->entities;
+	out->tick = state->tick;
+	out->count = 0;
+	for (uint32_t i = 0; i < SIM_MAX_ENTITIES; i++) {
+		if (!entities->alive[i]) {
+			continue;
+		}
+		const uint32_t n = out->count;
+		out->entity[n] = make_entity(i, entities->generation[i]);
+		out->serial[n] = entities->serial[i];
+		out->owner[n] = entities->owner[i];
+		out->unit_type[n] = entities->unit_type[i];
+		out->x[n] = entities->x[i];
+		out->y[n] = entities->y[i];
+		out->heading[n] = entities->heading[i];
+		out->move_state[n] = entities->move_state[i];
+		out->count++;
+	}
+}
+
 sim_entity sim_entity_by_serial(const sim_state *state, uint32_t serial)
 {
 	const sim_entities *entities = &state->entities;

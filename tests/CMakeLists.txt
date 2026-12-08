@@ -35,6 +35,9 @@ target_link_libraries(test_core_log PRIVATE ot_core)
 ot_add_test(test_sim_state unit/test_sim_state.c)
 target_link_libraries(test_sim_state PRIVATE ot_sim)
 
+ot_add_test(test_sim_command unit/test_sim_command.c)
+target_link_libraries(test_sim_command PRIVATE ot_sim)
+
 ot_add_test(test_tracer_model unit/test_tracer_model.c)
 target_link_libraries(test_tracer_model PRIVATE ot_tracer)
 

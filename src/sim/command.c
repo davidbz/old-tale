@@ -1,0 +1,63 @@
+#include <assert.h>
+#include <stdint.h>
+
+#include "core/ot_err.h"
+#include "sim/sim.h"
+
+static_assert(SIM_MAX_MAP_SIDE - 1 == UINT8_MAX, "a uint8_t target reaches every tile of the largest map");
+
+static ot_err check_spawn(const sim_command *command)
+{
+	if (command->entity_count != 0) {
+		return OT_ERR_SIM_SPAWN_ENTITIES;
+	}
+	if (command->unit_type >= SIM_MAX_UNIT_TYPES) {
+		return OT_ERR_SIM_SPAWN_UNIT_TYPE;
+	}
+	return OT_OK;
+}
+
+static ot_err check_order(const sim_command *command)
+{
+	if (command->entity_count == 0) {
+		return OT_ERR_SIM_ORDER_NO_ENTITIES;
+	}
+	return OT_OK;
+}
+
+static ot_err check_kind(const sim_command *command)
+{
+	switch ((sim_command_kind)command->kind) {
+	case SIM_CMD_SPAWN:
+		return check_spawn(command);
+	case SIM_CMD_STOP:
+	case SIM_CMD_DESTROY:
+		return check_order(command);
+	}
+	return OT_ERR_SIM_COMMAND_KIND;
+}
+
+ot_err sim_command_check(const sim_command *command, const sim_match *match)
+{
+	if (command->player >= match->player_count) {
+		return OT_ERR_SIM_COMMAND_PLAYER;
+	}
+	if (command->entity_count > SIM_COMMAND_MAX_ENTITIES) {
+		return OT_ERR_SIM_COMMAND_ENTITY_COUNT;
+	}
+	return check_kind(command);
+}
+
+ot_err sim_command_list_check(const sim_command_list *commands, const sim_match *match)
+{
+	if (commands->count > SIM_MAX_COMMANDS) {
+		return OT_ERR_SIM_COMMAND_LIST_COUNT;
+	}
+	for (uint32_t i = 0; i < commands->count; i++) {
+		const ot_err err = sim_command_check(&commands->commands[i], match);
+		if (err != OT_OK) {
+			return err;
+		}
+	}
+	return OT_OK;
+}
