@@ -65,6 +65,14 @@ cmake --build build/linux-clang-assets --target assets
 
 Open `build/linux-clang-assets/assets/gallery/index.html` in a browser. Each PR's CI run uploads the same folder as the `assets` artifact, then fails if a second build differs by any byte.
 
+## Gallery on GitHub Pages
+
+The site is served from the `gh-pages` branch: `main`'s gallery at the root, and each open PR's gallery at `pr/<number>/`.
+- **`pages.yml`** builds the assets on every push to `main` and publishes the gallery at the root. It replaces everything outside `pr/`, so a later report that shares the site needs a kept folder of its own. It also removes the folder of every PR that isn't open, in case a removal never ran.
+- **`gallery-preview.yml`** runs after each successful `ci` run of a PR from a branch in this repository. It copies the gallery from that run's `assets` artifact to `pr/<number>/` and keeps one PR comment that links to it. It never checks out or runs the PR's code. When the PR closes, it removes the folder.
+
+Both call `tools/assets/publish_pages.sh`, which commits the whole site again as one commit with no parent, so `gh-pages` keeps no history. If another publish moved the branch first, the push fails its lease and the script starts again from the new tip. `tools/assets/publish_pages_test.sh` checks this against a scratch repository, and the gate runs it.
+
 ## The local gate
 
 Run this before you open or update a PR:
