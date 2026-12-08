@@ -36,13 +36,31 @@ jobs:
       - name: Install pinned LLVM 23 and cppcheck
         run: bash .github/scripts/install-c-lint-tools.sh "$RUNNER_TEMP/cppcheck"
 
-  # The timeout fits about three targets; GitHub's limit is 360 minutes. A failure opens an issue: nobody watches a scheduled run.
+  fuzz-targets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      targets: ${{ steps.list.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: list
+        run: |
+          targets="$(bash .github/scripts/fuzz-targets.sh)"
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
   fuzz-long:
+    needs: fuzz-targets
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.fuzz-targets.outputs.targets) }}
     permissions:
       contents: read
-      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,27 +86,41 @@ jobs:
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: build/fuzz/corpus
-          key: fuzz-corpus-${{ github.run_id }}
-          restore-keys: fuzz-corpus-
+          path: build/fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
 
       - name: fuzz
-        run: bash .github/scripts/run-fuzzers.sh "$FUZZ_SECONDS"
+        env:
+          TARGET: ${{ matrix.target }}
+        run: bash .github/scripts/run-fuzzers.sh "$FUZZ_SECONDS" "$TARGET"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: fuzz-crashes
+          name: fuzz-crashes-${{ matrix.target }}
           path: build/fuzz/artifacts/
           if-no-files-found: ignore
           retention-days: 30
 
+  # A failure opens one issue, whichever job failed: nobody watches a scheduled run.
+  report:
+    needs: [cppcheck-cache, fuzz-targets, fuzz-long]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      issues: write
+    steps:
       - name: Open an issue
-        if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          failed="$(gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json jobs \
+            --jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .name] | join(", ")')"
           gh issue create --repo "$GITHUB_REPOSITORY" \
             --title "Nightly fuzzing failed ($(date -u +%Y-%m-%d))" \
-            --body "The nightly fuzz run failed: $RUN_URL. Crash inputs are in its fuzz-crashes artifact. Add each to tests/fuzz/corpus/ and fix the bug in the same PR (tests/fuzz/README.md)."
+            --body "The nightly run failed: $RUN_URL. Failed jobs: $failed. Crash inputs are in each failed target's fuzz-crashes-<target> artifact. Add each to tests/fuzz/corpus/ and fix the bug in the same PR (tests/fuzz/README.md)."
