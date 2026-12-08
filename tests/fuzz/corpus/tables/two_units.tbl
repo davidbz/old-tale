@@ -1,0 +1,19 @@
+[unit light_tank]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+
+[unit truck]
+speed = 9.25
+turn_rate = 45
+movement = wheeled
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35

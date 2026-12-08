@@ -1,0 +1,297 @@
+[unit n0]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n1]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n2]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n3]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n4]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n5]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n6]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n7]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n8]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n9]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n10]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n11]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n12]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n13]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n14]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n15]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n16]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n17]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n18]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n19]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n20]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n21]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n22]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n23]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n24]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n25]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n26]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n27]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n28]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n29]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n30]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n31]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35
+[unit n32]
+speed = 6
+turn_rate = 45
+movement = tracked
+sheet = light_tank
+cost_supply = 320
+cost_fuel = 50
+pop = 6
+build_time = 35

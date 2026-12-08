@@ -36,6 +36,20 @@ typedef struct sim_terrain {
 	uint8_t cost[SIM_MOVEMENT_COUNT][SIM_MAX_TERRAINS];
 } sim_terrain;
 
+typedef struct sim_unit_type {
+	core_fx tiles_per_tick;
+	core_angle turn_per_tick;
+	uint8_t movement;
+} sim_unit_type;
+
+/* A unit type is its place in the file. */
+typedef struct sim_units {
+	uint32_t count;
+	core_str name[SIM_MAX_UNIT_TYPES];
+	core_str sheet[SIM_MAX_UNIT_TYPES];
+	sim_unit_type type[SIM_MAX_UNIT_TYPES];
+} sim_units;
+
 /* Row by row: the tile at (x, y) is terrain[y × width + x], an index into the terrain table. */
 typedef struct sim_map {
 	uint16_t width;
@@ -138,6 +152,8 @@ typedef struct sim_state {
  * out is untouched and *error_line is the 1-based line at fault, or 1 when the file lacks a section. On success,
  * *error_line is untouched. */
 OT_MUST_USE ot_err sim_terrain_parse(const char *text, int32_t len, sim_terrain *out, int32_t *error_line);
+/* Converts speed in m/s and turn rate in degrees per second to per-tick values, rounded to nearest. */
+OT_MUST_USE ot_err sim_units_parse(const char *text, int32_t len, sim_units *out, int32_t *error_line);
 /* Every tile is below terrain->count, and every tile past width × height is 0. */
 OT_MUST_USE ot_err sim_map_parse(
 	const char *text, int32_t len, const sim_terrain *terrain, sim_map *out, int32_t *error_line);

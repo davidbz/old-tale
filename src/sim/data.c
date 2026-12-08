@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "core/fx.h"
 #include "core/ot_err.h"
 #include "core/str.h"
 #include "core/tbl.h"
@@ -16,6 +17,18 @@ typedef enum map_key {
 	MAP_KEYS,
 } map_key;
 
+typedef enum unit_key {
+	UNIT_SPEED,
+	UNIT_TURN_RATE,
+	UNIT_MOVEMENT,
+	UNIT_SHEET,
+	UNIT_COST_SUPPLY,
+	UNIT_COST_FUEL,
+	UNIT_POP,
+	UNIT_BUILD_TIME,
+	UNIT_KEYS,
+} unit_key;
+
 typedef enum map_side {
 	SIDE_WIDTH,
 	SIDE_HEIGHT,
@@ -25,7 +38,13 @@ typedef enum map_side {
 enum {
 	WHOLE_FILE_LINE = 1,
 	NOT_FOUND = -1,
-	MAX_KEYS = SIM_MOVEMENT_COUNT,
+	MAX_KEYS = UNIT_KEYS,
+	METERS_PER_TILE = 4,
+	TICKS_PER_SECOND = 20,
+	DEGREES_PER_TURN = 360,
+	SPEED_OF_A_TILE_PER_TICK = METERS_PER_TILE * TICKS_PER_SECOND * CORE_TBL_DECIMAL_SCALE,
+	TURN_RATE_OF_A_TURN_PER_TICK = DEGREES_PER_TURN * TICKS_PER_SECOND * CORE_TBL_DECIMAL_SCALE,
+	TURN_RATE_OF_HALF_A_TURN_PER_TICK = TURN_RATE_OF_A_TURN_PER_TICK / 2,
 	MAP_FORMAT_VERSION = 1,
 	LETTERS = 'z' - 'a' + 1,
 	MAP_SECTIONS = 1 + LETTERS + 1,
@@ -38,10 +57,35 @@ enum {
 
 static_assert(SIM_MAX_MAP_SIDE <= UINT16_MAX, "a map side fits in uint16_t");
 static_assert(SIM_MAX_TERRAINS <= UINT8_MAX + 1, "a terrain index fits in a tile's uint8_t");
+static_assert(SIM_MAX_UNIT_TYPES <= UINT8_MAX + 1, "a unit type fits in a command's uint8_t");
+static_assert(
+	(int32_t)CORE_ANGLE_FULL_TURN == (int32_t)CORE_FX_ONE, "a fraction of a turn in Q16.16 is a binary angle");
 
 static const char *const k_movement_names[SIM_MOVEMENT_COUNT] = { "foot", "wheeled", "tracked" };
 static const char *const k_map_keys[MAP_KEYS] = { "version", "size" };
 static const char *const k_letter_keys[] = { "name" };
+static const char *const k_unit_keys[UNIT_KEYS] = {
+	"speed",
+	"turn_rate",
+	"movement",
+	"sheet",
+	"cost_supply",
+	"cost_fuel",
+	"pop",
+	"build_time",
+};
+
+typedef struct economy_rule {
+	unit_key key;
+	int64_t min;
+} economy_rule;
+
+static const economy_rule k_economy_rules[] = {
+	{ UNIT_COST_SUPPLY, 0 },
+	{ UNIT_COST_FUEL, 0 },
+	{ UNIT_POP, 1 },
+	{ UNIT_BUILD_TIME, 1 },
+};
 
 typedef struct map_build {
 	const sim_terrain *terrain;
@@ -57,6 +101,7 @@ typedef struct reader {
 	int32_t line;
 	sim_terrain *terrain;
 	map_build *map;
+	sim_units *units;
 } reader;
 
 typedef ot_err (*record_loader)(reader *r, const core_tbl_section *section, const core_tbl_field *const *fields);
@@ -198,6 +243,84 @@ static OT_MUST_USE ot_err load_terrain(reader *r, const core_tbl_section *sectio
 	return OT_OK;
 }
 
+static OT_MUST_USE ot_err read_per_tick(
+	reader *r, const core_tbl_field *field, core_fx one_per_tick, core_fx max, core_fx *out)
+{
+	r->line = field->line;
+	int64_t value = 0;
+	const ot_err err = core_tbl_decimal(field->value, &value);
+	if (err != OT_OK) {
+		return err;
+	}
+	if (value <= 0 || value > max) {
+		return OT_ERR_SIM_TABLE_RANGE;
+	}
+	const core_fx per_tick = core_fx_div((core_fx)value, one_per_tick);
+	if (per_tick == 0) {
+		return OT_ERR_SIM_TABLE_RANGE;
+	}
+	*out = per_tick;
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err read_unit_type(reader *r, const core_tbl_field *const *fields, sim_unit_type *out)
+{
+	core_fx tiles = 0;
+	core_fx turn = 0;
+	ot_err err = read_per_tick(r, fields[UNIT_SPEED], SPEED_OF_A_TILE_PER_TICK, SPEED_OF_A_TILE_PER_TICK, &tiles);
+	if (err != OT_OK) {
+		return err;
+	}
+	err = read_per_tick(
+		r, fields[UNIT_TURN_RATE], TURN_RATE_OF_A_TURN_PER_TICK, TURN_RATE_OF_HALF_A_TURN_PER_TICK, &turn);
+	if (err != OT_OK) {
+		return err;
+	}
+	r->line = fields[UNIT_MOVEMENT]->line;
+	const int32_t movement = index_of(fields[UNIT_MOVEMENT]->value, k_movement_names, SIM_MOVEMENT_COUNT);
+	if (movement == NOT_FOUND) {
+		return OT_ERR_SIM_UNIT_MOVEMENT;
+	}
+	*out = (sim_unit_type){ .tiles_per_tick = tiles, .turn_per_tick = (core_angle)turn, .movement = (uint8_t)movement };
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err check_economy(reader *r, const core_tbl_field *const *fields)
+{
+	for (int32_t i = 0; i < COUNT(k_economy_rules); i++) {
+		int64_t value = 0;
+		const economy_rule *rule = &k_economy_rules[i];
+		const ot_err err = read_int(r, fields[rule->key], rule->min, INT32_MAX, &value);
+		if (err != OT_OK) {
+			return err;
+		}
+	}
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err load_unit(reader *r, const core_tbl_section *section, const core_tbl_field *const *fields)
+{
+	sim_units *units = r->units;
+	assert(units->count < SIM_MAX_UNIT_TYPES);
+	ot_err err = read_unit_type(r, fields, &units->type[units->count]);
+	if (err != OT_OK) {
+		return err;
+	}
+	r->line = fields[UNIT_SHEET]->line;
+	err = core_tbl_check_name(fields[UNIT_SHEET]->value);
+	if (err != OT_OK) {
+		return err;
+	}
+	err = check_economy(r, fields);
+	if (err != OT_OK) {
+		return err;
+	}
+	units->name[units->count] = section->name;
+	units->sheet[units->count] = fields[UNIT_SHEET]->value;
+	units->count++;
+	return OT_OK;
+}
+
 static OT_MUST_USE ot_err load_map_header(
 	reader *r, const core_tbl_section *section, const core_tbl_field *const *fields)
 {
@@ -333,6 +456,7 @@ static OT_MUST_USE ot_err read_rows(reader *r)
 }
 
 static const section_schema k_terrain_schema = { "terrain", k_movement_names, SIM_MOVEMENT_COUNT, true, load_terrain };
+static const section_schema k_unit_schema = { "unit", k_unit_keys, UNIT_KEYS, true, load_unit };
 static const section_schema k_map_schemas[] = {
 	{ "map", k_map_keys, MAP_KEYS, false, load_map_header },
 	{ "terrain", k_letter_keys, COUNT(k_letter_keys), true, load_letter },
@@ -356,6 +480,26 @@ ot_err sim_terrain_parse(const char *text, int32_t len, sim_terrain *out, int32_
 		return err;
 	}
 	*out = terrain;
+	return OT_OK;
+}
+
+ot_err sim_units_parse(const char *text, int32_t len, sim_units *out, int32_t *error_line)
+{
+	core_tbl_section sections[SIM_MAX_UNIT_TYPES];
+	core_tbl_field fields[SIM_MAX_UNIT_TYPES * UNIT_KEYS];
+	core_tbl tbl = {
+		.sections = sections,
+		.section_capacity = COUNT(sections),
+		.fields = fields,
+		.field_capacity = COUNT(fields),
+	};
+	sim_units units = { 0 };
+	reader r = { .units = &units };
+	const ot_err err = parse_sections(text, len, &tbl, &r, &k_unit_schema, 1, error_line);
+	if (err != OT_OK) {
+		return err;
+	}
+	*out = units;
 	return OT_OK;
 }
 
