@@ -2,6 +2,7 @@
 
 #include <assert.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -16,9 +17,13 @@ static_assert(SIM_MAX_ENTITIES <= UINT16_MAX + 1, "an entity index fits in the h
 
 static const uint32_t k_generation_shift = 16U;
 static const uint32_t k_index_mask = 0xFFFFU;
+static const uint32_t k_byte_bits = 8U;
+static const uint64_t k_byte_mask = 0xFFU;
 
 static const uint64_t k_rng_stream = 0;
 static const core_fx k_tile_center = CORE_FX_ONE / 2;
+static const uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
+static const uint64_t k_fnv_prime = 0x100000001b3ULL;
 
 static uint16_t generation_of(sim_entity entity)
 {
@@ -176,4 +181,48 @@ void sim_step(sim_state *state, const sim_command_list *commands)
 		}
 	}
 	state->tick++;
+}
+
+static uint64_t hash_le(uint64_t hash, uint64_t value, size_t bytes)
+{
+	for (size_t i = 0; i < bytes; i++) {
+		hash ^= (value >> (i * k_byte_bits)) & k_byte_mask;
+		hash *= k_fnv_prime;
+	}
+	return hash;
+}
+
+static uint64_t hash_bool(uint64_t hash, bool value)
+{
+	return hash_le(hash, value ? 1U : 0U, sizeof(uint8_t));
+}
+
+static uint64_t hash_entities(uint64_t hash, const sim_entities *e)
+{
+	for (uint32_t i = 0; i < SIM_MAX_ENTITIES; i++) {
+		hash = hash_le(hash, (uint32_t)e->x[i], sizeof e->x[i]);
+		hash = hash_le(hash, (uint32_t)e->y[i], sizeof e->y[i]);
+		hash = hash_le(hash, e->heading[i], sizeof e->heading[i]);
+		hash = hash_le(hash, e->move_state[i], sizeof e->move_state[i]);
+		hash = hash_le(hash, e->generation[i], sizeof e->generation[i]);
+		hash = hash_bool(hash, e->alive[i]);
+		hash = hash_le(hash, e->owner[i], sizeof e->owner[i]);
+		hash = hash_le(hash, e->unit_type[i], sizeof e->unit_type[i]);
+		hash = hash_le(hash, e->serial[i], sizeof e->serial[i]);
+		hash = hash_le(hash, e->free_list[i], sizeof e->free_list[i]);
+	}
+	return hash_le(hash, e->free_count, sizeof e->free_count);
+}
+
+uint64_t sim_hash(const sim_state *state)
+{
+	uint64_t hash = k_fnv_offset_basis;
+	hash = hash_le(hash, state->tick, sizeof state->tick);
+	hash = hash_le(hash, state->rng.state, sizeof state->rng.state);
+	hash = hash_le(hash, state->rng.inc, sizeof state->rng.inc);
+	hash = hash_le(hash, state->player_count, sizeof state->player_count);
+	hash = hash_bool(hash, state->cheats);
+	hash = hash_le(hash, state->next_serial, sizeof state->next_serial);
+	hash = hash_le(hash, state->rejected_commands, sizeof state->rejected_commands);
+	return hash_entities(hash, &state->entities);
 }
