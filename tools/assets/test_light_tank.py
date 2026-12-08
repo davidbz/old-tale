@@ -39,6 +39,8 @@ GUN_PARTS = GUN_TIP | {"recoil_sleeve"}
 EMITTERS = {PointKind.FIRE, PointKind.SMOKE}
 BLACK = 0.8
 ASKEW_DEGREES = 15
+HANG_DEGREES = 5
+HULL_PAINTS = {light_tank.HULL_PAINT.name, light_tank.GLACIS_PAINT.name}
 
 
 def write(directory: str) -> dict[str, bytes]:
@@ -108,6 +110,10 @@ def x_extent(part: Part, at: Transform, shift: float) -> list[float]:
     x_row, _, _ = at.rotation
     x, _, _ = at.translation
     return [dot(x_row, corner) + x + shift for corner in corners]
+
+
+def painted_with(model: Model, paints: set[str]) -> set[str]:
+    return {name for name, part in by_name(model).items() if paint(part).name in paints}
 
 
 def point(model: Model, name: str) -> Point:
@@ -205,22 +211,43 @@ class LightTankTest(unittest.TestCase):
 
 
 class LightTankDamageTest(unittest.TestCase):
-    def test_damaged_loses_a_fender_bends_another_and_scorches_the_front_plate(self) -> None:
+    def test_damaged_loses_a_fender_bends_another_hangs_a_skirt_and_scorches_the_turret(
+        self,
+    ) -> None:
         picks = set()
         for before, after in zip(
             layer_frames("hull", "pristine"), layer_frames("hull", "damaged"), strict=True
         ):
             removed, added, moved, repainted = changes(before, after)
-            self.assertEqual((len(removed), len(moved), added), (1, 1, set()))
-            self.assertLessEqual(removed | moved, FENDERS)
-            self.assertEqual(repainted, {"glacis"})
-            glacis_before, glacis_after = by_name(before)["glacis"], by_name(after)["glacis"]
-            self.assertGreater(paint(glacis_after).weathering.scorch, 0)
-            self.assertEqual(dirt(glacis_after), dirt(glacis_before))
+            self.assertEqual((len(removed), len(removed & FENDERS), added), (1, 1, set()))
+            self.assertEqual((len(moved & FENDERS), len(moved & SKIRTS)), (1, 1))
+            self.assertEqual(moved - FENDERS - SKIRTS, set())
+            (skirt,) = moved & SKIRTS
+            self.assert_hangs(by_name(before)[skirt], by_name(after)[skirt])
+            self.assertEqual(repainted, painted_with(before, HULL_PAINTS) - removed)
+            self.assert_scorched(before, after, repainted)
             self.assertEqual(after.points, before.points)
             picks.add((frozenset(removed), frozenset(moved)))
         self.assertEqual(len(picks), 1)
-        self.assertEqual(layer_frames("turret", "damaged"), layer_frames("turret", "pristine"))
+        for before, after in zip(
+            layer_frames("turret", "pristine"), layer_frames("turret", "damaged"), strict=True
+        ):
+            removed, added, moved, repainted = changes(before, after)
+            self.assertEqual((removed, added, moved), (set(), set(), set()))
+            self.assertEqual(repainted, painted_with(before, {light_tank.TURRET_PAINT.name}))
+            self.assert_scorched(before, after, repainted)
+
+    def assert_hangs(self, before: Part, after: Part) -> None:
+        (_, _, old_tilt), _, _ = before.transform.rotation
+        (_, _, new_tilt), _, _ = after.transform.rotation
+        hang = math.degrees(math.asin(new_tilt) - math.asin(old_tilt))
+        self.assertGreaterEqual(abs(hang), HANG_DEGREES)
+
+    def assert_scorched(self, before: Model, after: Model, names: set[str]) -> None:
+        old, new = by_name(before), by_name(after)
+        for name in names:
+            self.assertGreater(paint(new[name]).weathering.scorch, 0, name)
+            self.assertEqual(dirt(new[name]), dirt(old[name]), name)
 
     def test_heavily_damaged_scorches_more_loses_tools_and_a_skirt_and_burns(self) -> None:
         for before, after in zip(

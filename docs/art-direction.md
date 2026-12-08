@@ -17,6 +17,10 @@ The tracer paints dirt from noise of each material's seed. Where two kinds overl
 - Dust takes the light half of the mud ramp in patches about 0.6 m across, and settles more on surfaces that face up.
 - Rust runs down the model in streaks about 0.12 m wide and 0.5 m long.
 
+Damage must read at 1×, so each state changes the silhouette as well as the paint. The light tank sets the pattern for every vehicle (ADR 0011):
+- **Damaged:** one fender lost and another bent, one skirt hanging, and the hull, the glacis, and the turret scorched.
+- **Heavily damaged:** also the tools and one skirt lost, more scorch, and fire and smoke.
+
 Surfaces are matte. Wet sheen on surfaces arrives with the weather in M11.
 
 ## Camera
