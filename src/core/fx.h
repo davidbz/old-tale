@@ -1,0 +1,37 @@
+#ifndef CORE_FX_H
+#define CORE_FX_H
+
+#include <stdint.h>
+
+/* Q16.16. Map positions are in tiles. */
+typedef int32_t core_fx;
+
+enum {
+	CORE_FX_ONE = 65536,
+};
+
+/* A binary angle: 65536 is a full turn. Angle 0 points to -y (map north),
+ * angles turn clockwise, and a unit at angle a steps by dx = sin a, dy = -cos a. */
+typedef uint16_t core_angle;
+
+enum {
+	CORE_ANGLE_QUARTER_TURN = 16384,
+	CORE_ANGLE_HALF_TURN = 32768,
+	CORE_ANGLE_FULL_TURN = 65536,
+	CORE_FX_DIRECTIONS = 32,
+};
+
+/* Both round to nearest, and a half to even. The result must fit in core_fx, and b != 0 for div. */
+core_fx core_fx_mul(core_fx a, core_fx b);
+core_fx core_fx_div(core_fx a, core_fx b);
+
+core_fx core_fx_sin(core_angle a);
+core_fx core_fx_cos(core_angle a);
+
+/* The floor of the square root, exact for every input. */
+uint32_t core_isqrt64(uint64_t n);
+
+/* The nearest of CORE_FX_DIRECTIONS sprite directions, 0 to 31, clockwise from north. */
+int32_t core_fx_direction32(core_angle a);
+
+#endif

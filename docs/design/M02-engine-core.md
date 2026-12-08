@@ -347,7 +347,7 @@ After the stack merges, the M2 retro goes in `docs/retros/M02.md`.
 
 Every error test expects its specific `ot_err`.
 
-- **`core_fx`:** multiply and divide round toward negative infinity on every input sign; the table check against `sin()`; `isqrt` on 0, 1, perfect squares, their neighbors, and `UINT64_MAX`; the direction of all 65536 headings.
+- **`core_fx`:** multiply and divide round to nearest, ties to even, on every input sign (ADR 0012), with an out-and-back walk that ends with no drift; the table check against `sin()`; `isqrt` on 0, 1, perfect squares, their neighbors, and `UINT64_MAX`; the direction of all 65536 headings.
 - **`core_rng`:** the first outputs for a seed match PCG32's reference values.
 - **`core_arena`:** alignment, and a request past the end returns `OT_ERR_NO_MEMORY`.
 - **Pools:** spawn, kill, and respawn reuse an index with a new generation.
