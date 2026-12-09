@@ -1,15 +1,11 @@
 #ifndef REN_SHEET_H
 #define REN_SHEET_H
 
-#include <SDL3/SDL_render.h>
-#include <SDL3/SDL_surface.h>
-
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #include "core/ot_err.h"
-#include "core/palette.h"
 #include "core/str.h"
 
 enum {
@@ -23,7 +19,6 @@ enum {
 	REN_MAX_ANIMATIONS = 16,
 	REN_MAX_SHEETS = 64,
 	REN_NO_PARENT = -1,
-	REN_MAX_PATH = 512,
 };
 
 typedef enum ren_point_kind {
@@ -96,34 +91,8 @@ OT_MUST_USE ot_err ren_manifest_parse(const char *text, int32_t len, ren_manifes
  * without decoding the pixels. *colors is the PLTE chunk's color count. */
 OT_MUST_USE ot_err ren_png_check(const uint8_t *png, size_t size, int32_t *colors);
 
-/* surface keeps the indices, for picking. texture[f] is the sheet repainted in
- * faction f of the palette it was loaded with. */
-typedef struct ren_sheet {
-	ren_grid grid;
-	char *text;
-	SDL_Surface *surface;
-	SDL_Texture *texture[CORE_PALETTE_MAX_FACTIONS];
-} ren_sheet;
-
-/* sheet[i] is the sheet of manifest.sheet[i]. Names are views into the texts
- * the item holds. */
-typedef struct ren_item {
-	char *text;
-	ren_manifest manifest;
-	ren_sheet sheet[REN_MAX_SHEETS];
-} ren_item;
-
-/* line is 0 for a fault that isn't on one line of path. */
-typedef struct ren_load_error {
-	char path[REN_MAX_PATH];
-	int32_t line;
-} ren_load_error;
-
-/* Loads DIR/NAME.item and the .sheet and .png files of each of its sheets
- * (docs/asset-formats.md). On failure, item holds nothing and error names the
- * file at fault. */
-OT_MUST_USE ot_err ren_item_load(SDL_Renderer *renderer, const core_palette *palette, const char *dir, const char *name,
-	ren_item *item, ren_load_error *error);
-void ren_item_free(ren_item *item);
+/* Checks the rules that join a manifest to its sheets, where grid[s] is the
+ * grid of manifest->sheet[s]. On failure, *sheet is the sheet at fault. */
+OT_MUST_USE ot_err ren_item_check(const ren_manifest *manifest, const ren_grid *grid, int32_t *sheet);
 
 #endif

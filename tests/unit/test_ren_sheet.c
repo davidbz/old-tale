@@ -16,6 +16,7 @@
 #include "core/palette.h"
 #include "core/str.h"
 #include "ot_test.h"
+#include "render/load.h"
 #include "render/sheet.h"
 
 #define SHEET_HEAD "[sheet]\nversion = 1\n"
@@ -38,6 +39,9 @@
 #define MINI_ITEM ITEM("whole") HULL TURRET "[variant whole]\nhull = idle\nturret = idle\n" IDLE
 #define MINI_HULL ONE_CELL "[point turret_mount]\nkind = mount\nd00 = 0 -1\n"
 #define ONE_CELL SHEET_HEAD "directions = 1\nframes = 1\ncell = 4 3\nanchor = 2 1\n"
+#define WRONG_KIND_HULL ONE_CELL "[point turret_mount]\nkind = fire\nd00 = 0 -1\n"
+#define TWO_FRAME_HULL MOUNT("kind = mount\nd00 = 0 -1\n")
+#define TURRET_32 SHEET_HEAD "directions = 32\nframes = 1\ncell = 4 3\nanchor = 2 1\n"
 #define WITH_IDLE(idle) ITEM("whole wreck") HULL TURRET WHOLE WRECK("hull = idle\n") idle FIRE
 
 enum {
@@ -330,6 +334,57 @@ static int test_rejects_a_ninth_layer(void)
 	return 0;
 }
 
+static ren_grid g_grids[REN_MAX_SHEETS];
+
+static int check_mini(const char *hull, const char *turret, ot_err *err, int32_t *sheet)
+{
+	int32_t line = UNTOUCHED_LINE;
+	OT_EXPECT_EQ_I64(ren_manifest_parse(MINI_ITEM, (int32_t)strlen(MINI_ITEM), &g_manifest, &line), OT_OK);
+	OT_EXPECT_EQ_I64(parse(hull, &g_grids[0], &line), OT_OK);
+	OT_EXPECT_EQ_I64(parse(turret, &g_grids[1], &line), OT_OK);
+	*err = ren_item_check(&g_manifest, g_grids, sheet);
+	return 0;
+}
+
+static int test_an_item_checks_against_its_grids(void)
+{
+	ot_err err = OT_ERR_ARGS;
+	int32_t sheet = UNTOUCHED_LINE;
+	OT_EXPECT_EQ_I64(check_mini(MINI_HULL, ONE_CELL, &err, &sheet), 0);
+	OT_EXPECT_EQ_I64(err, OT_OK);
+	OT_EXPECT_EQ_I64(sheet, UNTOUCHED_LINE);
+	return 0;
+}
+
+typedef struct check_case {
+	const char *hull;
+	const char *turret;
+	ot_err err;
+	int32_t sheet;
+} check_case;
+
+static const check_case k_bad_checks[] = {
+	{ TWO_FRAME_HULL, ONE_CELL, OT_ERR_SHEET_FRAMES, 0 },
+	{ MINI_HULL, TURRET_32, OT_ERR_SHEET_DIRECTIONS, 1 },
+	{ ONE_CELL, ONE_CELL, OT_ERR_SHEET_MOUNT, 0 },
+	{ WRONG_KIND_HULL, ONE_CELL, OT_ERR_SHEET_MOUNT, 0 },
+};
+
+static int test_each_bad_grid_fails_the_item_check(void)
+{
+	for (size_t i = 0; i < OT_TEST_COUNT(k_bad_checks); i++) {
+		const check_case *c = &k_bad_checks[i];
+		ot_err err = OT_OK;
+		int32_t sheet = UNTOUCHED_LINE;
+		OT_EXPECT_EQ_I64(check_mini(c->hull, c->turret, &err, &sheet), 0);
+		if (err != c->err || sheet != c->sheet) {
+			(void)fprintf(stderr, "check case %zu: got %s in sheet %d\n", i, ot_err_str(err), sheet);
+			return 1;
+		}
+	}
+	return 0;
+}
+
 enum {
 	MINI_WIDTH = 4,
 	MINI_HEIGHT = 3,
@@ -338,6 +393,8 @@ enum {
 	PAINTED_SHADE = 5,
 	TARGET_SIDE = 8,
 };
+
+static const uint32_t k_background = 0x336699U;
 
 static const uint32_t k_red_shift = 16U;
 static const uint32_t k_green_shift = 8U;
@@ -355,7 +412,6 @@ typedef enum png_kind {
 
 typedef struct mini_case {
 	const char *hull_sheet;
-	const char *turret_sheet;
 	png_kind png;
 	ot_err err;
 	const char *file;
@@ -433,10 +489,11 @@ static int write_mini(const mini_case *c)
 	char path[PATH_SIZE];
 	(void)snprintf(path, sizeof path, "%s/mini.item", OT_OUT_DIR);
 	OT_EXPECT_EQ_I64(write_text(path, MINI_ITEM), 0);
-	(void)snprintf(path, sizeof path, "%s/mini.whole.hull.idle.sheet", OT_OUT_DIR);
-	OT_EXPECT_EQ_I64(write_text(path, c->hull_sheet), 0);
 	(void)snprintf(path, sizeof path, "%s/mini.whole.turret.idle.sheet", OT_OUT_DIR);
-	OT_EXPECT_EQ_I64(write_text(path, c->turret_sheet), 0);
+	OT_EXPECT_EQ_I64(write_text(path, ONE_CELL), 0);
+	(void)snprintf(path, sizeof path, "%s/mini.whole.hull.idle.sheet", OT_OUT_DIR);
+	(void)SDL_RemovePath(path);
+	OT_EXPECT(c->hull_sheet == NULL || write_text(path, c->hull_sheet) == 0);
 	(void)snprintf(path, sizeof path, "%s/mini.whole.turret.idle.png", OT_OUT_DIR);
 	OT_EXPECT_EQ_I64(save_png(path, PNG_GOOD), 0);
 	(void)snprintf(path, sizeof path, "%s/mini.whole.hull.idle.png", OT_OUT_DIR);
@@ -444,20 +501,23 @@ static int write_mini(const mini_case *c)
 	return c->png == PNG_MISSING ? 0 : save_png(path, c->png);
 }
 
-static const mini_case k_good_mini = { MINI_HULL, ONE_CELL, PNG_GOOD, OT_OK, "", 0 };
+static const mini_case k_good_mini = { MINI_HULL, PNG_GOOD, OT_OK, "", 0 };
 
-static bool drawn_color(SDL_Texture *texture, uint32_t *rgb)
+static bool drawn_color(SDL_Texture *texture, int x, int y, uint32_t *rgb)
 {
 	const SDL_FRect cell = { 0, 0, MINI_WIDTH, MINI_HEIGHT };
+	const SDL_Color below = sdl_color(k_background, 1);
+	const bool cleared =
+		(bool)(SDL_SetRenderDrawColor(g_renderer, below.r, below.g, below.b, below.a) && SDL_RenderClear(g_renderer));
 	SDL_Surface *drawn = NULL;
-	if (SDL_RenderClear(g_renderer) && SDL_RenderTexture(g_renderer, texture, &cell, &cell)) {
+	if (cleared && SDL_RenderTexture(g_renderer, texture, &cell, &cell)) {
 		drawn = SDL_RenderReadPixels(g_renderer, NULL);
 	}
 	uint8_t r = 0;
 	uint8_t g = 0;
 	uint8_t b = 0;
 	uint8_t a = 0;
-	const bool read = (bool)(drawn != NULL && SDL_ReadSurfacePixel(drawn, PAINTED_X, PAINTED_Y, &r, &g, &b, &a));
+	const bool read = (bool)(drawn != NULL && SDL_ReadSurfacePixel(drawn, x, y, &r, &g, &b, &a));
 	SDL_DestroySurface(drawn);
 	*rgb = ((uint32_t)r << k_red_shift) | ((uint32_t)g << k_green_shift) | (uint32_t)b;
 	return read;
@@ -470,11 +530,34 @@ static int test_repaints_the_faction_ramp_for_each_faction(void)
 	int failed = 0;
 	for (int32_t f = 0; failed == 0 && f < g_palette.faction_count; f++) {
 		uint32_t rgb = 0;
-		const bool read = drawn_color(g_item.sheet[0].texture[f], &rgb);
+		const bool read = drawn_color(g_item.sheet[0].texture[f], PAINTED_X, PAINTED_Y, &rgb);
 		failed = read && rgb == g_palette.faction_shade[f][PAINTED_SHADE] ? 0 : 1;
 	}
 	ren_item_free(&g_item);
 	OT_EXPECT_EQ_I64(failed, 0);
+	return 0;
+}
+
+static int test_a_clear_pixel_shows_what_is_below(void)
+{
+	OT_EXPECT_EQ_I64(write_mini(&k_good_mini), 0);
+	OT_EXPECT_EQ_I64(ren_item_load(g_renderer, &g_palette, OT_OUT_DIR, "mini", &g_item, &g_error), OT_OK);
+	uint32_t rgb = 0;
+	const bool read = drawn_color(g_item.sheet[0].texture[0], 0, 0, &rgb);
+	ren_item_free(&g_item);
+	OT_EXPECT(read);
+	OT_EXPECT_EQ_I64(rgb, k_background);
+	return 0;
+}
+
+static int test_the_surface_keeps_the_master_palette(void)
+{
+	OT_EXPECT_EQ_I64(write_mini(&k_good_mini), 0);
+	OT_EXPECT_EQ_I64(ren_item_load(g_renderer, &g_palette, OT_OUT_DIR, "mini", &g_item, &g_error), OT_OK);
+	const SDL_Color got = SDL_GetSurfacePalette(g_item.sheet[0].surface)->colors[painted_index()];
+	const SDL_Color want = sdl_color(g_palette.color[painted_index()], painted_index());
+	ren_item_free(&g_item);
+	OT_EXPECT(got.r == want.r && got.g == want.g && got.b == want.b && got.a == want.a);
 	return 0;
 }
 
@@ -513,7 +596,7 @@ static int load_golden(const char *golden, const char *frame_ms, int32_t directi
 	OT_EXPECT_EQ_I64(ren_item_load(g_renderer, &g_palette, OT_OUT_DIR, golden, &g_item, &g_error), OT_OK);
 	const ren_sheet *loaded = &g_item.sheet[0];
 	const bool textured = (bool)(loaded->texture[g_palette.faction_count - 1] != NULL);
-	const bool loaded_one = (bool)(g_item.manifest.sheet_count == 1 && loaded->grid.directions == directions);
+	const bool loaded_one = (bool)(g_item.manifest.sheet_count == 1 && g_item.grid[0].directions == directions);
 	ren_item_free(&g_item);
 	OT_EXPECT(textured && loaded_one);
 	return 0;
@@ -530,23 +613,15 @@ static int test_loads_a_terrain_tile_in_one_direction(void)
 }
 
 static const mini_case k_bad_minis[] = {
-	{ MINI_HULL, ONE_CELL, PNG_MISSING, OT_ERR_FILE_READ, "hull.idle.png", 0 },
-	{ MINI_HULL, ONE_CELL, PNG_RGBA, OT_ERR_SHEET_PNG_FORMAT, "hull.idle.png", 0 },
-	{ MINI_HULL, ONE_CELL, PNG_SHORT_PALETTE, OT_ERR_SHEET_PNG_PALETTE, "hull.idle.png", 0 },
-	{ MINI_HULL, ONE_CELL, PNG_WRONG_COLOR, OT_ERR_SHEET_PNG_PALETTE, "hull.idle.png", 0 },
-	{ MINI_HULL, ONE_CELL, PNG_INDEX_PAST_PALETTE, OT_ERR_SHEET_PNG_PALETTE, "hull.idle.png", 0 },
-	{ MINI_HULL, ONE_CELL, PNG_WIDE, OT_ERR_SHEET_PNG_SIZE, "hull.idle.png", 0 },
-	{ ONE_DIRECTION, ONE_CELL, PNG_GOOD, OT_ERR_SHEET_FRAMES, "hull.idle.sheet", 0 },
-	{ ONE_CELL, ONE_CELL, PNG_GOOD, OT_ERR_SHEET_MOUNT, "hull.idle.sheet", 0 },
-	{
-		MINI_HULL,
-		SHEET_HEAD "directions = 32\nframes = 1\ncell = 4 3\nanchor = 2 1\n",
-		PNG_GOOD,
-		OT_ERR_SHEET_DIRECTIONS,
-		"turret.idle.sheet",
-		0,
-	},
-	{ "[sheet]\nversion = 2\n", ONE_CELL, PNG_GOOD, OT_ERR_SHEET_VERSION, "hull.idle.sheet", VERSION_LINE },
+	{ NULL, PNG_GOOD, OT_ERR_FILE_READ, "hull.idle.sheet", 0 },
+	{ MINI_HULL, PNG_MISSING, OT_ERR_FILE_READ, "hull.idle.png", 0 },
+	{ MINI_HULL, PNG_RGBA, OT_ERR_SHEET_PNG_FORMAT, "hull.idle.png", 0 },
+	{ MINI_HULL, PNG_SHORT_PALETTE, OT_ERR_SHEET_PNG_PALETTE, "hull.idle.png", 0 },
+	{ MINI_HULL, PNG_WRONG_COLOR, OT_ERR_SHEET_PNG_PALETTE, "hull.idle.png", 0 },
+	{ MINI_HULL, PNG_INDEX_PAST_PALETTE, OT_ERR_SHEET_PNG_PALETTE, "hull.idle.png", 0 },
+	{ MINI_HULL, PNG_WIDE, OT_ERR_SHEET_PNG_SIZE, "hull.idle.png", 0 },
+	{ ONE_CELL, PNG_GOOD, OT_ERR_SHEET_MOUNT, "hull.idle.sheet", 0 },
+	{ "[sheet]\nversion = 2\n", PNG_GOOD, OT_ERR_SHEET_VERSION, "hull.idle.sheet", VERSION_LINE },
 };
 
 static bool ends_with(const char *text, const char *suffix)
@@ -567,6 +642,15 @@ static int test_each_bad_sheet_file_fails_the_load(void)
 			return 1;
 		}
 	}
+	return 0;
+}
+
+static int test_a_path_too_long_fails_the_load(void)
+{
+	char dir[REN_MAX_PATH + 1];
+	memset(dir, 'a', REN_MAX_PATH);
+	dir[REN_MAX_PATH] = '\0';
+	OT_EXPECT_EQ_I64(ren_item_load(g_renderer, &g_palette, dir, "mini", &g_item, &g_error), OT_ERR_FILE_READ);
 	return 0;
 }
 
@@ -789,10 +873,15 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_rejects_a_byte_after_iend),
 	OT_TEST_CASE(test_rejects_a_palette_longer_than_the_file),
 	OT_TEST_CASE(test_each_bad_png_names_its_rule),
+	OT_TEST_CASE(test_an_item_checks_against_its_grids),
+	OT_TEST_CASE(test_each_bad_grid_fails_the_item_check),
 	OT_TEST_CASE(test_repaints_the_faction_ramp_for_each_faction),
+	OT_TEST_CASE(test_a_clear_pixel_shows_what_is_below),
+	OT_TEST_CASE(test_the_surface_keeps_the_master_palette),
 	OT_TEST_CASE(test_loads_a_tracer_sheet_in_32_directions),
 	OT_TEST_CASE(test_loads_a_terrain_tile_in_one_direction),
 	OT_TEST_CASE(test_each_bad_sheet_file_fails_the_load),
+	OT_TEST_CASE(test_a_path_too_long_fails_the_load),
 	OT_TEST_CASE(test_a_missing_item_fails_the_load),
 };
 

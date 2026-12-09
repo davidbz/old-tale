@@ -1,3 +1,4 @@
+#include <SDL3/SDL_blendmode.h>
 #include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_render.h>
@@ -11,6 +12,7 @@
 #include "core/ot_err.h"
 #include "core/palette.h"
 #include "core/str.h"
+#include "render/load.h"
 #include "render/sheet.h"
 
 static const uint32_t k_red_shift = 16U;
@@ -47,47 +49,7 @@ static OT_MUST_USE ot_err sheet_path(
 	const core_str animation = manifest->animation[key.animation].name;
 	const int written = SDL_snprintf(error->path, sizeof error->path, "%s.%.*s.%.*s.%.*s%s", stem, (int)variant.len,
 		variant.ptr, (int)layer.len, layer.ptr, (int)animation.len, animation.ptr, suffix);
-	return written < (int)sizeof error->path ? OT_OK : OT_ERR_ARGS;
-}
-
-static bool draws_layer(const ren_manifest *manifest, int32_t variant, int32_t layer)
-{
-	for (int32_t s = 0; s < manifest->sheet_count; s++) {
-		if (manifest->sheet[s].variant == variant && manifest->sheet[s].layer == layer) {
-			return true;
-		}
-	}
-	return false;
-}
-
-static bool has_mount(const ren_grid *grid, core_str name)
-{
-	for (int32_t i = 0; i < grid->point_count; i++) {
-		if (grid->point[i].kind == REN_POINT_MOUNT && core_str_same(grid->point[i].name, name)) {
-			return true;
-		}
-	}
-	return false;
-}
-
-static OT_MUST_USE ot_err check_grid(const ren_item *item, int32_t s)
-{
-	const ren_manifest *manifest = &item->manifest;
-	const ren_sheet_key key = manifest->sheet[s];
-	const ren_grid *grid = &item->sheet[s].grid;
-	if (grid->frames != manifest->animation[key.animation].frames) {
-		return OT_ERR_SHEET_FRAMES;
-	}
-	if (grid->directions != item->sheet[0].grid.directions) {
-		return OT_ERR_SHEET_DIRECTIONS;
-	}
-	for (int32_t child = 0; child < manifest->layer_count; child++) {
-		const ren_layer *layer = &manifest->layer[child];
-		if (layer->parent == key.layer && draws_layer(manifest, key.variant, child) && !has_mount(grid, layer->mount)) {
-			return OT_ERR_SHEET_MOUNT;
-		}
-	}
-	return OT_OK;
+	return written < (int)sizeof error->path ? OT_OK : OT_ERR_FILE_READ;
 }
 
 static OT_MUST_USE ot_err load_grid(ren_item *item, int32_t s, const char *stem, ren_load_error *error)
@@ -96,12 +58,18 @@ static OT_MUST_USE ot_err load_grid(ren_item *item, int32_t s, const char *stem,
 	int32_t len = 0;
 	ot_err err = sheet_path(&item->manifest, s, stem, ".sheet", error);
 	err = err == OT_OK ? read_text(error->path, &sheet->text, &len) : err;
-	err = err == OT_OK ? ren_grid_parse(sheet->text, len, &sheet->grid, &error->line) : err;
-	if (err != OT_OK) {
-		return err;
+	return err == OT_OK ? ren_grid_parse(sheet->text, len, &item->grid[s], &error->line) : err;
+}
+
+static OT_MUST_USE ot_err check_item(const ren_item *item, const char *stem, ren_load_error *error)
+{
+	int32_t s = 0;
+	const ot_err err = ren_item_check(&item->manifest, item->grid, &s);
+	if (err == OT_OK) {
+		return OT_OK;
 	}
-	error->line = 0;
-	return check_grid(item, s);
+	const ot_err path_err = sheet_path(&item->manifest, s, stem, ".sheet", error);
+	return path_err == OT_OK ? err : path_err;
 }
 
 static bool has_palette(const SDL_Palette *colors, const core_palette *palette)
@@ -153,13 +121,22 @@ static OT_MUST_USE ot_err read_image(const char *path, SDL_Surface **surface, in
 	if (png == NULL) {
 		return OT_ERR_FILE_READ;
 	}
-	const ot_err err = ren_png_check(png, size, plte_colors);
-	*surface = err == OT_OK ? SDL_LoadPNG_IO(SDL_IOFromConstMem(png, size), true) : NULL;
+	ot_err err = ren_png_check(png, size, plte_colors);
+	SDL_IOStream *stream = err == OT_OK ? SDL_IOFromConstMem(png, size) : NULL;
+	err = err == OT_OK && stream == NULL ? OT_ERR_PLATFORM : err;
+	*surface = err == OT_OK ? SDL_LoadPNG_IO(stream, true) : NULL;
+	err = err == OT_OK && *surface == NULL ? OT_ERR_SHEET_PNG_FORMAT : err;
 	SDL_free(png);
-	if (err != OT_OK) {
-		return err;
+	return err;
+}
+
+static bool set_ramp(SDL_Palette *colors, int32_t first, const uint32_t *rgb)
+{
+	SDL_Color shades[CORE_PALETTE_SHADES];
+	for (int32_t s = 0; s < CORE_PALETTE_SHADES; s++) {
+		shades[s] = sdl_color(rgb[s], first + s);
 	}
-	return *surface == NULL ? OT_ERR_SHEET_PNG_FORMAT : OT_OK;
+	return SDL_SetPaletteColors(colors, shades, first, CORE_PALETTE_SHADES);
 }
 
 static OT_MUST_USE ot_err paint_factions(SDL_Renderer *renderer, const core_palette *palette, ren_sheet *sheet)
@@ -167,19 +144,17 @@ static OT_MUST_USE ot_err paint_factions(SDL_Renderer *renderer, const core_pale
 	SDL_Palette *colors = SDL_GetSurfacePalette(sheet->surface);
 	const int32_t first = CORE_PALETTE_FIRST_RAMP_COLOR + (CORE_PALETTE_SHADES * palette->faction_ramp);
 	for (int32_t f = 0; f < palette->faction_count; f++) {
-		SDL_Color shades[CORE_PALETTE_SHADES];
-		for (int32_t s = 0; s < CORE_PALETTE_SHADES; s++) {
-			shades[s] = sdl_color(palette->faction_shade[f][s], first + s);
-		}
-		if (!SDL_SetPaletteColors(colors, shades, first, CORE_PALETTE_SHADES)) {
+		if (!set_ramp(colors, first, palette->faction_shade[f])) {
 			return OT_ERR_PLATFORM;
 		}
-		sheet->texture[f] = SDL_CreateTextureFromSurface(renderer, sheet->surface);
-		if (sheet->texture[f] == NULL || !SDL_SetTextureScaleMode(sheet->texture[f], SDL_SCALEMODE_NEAREST)) {
+		SDL_Texture *texture = SDL_CreateTextureFromSurface(renderer, sheet->surface);
+		sheet->texture[f] = texture;
+		if (texture == NULL || !SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST) ||
+			!SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND)) {
 			return OT_ERR_PLATFORM;
 		}
 	}
-	return OT_OK;
+	return set_ramp(colors, first, &palette->color[first]) ? OT_OK : OT_ERR_PLATFORM;
 }
 
 static OT_MUST_USE ot_err load_image(SDL_Renderer *renderer, const core_palette *palette, ren_item *item, int32_t s,
@@ -189,7 +164,7 @@ static OT_MUST_USE ot_err load_image(SDL_Renderer *renderer, const core_palette 
 	int32_t plte_colors = 0;
 	ot_err err = sheet_path(&item->manifest, s, stem, ".png", error);
 	err = err == OT_OK ? read_image(error->path, &sheet->surface, &plte_colors) : err;
-	err = err == OT_OK ? check_image(sheet->surface, &sheet->grid, palette, plte_colors) : err;
+	err = err == OT_OK ? check_image(sheet->surface, &item->grid[s], palette, plte_colors) : err;
 	return err == OT_OK ? paint_factions(renderer, palette, sheet) : err;
 }
 
@@ -200,7 +175,7 @@ static OT_MUST_USE ot_err load_files(SDL_Renderer *renderer, const core_palette 
 	const int stem_len = SDL_snprintf(stem, sizeof stem, "%s/%s", dir, name);
 	const int item_len = SDL_snprintf(error->path, sizeof error->path, "%s.item", stem);
 	if (stem_len >= (int)sizeof stem || item_len >= (int)sizeof error->path) {
-		return OT_ERR_ARGS;
+		return OT_ERR_FILE_READ;
 	}
 	int32_t len = 0;
 	ot_err err = read_text(error->path, &item->text, &len);
@@ -208,6 +183,7 @@ static OT_MUST_USE ot_err load_files(SDL_Renderer *renderer, const core_palette 
 	for (int32_t s = 0; err == OT_OK && s < item->manifest.sheet_count; s++) {
 		err = load_grid(item, s, stem, error);
 	}
+	err = err == OT_OK ? check_item(item, stem, error) : err;
 	for (int32_t s = 0; err == OT_OK && s < item->manifest.sheet_count; s++) {
 		err = load_image(renderer, palette, item, s, stem, error);
 	}

@@ -406,3 +406,54 @@ ot_err ren_manifest_parse(const char *text, int32_t len, ren_manifest *out, int3
 	*out = manifest;
 	return OT_OK;
 }
+
+static bool draws_layer(const ren_manifest *manifest, int32_t variant, int32_t layer)
+{
+	for (int32_t s = 0; s < manifest->sheet_count; s++) {
+		if (manifest->sheet[s].variant == variant && manifest->sheet[s].layer == layer) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool has_mount(const ren_grid *grid, core_str name)
+{
+	for (int32_t i = 0; i < grid->point_count; i++) {
+		if (grid->point[i].kind == REN_POINT_MOUNT && core_str_same(grid->point[i].name, name)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static OT_MUST_USE ot_err check_sheet(const ren_manifest *manifest, const ren_grid *grid, int32_t s)
+{
+	const ren_sheet_key key = manifest->sheet[s];
+	if (grid[s].frames != manifest->animation[key.animation].frames) {
+		return OT_ERR_SHEET_FRAMES;
+	}
+	if (grid[s].directions != grid[0].directions) {
+		return OT_ERR_SHEET_DIRECTIONS;
+	}
+	for (int32_t child = 0; child < manifest->layer_count; child++) {
+		const ren_layer *layer = &manifest->layer[child];
+		if (layer->parent == key.layer && draws_layer(manifest, key.variant, child) &&
+			!has_mount(&grid[s], layer->mount)) {
+			return OT_ERR_SHEET_MOUNT;
+		}
+	}
+	return OT_OK;
+}
+
+ot_err ren_item_check(const ren_manifest *manifest, const ren_grid *grid, int32_t *sheet)
+{
+	for (int32_t s = 0; s < manifest->sheet_count; s++) {
+		const ot_err err = check_sheet(manifest, grid, s);
+		if (err != OT_OK) {
+			*sheet = s;
+			return err;
+		}
+	}
+	return OT_OK;
+}
