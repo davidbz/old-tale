@@ -419,7 +419,7 @@ static int test_counts_a_list(void)
 static int test_a_list_count_stops_at_the_limit(void)
 {
 	int32_t count = UNTOUCHED;
-	OT_EXPECT_EQ_I64(core_tbl_list_count(str(MAX_ITEMS " a"), &count), OT_ERR_TBL_RANGE);
+	OT_EXPECT_EQ_I64(core_tbl_list_count(str(MAX_ITEMS " a"), &count), OT_ERR_TBL_VALUE);
 	OT_EXPECT_EQ_I64(count, UNTOUCHED);
 	return 0;
 }

@@ -407,7 +407,7 @@ ot_err core_tbl_list_count(core_str value, int32_t *out)
 		count += value.ptr[i] == ' ' ? 1 : 0;
 	}
 	if (count > CORE_TBL_MAX_ITEMS) {
-		return OT_ERR_TBL_RANGE;
+		return OT_ERR_TBL_VALUE;
 	}
 	*out = count;
 	return OT_OK;

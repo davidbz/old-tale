@@ -61,7 +61,7 @@ OT_MUST_USE ot_err core_tbl_colors(core_str value, uint32_t *out, int32_t count)
 /* Exactly count names, separated by single spaces. */
 OT_MUST_USE ot_err core_tbl_names(core_str value, core_str *out, int32_t count);
 /* The number of values in a list whose length the file sets: one more than its
- * spaces, and OT_ERR_TBL_RANGE above CORE_TBL_MAX_ITEMS. */
+ * spaces, and OT_ERR_TBL_VALUE above CORE_TBL_MAX_ITEMS. */
 OT_MUST_USE ot_err core_tbl_list_count(core_str value, int32_t *out);
 
 #endif
