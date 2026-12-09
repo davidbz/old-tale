@@ -94,6 +94,13 @@ target_compile_definitions(test_tracer_golden PRIVATE
   OT_OUT_DIR="${CMAKE_CURRENT_BINARY_DIR}"
 )
 
+ot_add_test(test_determinism determinism/test_determinism.c)
+target_link_libraries(test_determinism PRIVATE ot_sim SDL3::SDL3)
+target_compile_definitions(test_determinism PRIVATE
+  OT_DETERMINISM_DIR="${CMAKE_CURRENT_SOURCE_DIR}/determinism"
+  OT_DETERMINISM_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden/determinism"
+)
+
 add_test(NAME tracer_cli_prints_its_usage
   COMMAND ${CMAKE_COMMAND}
     -DEXE=$<TARGET_FILE:old-tale-spritetracer>

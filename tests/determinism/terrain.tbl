@@ -1,0 +1,19 @@
+[terrain grass]
+foot = 4
+wheeled = 4
+tracked = 4
+
+[terrain mud]
+foot = 6
+wheeled = 12
+tracked = 8
+
+[terrain road]
+foot = 3
+wheeled = 2
+tracked = 3
+
+[terrain water]
+foot = 0
+wheeled = 0
+tracked = 0
