@@ -136,6 +136,17 @@ sim_entity sim_entity_by_serial(const sim_state *state, uint32_t serial)
 	return SIM_NO_ENTITY;
 }
 
+static uint8_t cheapest_passable(const uint8_t *cost, int32_t tiles)
+{
+	uint8_t cheapest = SIM_IMPASSABLE;
+	for (int32_t i = 0; i < tiles; i++) {
+		if (cost[i] != SIM_IMPASSABLE && (cheapest == SIM_IMPASSABLE || cost[i] < cheapest)) {
+			cheapest = cost[i];
+		}
+	}
+	return cheapest;
+}
+
 static void load_map(sim_state *state, const sim_map *map, const sim_terrain *terrain)
 {
 	assert(map->width >= 1 && map->width <= SIM_MAX_MAP_SIDE && map->height >= 1 && map->height <= SIM_MAX_MAP_SIDE);
@@ -149,6 +160,9 @@ static void load_map(sim_state *state, const sim_map *map, const sim_terrain *te
 		for (int32_t m = 0; m < SIM_MOVEMENT_COUNT; m++) {
 			state->cost[m][i] = terrain->cost[m][kind];
 		}
+	}
+	for (int32_t m = 0; m < SIM_MOVEMENT_COUNT; m++) {
+		state->min_cost[m] = cheapest_passable(state->cost[m], tiles);
 	}
 }
 
@@ -320,6 +334,7 @@ static uint64_t hash_world(uint64_t hash, const sim_state *state)
 	for (int32_t m = 0; m < SIM_MOVEMENT_COUNT; m++) {
 		hash = hash_bytes(hash, state->cost[m], tiles);
 	}
+	hash = hash_bytes(hash, state->min_cost, sizeof state->min_cost);
 	hash = hash_le(hash, state->unit_type_count, sizeof state->unit_type_count);
 	for (uint32_t i = 0; i < SIM_MAX_UNIT_TYPES; i++) {
 		const sim_unit_type *type = &state->unit_type[i];
