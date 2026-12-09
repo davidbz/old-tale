@@ -20,6 +20,9 @@ static bool event_from_sdl(const SDL_Event *sdl, plat_event *out)
 		*out = (plat_event){ .kind = PLAT_EVENT_EXPOSED };
 		return true;
 	case SDL_EVENT_KEY_DOWN:
+		if (sdl->key.repeat) {
+			return false;
+		}
 		*out = (plat_event){ .kind = PLAT_EVENT_KEY_DOWN, .key = sdl->key.key };
 		return true;
 	case SDL_EVENT_MOUSE_MOTION:

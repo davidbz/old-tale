@@ -14,6 +14,9 @@ target_link_libraries(test_plat_args PRIVATE ot_platform_args)
 ot_add_test(test_plat_clock unit/test_plat_clock.c)
 target_link_libraries(test_plat_clock PRIVATE ot_platform_clock)
 
+ot_add_test(test_plat_input_sdl unit/test_plat_input_sdl.c)
+target_link_libraries(test_plat_input_sdl PRIVATE ot_platform_input)
+
 ot_add_test(test_core_tbl unit/test_core_tbl.c)
 target_link_libraries(test_core_tbl PRIVATE ot_core)
 
