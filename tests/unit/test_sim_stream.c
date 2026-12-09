@@ -20,6 +20,9 @@ enum {
 	MOVE_TICK = 40,
 	STOP_FIELDS = 3,
 	BASE_PLAYERS = 2,
+	EDGE_COMMANDS = 2,
+	LAST_INDEX = SIM_MAX_ENTITIES - 1,
+	LAST_GENERATION = UINT16_MAX,
 	HEADER_LINE = 1,
 	VERSION_LINE = 2,
 	GAME_LINE = 3,
@@ -139,6 +142,7 @@ static const sim_command k_base_commands[BASE_COMMANDS] = {
 };
 static const uint64_t k_base_tables = 0x1ef4f2618dcff100ULL;
 static const uint64_t k_base_seed = 0x2aU;
+static const uint64_t k_edge_seed = 0xfedcba9876543210ULL;
 static const sim_stream_tick k_base_ticks[BASE_TICKS] = { { 0, 0, 2 }, { MOVE_TICK, 2, 2 }, { MOVE_TICK + 1, 4, 1 } };
 
 static bool is_base_header(const sim_stream_header *h)
@@ -416,6 +420,100 @@ static int test_a_command_holds_up_to_its_handle_limit(void)
 	return 0;
 }
 
+static int test_the_writer_writes_a_read_stream_back_byte_for_byte(void)
+{
+	static ot_stream_store s;
+	static text_buf t;
+	static char written[TEXT_SIZE];
+	ot_stream_store_init(&s);
+	build(&t, 0, NULL, "");
+	int32_t line = UNTOUCHED_LINE;
+	OT_EXPECT_EQ_I64(parse(&s, &t, &line), OT_OK);
+	int32_t len = 0;
+	OT_EXPECT_EQ_I64(sim_stream_write(&s.stream, &k_ot_stream_units, written, TEXT_SIZE, &len), OT_OK);
+	OT_EXPECT_EQ_I64(len, t.len);
+	OT_EXPECT(memcmp(written, t.bytes, (size_t)len) == 0);
+	return 0;
+}
+
+static void edge_stream(sim_stream *stream, sim_command *commands)
+{
+	static sim_stream_tick ticks[] = { { 0, 0, 1 }, { UINT32_MAX, 1, 1 } };
+	commands[0] = (sim_command){
+		.player = SIM_MAX_PLAYERS - 1,
+		.kind = SIM_CMD_SPAWN,
+		.unit_type = 1,
+		.target_x = OT_STREAM_MAP_WIDTH - 1,
+		.target_y = OT_STREAM_MAP_HEIGHT - 1,
+	};
+	commands[1] = (sim_command){ .kind = SIM_CMD_MOVE, .entity_count = SIM_COMMAND_MAX_ENTITIES };
+	for (uint32_t i = 0; i < SIM_COMMAND_MAX_ENTITIES; i++) {
+		commands[1].entities[i] = sim_entity_make(LAST_INDEX - i, (uint16_t)(LAST_GENERATION - i));
+	}
+	*stream = (sim_stream){
+		.header = {
+			.game = OT_STR("0.2.0-dev"),
+			.tables = sim_tables_hash(&k_ot_stream_terrain, &k_ot_stream_units),
+			.map = OT_STR("a"),
+			.seed = k_edge_seed,
+			.player_count = SIM_MAX_PLAYERS,
+			.cheats = false,
+			.start = OT_STR("1970-01-01T00:00:00.000Z"),
+		},
+		.ticks = ticks,
+		.tick_count = (int32_t)OT_TEST_COUNT(ticks),
+		.commands = commands,
+		.command_count = EDGE_COMMANDS,
+	};
+}
+
+static int write_text(const sim_stream *stream, text_buf *out)
+{
+	OT_EXPECT_EQ_I64(sim_stream_write(stream, &k_ot_stream_units, out->bytes, TEXT_SIZE, &out->len), OT_OK);
+	return 0;
+}
+
+/* Writes stream to first, reads first into s, and writes what it read to second. */
+static int write_read_write(const sim_stream *stream, ot_stream_store *s, text_buf *first, text_buf *second)
+{
+	OT_EXPECT_EQ_I64(write_text(stream, first), 0);
+	ot_stream_store_init(s);
+	int32_t line = UNTOUCHED_LINE;
+	OT_EXPECT_EQ_I64(parse(s, first, &line), OT_OK);
+	return write_text(&s->stream, second);
+}
+
+static int test_a_written_stream_reads_back_the_same_and_writes_the_same_bytes(void)
+{
+	static ot_stream_store s;
+	static sim_command commands[EDGE_COMMANDS];
+	static text_buf first;
+	static text_buf second;
+	sim_stream edge;
+	edge_stream(&edge, commands);
+	OT_EXPECT_EQ_I64(write_read_write(&edge, &s, &first, &second), 0);
+	OT_EXPECT(ot_same_stream(&s.stream, &edge));
+	OT_EXPECT_EQ_I64(second.len, first.len);
+	OT_EXPECT(memcmp(first.bytes, second.bytes, (size_t)first.len) == 0);
+	return 0;
+}
+
+static int test_a_short_buffer_is_out_of_memory_and_gets_the_length_it_needs(void)
+{
+	static sim_command commands[EDGE_COMMANDS];
+	static text_buf t;
+	sim_stream edge;
+	edge_stream(&edge, commands);
+	int32_t needed = 0;
+	OT_EXPECT_EQ_I64(sim_stream_write(&edge, &k_ot_stream_units, NULL, 0, &needed), OT_ERR_NO_MEMORY);
+	int32_t len = 0;
+	OT_EXPECT_EQ_I64(sim_stream_write(&edge, &k_ot_stream_units, t.bytes, needed - 1, &len), OT_ERR_NO_MEMORY);
+	OT_EXPECT_EQ_I64(len, needed);
+	OT_EXPECT_EQ_I64(sim_stream_write(&edge, &k_ot_stream_units, t.bytes, needed, &len), OT_OK);
+	OT_EXPECT_EQ_I64(len, needed);
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_a_header_reads_alone),
 	OT_TEST_CASE(test_a_stream_reads_to_its_header_and_commands),
@@ -426,6 +524,9 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_a_full_caller_array_fails_at_the_tick_or_command_that_misses_it),
 	OT_TEST_CASE(test_a_tick_holds_up_to_its_command_limit),
 	OT_TEST_CASE(test_a_command_holds_up_to_its_handle_limit),
+	OT_TEST_CASE(test_the_writer_writes_a_read_stream_back_byte_for_byte),
+	OT_TEST_CASE(test_a_written_stream_reads_back_the_same_and_writes_the_same_bytes),
+	OT_TEST_CASE(test_a_short_buffer_is_out_of_memory_and_gets_the_length_it_needs),
 };
 
 int main(void)

@@ -196,7 +196,7 @@ The master palette is index 0, `000000`, then the 8 shades of each ramp in the o
 
 ## Command stream: `NAME.cmds`
 
-The commands of a match, tick by tick, behind a header that says what they were recorded on. The game writes one for every E2E run, M9's replays extend it, and `tests/determinism/` replays one in CI. `sim_stream_parse` in `src/sim/stream.c` reads it. `sim_stream_header_parse` reads the header alone, so a caller can load the map and tables it names first.
+The commands of a match, tick by tick, behind a header that says what they were recorded on. The game writes one for every E2E run, M9's replays extend it, and `tests/determinism/` replays one in CI. `sim_stream_parse` in `src/sim/stream.c` reads it, and `sim_stream_write` writes it. `sim_stream_header_parse` reads the header alone, so a caller can load the map and tables it names first. What the writer writes reads back to the same stream, and writing that stream again gives the same bytes.
 
 ```
 [stream]

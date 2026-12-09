@@ -68,6 +68,7 @@ static const header_field k_header_fields[HEADER_KEYS] = {
 static const char k_header_kind[] = "stream";
 static const char k_tick_kind[] = "tick";
 static const char k_hex_digits[] = "0123456789abcdef";
+static const uint64_t k_hex_digit_mask = 0xFU;
 /* Each run of digits is a zero-padded number, so it compares as text with the same run of the bounds. */
 static const char k_time_min[] = "0000-01-01T00:00:00.000Z";
 static const char k_time_max[] = "9999-12-31T23:59:59.999Z";
@@ -99,6 +100,7 @@ typedef struct text_out {
 typedef struct command_field {
 	const char *name;
 	ot_err (*read)(const reader *r, core_str value, sim_command *out);
+	void (*write)(text_out *t, const sim_units *units, const sim_command *command);
 } command_field;
 
 static void put_char(text_out *t, char c)
@@ -134,6 +136,13 @@ static void put_decimal(text_out *t, uint64_t value)
 	while (count > 0) {
 		count--;
 		put_char(t, digits[count]);
+	}
+}
+
+static void put_hex64(text_out *t, uint64_t value)
+{
+	for (int32_t digit = HEX64_DIGITS - 1; digit >= 0; digit--) {
+		put_char(t, k_hex_digits[(value >> (uint32_t)(digit * HEX_DIGIT_BITS)) & k_hex_digit_mask]);
 	}
 }
 
@@ -363,11 +372,51 @@ static OT_MUST_USE ot_err read_target(const reader *r, core_str value, sim_comma
 	return OT_OK;
 }
 
-static const command_field k_player = { "player", read_player };
-static const command_field k_kind = { "kind", read_kind };
-static const command_field k_unit = { "unit", read_unit };
-static const command_field k_units = { "units", read_units };
-static const command_field k_target = { "target", read_target };
+static void write_player(text_out *t, const sim_units *units, const sim_command *command)
+{
+	(void)units;
+	put_decimal(t, command->player);
+}
+
+static void write_kind(text_out *t, const sim_units *units, const sim_command *command)
+{
+	(void)units;
+	put_text(t, k_kind_names[command->kind]);
+}
+
+static void write_unit(text_out *t, const sim_units *units, const sim_command *command)
+{
+	assert(command->unit_type < units->count);
+	put_str(t, units->name[command->unit_type]);
+}
+
+static void write_units(text_out *t, const sim_units *units, const sim_command *command)
+{
+	(void)units;
+	assert(command->entity_count >= 1 && command->entity_count <= SIM_COMMAND_MAX_ENTITIES);
+	for (uint32_t i = 0; i < command->entity_count; i++) {
+		if (i > 0) {
+			put_char(t, ' ');
+		}
+		put_decimal(t, sim_entity_index(command->entities[i]));
+		put_char(t, ':');
+		put_decimal(t, sim_entity_generation(command->entities[i]));
+	}
+}
+
+static void write_target(text_out *t, const sim_units *units, const sim_command *command)
+{
+	(void)units;
+	put_decimal(t, command->target_x);
+	put_char(t, ' ');
+	put_decimal(t, command->target_y);
+}
+
+static const command_field k_player = { "player", read_player, write_player };
+static const command_field k_kind = { "kind", read_kind, write_kind };
+static const command_field k_unit = { "unit", read_unit, write_unit };
+static const command_field k_units = { "units", read_units, write_units };
+static const command_field k_target = { "target", read_target, write_target };
 
 static const command_field *const k_command_head[] = { &k_player, &k_kind };
 static const command_field *const k_kind_fields[SIM_CMD_COUNT][KIND_FIELDS] = {
@@ -588,5 +637,93 @@ ot_err sim_stream_parse(const char *text, int32_t len, const sim_map *map, const
 		return err;
 	}
 	out->header = r.header;
+	return OT_OK;
+}
+
+static void write_header_value(text_out *t, const header_field *field, const sim_stream_header *header)
+{
+	const void *slot = (const char *)header + field->offset;
+	switch (field->type) {
+	case HEADER_VERSION:
+		put_decimal(t, SIM_STREAM_VERSION);
+		return;
+	case HEADER_TEXT:
+	case HEADER_NAME:
+	case HEADER_TIME:
+		put_str(t, *(const core_str *)slot);
+		return;
+	case HEADER_HEX64:
+		put_hex64(t, *(const uint64_t *)slot);
+		return;
+	case HEADER_PLAYERS:
+		put_decimal(t, *(const uint8_t *)slot);
+		return;
+	case HEADER_FLAG:
+		put_decimal(t, *(const bool *)slot ? 1U : 0U);
+		return;
+	}
+}
+
+static void write_header(text_out *t, const sim_stream_header *header)
+{
+	put_char(t, '[');
+	put_text(t, k_header_kind);
+	put_text(t, "]\n");
+	for (int32_t i = 0; i < HEADER_KEYS; i++) {
+		put_text(t, k_header_fields[i].key);
+		put_text(t, CORE_TBL_FIELD_SEPARATOR);
+		write_header_value(t, &k_header_fields[i], header);
+		put_char(t, '\n');
+	}
+}
+
+static void write_command_field(
+	text_out *t, const sim_units *units, uint32_t index, const command_field *field, const sim_command *command)
+{
+	put_command_key(t, index, field->name);
+	put_text(t, CORE_TBL_FIELD_SEPARATOR);
+	field->write(t, units, command);
+	put_char(t, '\n');
+}
+
+static void write_command(text_out *t, const sim_units *units, uint32_t index, const sim_command *command)
+{
+	assert(command->kind < SIM_CMD_COUNT);
+	for (int32_t i = 0; i < COUNT(k_command_head); i++) {
+		write_command_field(t, units, index, k_command_head[i], command);
+	}
+	const command_field *const *rest = k_kind_fields[command->kind];
+	for (int32_t i = 0; i < KIND_FIELDS && rest[i] != NULL; i++) {
+		write_command_field(t, units, index, rest[i], command);
+	}
+}
+
+static void write_tick(text_out *t, const sim_stream *stream, const sim_units *units, const sim_stream_tick *tick)
+{
+	assert(tick->count >= 1 && tick->count <= SIM_MAX_COMMANDS);
+	assert(tick->first + tick->count <= (uint32_t)stream->command_count);
+	put_text(t, "\n[");
+	put_text(t, k_tick_kind);
+	put_char(t, ' ');
+	put_decimal(t, tick->tick);
+	put_text(t, "]\n");
+	for (uint32_t i = 0; i < tick->count; i++) {
+		write_command(t, units, i, &stream->commands[tick->first + i]);
+	}
+}
+
+ot_err sim_stream_write(const sim_stream *stream, const sim_units *units, char *buf, int32_t cap, int32_t *len)
+{
+	assert(cap >= 0 && (buf != NULL || cap == 0));
+	text_out t = { buf, cap, 0 };
+	write_header(&t, &stream->header);
+	for (int32_t i = 0; i < stream->tick_count; i++) {
+		assert(i == 0 || stream->ticks[i - 1].tick < stream->ticks[i].tick);
+		write_tick(&t, stream, units, &stream->ticks[i]);
+	}
+	*len = t.len;
+	if (t.len > cap) {
+		return OT_ERR_NO_MEMORY;
+	}
 	return OT_OK;
 }

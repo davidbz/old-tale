@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "core/ot_err.h"
+#include "core/str.h"
 #include "core/tbl.h"
 #include "sim/sim.h"
 
@@ -77,6 +78,27 @@ static inline bool ot_same_command(const sim_command *a, const sim_command *b)
 		a->entity_count == b->entity_count && a->target_x == b->target_x && a->target_y == b->target_y);
 	for (uint32_t i = 0; same && i < a->entity_count; i++) {
 		same = (bool)(a->entities[i].bits == b->entities[i].bits);
+	}
+	return same;
+}
+
+static inline bool ot_same_header(const sim_stream_header *a, const sim_stream_header *b)
+{
+	return (bool)(core_str_same(a->game, b->game) && a->tables == b->tables && core_str_same(a->map, b->map) &&
+		a->seed == b->seed && a->player_count == b->player_count && a->cheats == b->cheats &&
+		core_str_same(a->start, b->start));
+}
+
+static inline bool ot_same_stream(const sim_stream *a, const sim_stream *b)
+{
+	bool same = (bool)(ot_same_header(&a->header, &b->header) && a->tick_count == b->tick_count &&
+		a->command_count == b->command_count);
+	for (int32_t i = 0; same && i < a->tick_count; i++) {
+		same = (bool)(a->ticks[i].tick == b->ticks[i].tick && a->ticks[i].first == b->ticks[i].first &&
+			a->ticks[i].count == b->ticks[i].count);
+	}
+	for (int32_t i = 0; same && i < a->command_count; i++) {
+		same = ot_same_command(&a->commands[i], &b->commands[i]);
 	}
 	return same;
 }

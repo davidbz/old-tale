@@ -12,6 +12,8 @@ enum {
 	CORE_TBL_MAX_ITEMS = 32,
 };
 
+#define CORE_TBL_FIELD_SEPARATOR " = "
+
 typedef struct core_tbl_section {
 	core_str kind;
 	core_str name;
