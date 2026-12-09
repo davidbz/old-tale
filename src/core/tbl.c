@@ -384,3 +384,31 @@ ot_err core_tbl_ints(core_str value, int64_t *out, int32_t count)
 	memcpy(out, parsed, sizeof(parsed[0]) * (size_t)count);
 	return OT_OK;
 }
+
+ot_err core_tbl_names(core_str value, core_str *out, int32_t count)
+{
+	assert(count > 0 && count <= CORE_TBL_MAX_ITEMS);
+	core_str items[CORE_TBL_MAX_ITEMS];
+	ot_err err = split_items(value, items, count);
+	for (int32_t i = 0; err == OT_OK && i < count; i++) {
+		err = core_tbl_check_name(items[i]);
+	}
+	if (err != OT_OK) {
+		return err;
+	}
+	memcpy(out, items, sizeof(items[0]) * (size_t)count);
+	return OT_OK;
+}
+
+ot_err core_tbl_list_count(core_str value, int32_t *out)
+{
+	int32_t count = 1;
+	for (int32_t i = 0; i < value.len; i++) {
+		count += value.ptr[i] == ' ' ? 1 : 0;
+	}
+	if (count > CORE_TBL_MAX_ITEMS) {
+		return OT_ERR_TBL_RANGE;
+	}
+	*out = count;
+	return OT_OK;
+}
