@@ -321,6 +321,36 @@ static int test_rejects_a_ninth_layer(void)
 	return 0;
 }
 
+#define PNG_SIGNATURE 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'
+#define PNG_IHDR(type) 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 0, 4, 0, 0, 0, 3, 8, type, 0, 0, 0, 1, 2, 3, 4
+#define PNG_TEXT 0, 0, 0, 0, 't', 'E', 'X', 't', 0, 0, 0, 0
+#define PNG_PLTE 0, 0, 0, 6, 'P', 'L', 'T', 'E'
+
+enum {
+	IHDR_INDEXED = 3,
+	IHDR_RGBA = 6,
+	PNG_COLORS = 2,
+};
+
+static int test_reads_the_palette_size_from_the_chunks(void)
+{
+	static const uint8_t k_png[] = { PNG_SIGNATURE, PNG_IHDR(IHDR_INDEXED), PNG_TEXT, PNG_PLTE };
+	int32_t colors = 0;
+	OT_EXPECT_EQ_I64(ren_png_palette_size(k_png, sizeof k_png, &colors), OT_OK);
+	OT_EXPECT_EQ_I64(colors, PNG_COLORS);
+	OT_EXPECT_EQ_I64(ren_png_palette_size(k_png, sizeof k_png - 1, &colors), OT_ERR_SHEET_PNG_PALETTE);
+	OT_EXPECT_EQ_I64(ren_png_palette_size(k_png + 1, sizeof k_png - 1, &colors), OT_ERR_SHEET_PNG_FORMAT);
+	return 0;
+}
+
+static int test_a_png_header_must_be_8_bit_indexed(void)
+{
+	static const uint8_t k_png[] = { PNG_SIGNATURE, PNG_IHDR(IHDR_RGBA), PNG_PLTE };
+	int32_t colors = 0;
+	OT_EXPECT_EQ_I64(ren_png_palette_size(k_png, sizeof k_png, &colors), OT_ERR_SHEET_PNG_FORMAT);
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_reads_a_tracer_sheet_in_32_directions),
 	OT_TEST_CASE(test_reads_a_terrain_tile_in_one_direction),
@@ -332,6 +362,8 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_reads_each_animation_s_frame_times),
 	OT_TEST_CASE(test_each_bad_item_names_its_error_and_line),
 	OT_TEST_CASE(test_rejects_a_ninth_layer),
+	OT_TEST_CASE(test_reads_the_palette_size_from_the_chunks),
+	OT_TEST_CASE(test_a_png_header_must_be_8_bit_indexed),
 };
 
 int main(void)

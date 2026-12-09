@@ -20,12 +20,18 @@ enum {
  * color[CORE_PALETTE_FIRST_RAMP_COLOR + CORE_PALETTE_SHADES × r + s], with the
  * ramps in file order and each one's shades from dark to light, so color_count
  * is CORE_PALETTE_FIRST_RAMP_COLOR + CORE_PALETTE_SHADES × ramp_count. Every
- * color is unique. */
+ * color is unique. The ramp faction_ramp holds the shades of the faction its
+ * file names, and a sprite repaints in faction f by taking faction_shade[f]
+ * for that ramp's shades instead, in file order. */
 typedef struct core_palette {
 	int32_t ramp_count;
 	core_str ramp_name[CORE_PALETTE_MAX_RAMPS];
 	int32_t color_count;
 	uint32_t color[CORE_PALETTE_MAX_COLORS];
+	int32_t faction_ramp;
+	int32_t faction_count;
+	core_str faction_name[CORE_PALETTE_MAX_FACTIONS];
+	uint32_t faction_shade[CORE_PALETTE_MAX_FACTIONS][CORE_PALETTE_SHADES];
 } core_palette;
 
 /* Reads the palette file (docs/asset-formats.md). Ramp names are views into

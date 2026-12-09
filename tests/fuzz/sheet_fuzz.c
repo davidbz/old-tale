@@ -15,10 +15,12 @@ enum {
 	SENTINEL_LINE = -7,
 	UNTOUCHED_BYTE = 0xa5,
 	ONE_DIRECTION = 1,
+	MAX_PNG_COLORS = 256,
 };
 
 static const char k_table_errors[] = "OT_ERR_TBL_";
 static const char k_sheet_errors[] = "OT_ERR_SHEET_";
+static const char k_png_errors[] = "OT_ERR_SHEET_PNG_";
 
 static void fail(const char *check, ot_err err)
 {
@@ -169,6 +171,21 @@ static void fuzz_manifest(const uint8_t *data, size_t size)
 	check_manifest(&manifest);
 }
 
+static void fuzz_png(const uint8_t *data, size_t size)
+{
+	int32_t colors = SENTINEL_LINE;
+	const ot_err err = ren_png_palette_size(data, size, &colors);
+	if (err != OT_OK && !starts_with(ot_err_str(err), k_png_errors)) {
+		fail("the PNG reader returns only PNG errors", err);
+	}
+	if (err != OT_OK && colors != SENTINEL_LINE) {
+		fail("an error leaves the color count untouched", err);
+	}
+	if (err == OT_OK && (colors < 1 || colors > MAX_PNG_COLORS)) {
+		fail("a PNG palette has 1 to 256 colors", err);
+	}
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
 	if (size > INT32_MAX) {
@@ -176,5 +193,6 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	}
 	fuzz_grid(data, size);
 	fuzz_manifest(data, size);
+	fuzz_png(data, size);
 	return 0;
 }

@@ -102,6 +102,8 @@ static const named_err k_names[] = {
 	{ OT_ERR_SHEET_LAYER, "OT_ERR_SHEET_LAYER" },
 	{ OT_ERR_SHEET_ANIMATION, "OT_ERR_SHEET_ANIMATION" },
 	{ OT_ERR_SHEET_VARIANT, "OT_ERR_SHEET_VARIANT" },
+	{ OT_ERR_SHEET_PNG_FORMAT, "OT_ERR_SHEET_PNG_FORMAT" },
+	{ OT_ERR_SHEET_PNG_PALETTE, "OT_ERR_SHEET_PNG_PALETTE" },
 };
 
 static int test_names_match_the_enumerators(void)
