@@ -16,9 +16,9 @@ typedef enum plat_event_kind {
 	PLAT_EVENT_MOUSE_UP,
 } plat_event_kind;
 
-/* x and y are window pixels, for the mouse events. key is an SDL keycode. clicks counts a double click as 2. */
+/* key is an SDL keycode. */
 typedef struct plat_event {
-	uint8_t kind;
+	plat_event_kind kind;
 	uint8_t button;
 	uint8_t clicks;
 	uint32_t key;
