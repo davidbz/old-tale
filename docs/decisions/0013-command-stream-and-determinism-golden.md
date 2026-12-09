@@ -23,7 +23,7 @@ M2 is done when the simulation is deterministic and CI proves it (§11). §9.3's
    - It checks through the query API that the unit the DESTROY at tick 80 names is still moving when the DESTROY removes it.
 
    When the fixture tables don't hash to the header's `tables`, reading the stream fails, and the test prints the hash the tables have. ctest runs the test on all four CI builds, so the one golden ties GCC, Clang, clang-cl, and Apple Clang together.
-6. **Re-recording, a proposal for the owner.** The golden changes whenever the hashed state changes, as it will when M3 adds fields to `sim_state`.
+6. **Re-recording the golden.** The golden changes whenever the hashed state changes, as it will when M3 adds fields to `sim_state`.
    - The PR that changes the hashed state re-records the golden itself, with `test_determinism --write DIR`. This is a declared exception, for hash goldens only, to the rule that a changed golden goes in its own PR (`AGENTS.md`, `.claude/rules/testing.md`). That rule lets the owner compare old and new images side by side. A hash golden has no picture to compare, and a separate PR would leave the lower one failing on purpose.
    - That PR quotes the old failure, the first tick that differs with both lines, and says why the state changed.
    - The proof is that the run-twice check passes and all four CI builds pass with the new golden.
