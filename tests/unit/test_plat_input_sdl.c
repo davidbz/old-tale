@@ -1,5 +1,6 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_keycode.h>
 
 #include <stdbool.h>
 
@@ -17,15 +18,20 @@ static bool push_key_down(bool repeat)
 	return SDL_PushEvent(&event);
 }
 
-static int test_a_held_key_gives_one_key_down(void)
+static bool hold_a_key(plat_frame *out)
 {
 	plat_sdl_source sdl;
-	plat_input_source source = plat_sdl_source_start(&sdl);
-	OT_EXPECT(push_key_down(false));
-	OT_EXPECT(push_key_down(true));
-	OT_EXPECT(push_key_down(true));
+	const plat_input_source source = plat_sdl_source_start(&sdl);
+	if (!push_key_down(false) || !push_key_down(true) || !push_key_down(true)) {
+		return false;
+	}
+	return source.next_frame(source.context, out) == OT_OK;
+}
+
+static int test_a_held_key_gives_one_key_down(void)
+{
 	static plat_frame frame;
-	OT_EXPECT_EQ_I64(source.next_frame(source.context, &frame), OT_OK);
+	OT_EXPECT(hold_a_key(&frame));
 	OT_EXPECT_EQ_I64(frame.event_count, 1);
 	OT_EXPECT_EQ_I64(frame.events[0].kind, PLAT_EVENT_KEY_DOWN);
 	OT_EXPECT_EQ_I64(frame.events[0].key, SDLK_A);
