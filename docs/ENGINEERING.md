@@ -56,7 +56,7 @@ The sandbox takes `--max-frames <n>` to exit on its own after `n` frames, which 
 
 ## Build the assets
 
-The `assets` target writes the models of every item registered in `tools/assets/build_assets.py`, traces each sprite sheet with `old-tale-spritetracer`, and writes the gallery (`docs/design/M01-asset-pipeline.md`). It needs Python 3.12, so it exists only when you configure with `OT_ASSETS` on:
+The `assets` target writes the models of every item registered in `tools/assets/build_assets.py`, traces each sprite sheet with `old-tale-spritetracer`, and writes the gallery (`docs/design/M01-asset-pipeline.md`). It then runs `tools/assets/seams.py`, which compares every frame of every terrain tile with the exact 64 × 32 diamond and fails the build on any pixel of the diamond that the frame lacks or any pixel past it (ADR 0016). It needs Python 3.12, so it exists only when you configure with `OT_ASSETS` on:
 
 ```sh
 cmake --preset linux-clang -B build/linux-clang-assets -DOT_ASSETS=ON
