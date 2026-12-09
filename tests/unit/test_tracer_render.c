@@ -21,6 +21,8 @@
 /* An ellipsoid 0.4 px across on screen, which covers one sample. */
 #define BEAD "0.0354 0.0354 0.0354"
 #define BOX HEAD MATERIALS PART("box", "box", "2 2 2", "0", "0", "1", "paint")
+#define BOX_WITHOUT_OUTLINE HEAD "outline = 0\n" MATERIALS PART("box", "box", "2 2 2", "0", "0", "1", "paint")
+#define DIM_BOX HEAD "light_scale = 0.62\n" MATERIALS PART("box", "box", "2 2 2", "0", "0", "1", "paint")
 #define TURNED_BOX(transform) \
 	HEAD MATERIALS "[part box]\nshape = box\nsize = 3 3 2\ntransform = " transform "\nmaterial = paint\n"
 #define SIDE_AT_4_495 TURNED_BOX("0.9216 0.3882 0 0 -0.3882 0.9216 0 0 0 0 1 1")
@@ -105,7 +107,9 @@ typedef struct pixel_case {
  * f = 0.3882 gives 4.495 and f = 0.3964 gives 4.505. The top gets the whole
  * sky and the sun 50° up, 0.65 + 0.35 sin 50° = 0.918, shade 6.71, and a top
  * tilted 21° west gets 6.86. The slab, tilted 20° west, gets 0.65 (1 +
- * cos 20°) / 2 = 0.630 of sky, shade 5.56, and with the sun 0.959, shade 6.86. */
+ * cos 20°) / 2 = 0.630 of sky, shade 5.56, and with the sun 0.959, shade 6.86.
+ * A light scale of 0.62 takes the top to √0.918 × 0.62 × 7 = 4.16 and the
+ * south side to √0.325 × 0.62 × 7 = 2.47. */
 static const window_case k_windows[] = {
 	{ "top", BOX, -2, -21, 7 },
 	{ "south side", BOX, -10, -8, 4 },
@@ -115,6 +119,8 @@ static const window_case k_windows[] = {
 	{ "top tilted to 6.86", TOP_TILTED_21_WEST, -8, -23, 7 },
 	{ "slab behind the wall", WALL_ON_SLAB, -4, -10, 6 },
 	{ "slab in the sun", WALL_ON_SLAB, 8, -10, 7 },
+	{ "top at 0.62 light", DIM_BOX, -2, -21, 4 },
+	{ "south side at 0.62 light", DIM_BOX, -10, -8, 2 },
 };
 
 /* The ground around the box near its shadow's edge, named by how many of the
@@ -460,6 +466,37 @@ static int test_a_rendered_model_is_outlined(void)
 	return 0;
 }
 
+static bool same_but_for_ink(const render *outlined, const render *plain, int32_t i)
+{
+	const uint8_t inked = outlined->color[i];
+	const uint8_t bare = plain->color[i];
+	const bool same_opacity = (bool)((inked == CORE_PALETTE_TRANSPARENT) == (bare == CORE_PALETTE_TRANSPARENT));
+	return (bool)(same_opacity && bare != GROUND_SHADOW && (inked == bare || inked == GROUND_SHADOW));
+}
+
+static int check_differs_only_by_ink(const render *outlined, const render *plain)
+{
+	int32_t inked = 0;
+	int32_t differing = 0;
+	for (int32_t i = 0; i < CELL_PIXELS; i++) {
+		differing += same_but_for_ink(outlined, plain, i) ? 0 : 1;
+		inked += outlined->color[i] == GROUND_SHADOW ? 1 : 0;
+	}
+	OT_EXPECT_EQ_I64(differing, 0);
+	OT_EXPECT(inked > 0);
+	OT_EXPECT(memcmp(outlined->shadow, plain->shadow, sizeof plain->shadow) == 0);
+	return 0;
+}
+
+static int test_a_model_without_its_outline_has_no_ink(void)
+{
+	render outlined;
+	render plain;
+	OT_EXPECT_EQ_I64(render_model(BOX, outlined.color, outlined.shadow), 0);
+	OT_EXPECT_EQ_I64(render_model(BOX_WITHOUT_OUTLINE, plain.color, plain.shadow), 0);
+	return check_differs_only_by_ink(&outlined, &plain);
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_a_flat_face_is_the_shade_nearest_its_light),
 	OT_TEST_CASE(test_a_pixel_is_opaque_when_half_its_samples_hit),
@@ -477,6 +514,7 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_fire_is_never_inked),
 	OT_TEST_CASE(test_the_outline_reads_only_opacity),
 	OT_TEST_CASE(test_a_rendered_model_is_outlined),
+	OT_TEST_CASE(test_a_model_without_its_outline_has_no_ink),
 };
 
 int main(void)

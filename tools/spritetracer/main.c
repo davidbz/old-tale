@@ -193,7 +193,7 @@ static OT_MUST_USE ot_err lay_out(const request *req, job *j, failure *why)
 	if (err == OT_ERR_SHEET_TOO_LARGE) {
 		(void)snprintf(why->reason, sizeof why->reason, "a cell would pass %d px on a side", TRACER_MAX_CELL_SIDE);
 	}
-	if (err == OT_ERR_SHEET_GROUND || err == OT_ERR_SHEET_POINTS) {
+	if (err == OT_ERR_SHEET_GROUND || err == OT_ERR_SHEET_DIRECTIONS || err == OT_ERR_SHEET_POINTS) {
 		why->subject = req->models[bad_frame];
 		(void)snprintf(why->reason, sizeof why->reason, "differs from %s", req->models[0]);
 	}
@@ -204,7 +204,7 @@ static OT_MUST_USE ot_err render(job *j)
 {
 	const tracer_sheet *sheet = &j->sheet;
 	const size_t pixels =
-		(size_t)TRACER_DIRECTIONS * (size_t)sheet->cell_width * (size_t)sheet->frame_count * (size_t)sheet->cell_height;
+		(size_t)sheet->directions * (size_t)sheet->cell_width * (size_t)sheet->frame_count * (size_t)sheet->cell_height;
 	j->color = malloc(pixels);
 	j->shadow = malloc(pixels);
 	if (j->color == NULL || j->shadow == NULL) {
@@ -220,7 +220,7 @@ static OT_MUST_USE ot_err save_part(const request *req, const job *j, int32_t ou
 	if (output == OUTPUT_SHEET) {
 		return tracer_sheet_save(part, &j->sheet, &j->frames[0]);
 	}
-	const int32_t width = TRACER_DIRECTIONS * j->sheet.cell_width;
+	const int32_t width = j->sheet.directions * j->sheet.cell_width;
 	const int32_t height = j->sheet.frame_count * j->sheet.cell_height;
 	const uint8_t *pixels = output == OUTPUT_COLOR ? j->color : j->shadow;
 	return tracer_png_save(part, &j->palette, width, height, pixels);

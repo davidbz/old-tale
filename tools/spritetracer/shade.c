@@ -141,7 +141,7 @@ static double direct_light_at(const scene *s, const tracer_surface *at)
 
 static double light_at(const scene *s, const tracer_surface *at)
 {
-	return sqrt(direct_light_at(s, at));
+	return sqrt(direct_light_at(s, at)) * s->model->light_scale;
 }
 
 static bool first_hit(const tracer_model *model, const tracer_ray *ray, tracer_surface *out)
@@ -353,6 +353,9 @@ void tracer_render(
 			cell->color[at] = pixel_surface(&s, x, y, &hit) ? surface_color(&s, &hit) : CORE_PALETTE_TRANSPARENT;
 			cell->shadow[at] = ground_shadowed(&s, x, y) ? ground_shadow : CORE_PALETTE_TRANSPARENT;
 		}
+	}
+	if (!model->outline) {
+		return;
 	}
 	bool glowing[CORE_PALETTE_MAX_COLORS] = { false };
 	mark_glowing(model, ramps, glowing);

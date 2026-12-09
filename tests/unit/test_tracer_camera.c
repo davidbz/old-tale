@@ -275,11 +275,11 @@ static int test_bounds_over_every_direction_span_the_art_direction_scale(void)
 	tracer_camera cameras[TRACER_DIRECTIONS];
 	tracer_cameras_init(cameras);
 	for (size_t i = 0; i < OT_TEST_COUNT(k_meters); i++) {
-		const tracer_screen_box circle = tracer_bounds(cameras, &k_meters[i], 1);
+		const tracer_screen_box circle = tracer_bounds(cameras, TRACER_DIRECTIONS, &k_meters[i], 1);
 		OT_EXPECT(near_vec2(circle.min, -k_across_px_per_m, -k_into_px_per_m) &&
 			near_vec2(circle.max, k_across_px_per_m, k_into_px_per_m));
 	}
-	const tracer_screen_box pole = tracer_bounds(cameras, k_pole, (int32_t)OT_TEST_COUNT(k_pole));
+	const tracer_screen_box pole = tracer_bounds(cameras, TRACER_DIRECTIONS, k_pole, (int32_t)OT_TEST_COUNT(k_pole));
 	OT_EXPECT(near_vec2(pole.min, 0.0, -k_height_px_per_m));
 	OT_EXPECT(near_vec2(pole.max, 0.0, 0.0));
 	return 0;

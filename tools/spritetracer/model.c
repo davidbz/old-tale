@@ -9,7 +9,7 @@
 
 #define COUNT(array) ((int32_t)(sizeof(array) / sizeof((array)[0])))
 
-static const char *const k_model_keys[] = { "version", "ground" };
+static const char *const k_model_keys[] = { "version", "ground", "directions", "outline", "light_scale" };
 static const char *const k_material_keys[] = {
 	"ramp",
 	"pattern",
@@ -55,6 +55,7 @@ static const double k_half = 0.5;
 
 enum {
 	MODEL_VERSION = 1,
+	OUTLINE_ON = 1,
 	SEED_MAX = INT32_MAX,
 	AMOUNT_MAX = CORE_TBL_DECIMAL_SCALE,
 	ROTATION_ENTRY_MAX = CORE_TBL_DECIMAL_SCALE,
@@ -165,6 +166,20 @@ static OT_MUST_USE ot_err read_decimals(
 	return core_tbl_decimals(value, out, count);
 }
 
+static OT_MUST_USE ot_err read_amount(loader *l, const core_tbl_section *section, const char *key, double *out)
+{
+	int64_t amount = 0;
+	const ot_err err = read_decimals(l, section, key, &amount, 1);
+	if (err != OT_OK) {
+		return err;
+	}
+	if (amount < 0 || amount > AMOUNT_MAX) {
+		return OT_ERR_MODEL_RANGE;
+	}
+	*out = from_decimal(amount);
+	return OT_OK;
+}
+
 static OT_MUST_USE ot_err read_choice(loader *l, const core_tbl_section *section, const char *key,
 	const char *const *names, int32_t count, ot_err unknown, int32_t *out)
 {
@@ -180,6 +195,49 @@ static OT_MUST_USE ot_err read_choice(loader *l, const core_tbl_section *section
 		}
 	}
 	return unknown;
+}
+
+static bool has_key(const loader *l, const core_tbl_section *section, const char *key)
+{
+	return (bool)(find_field(l, section, key) != NULL);
+}
+
+static OT_MUST_USE ot_err load_directions(loader *l, const core_tbl_section *section)
+{
+	int64_t directions = 0;
+	const ot_err err = read_bounded_int(l, section, "directions", TRACER_DIRECTIONS, &directions);
+	if (err != OT_OK) {
+		return err;
+	}
+	if (directions != 1 && directions != TRACER_DIRECTIONS) {
+		return OT_ERR_MODEL_RANGE;
+	}
+	l->model->directions = (int32_t)directions;
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err load_outline(loader *l, const core_tbl_section *section)
+{
+	int64_t outline = 0;
+	const ot_err err = read_bounded_int(l, section, "outline", OUTLINE_ON, &outline);
+	if (err != OT_OK) {
+		return err;
+	}
+	l->model->outline = (bool)(outline == OUTLINE_ON);
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err load_look(loader *l, const core_tbl_section *section)
+{
+	ot_err err = has_key(l, section, "directions") ? load_directions(l, section) : OT_OK;
+	if (err != OT_OK) {
+		return err;
+	}
+	err = has_key(l, section, "outline") ? load_outline(l, section) : OT_OK;
+	if (err != OT_OK) {
+		return err;
+	}
+	return has_key(l, section, "light_scale") ? read_amount(l, section, "light_scale", &l->model->light_scale) : OT_OK;
 }
 
 static OT_MUST_USE ot_err load_model(loader *l, const core_tbl_section *section)
@@ -203,6 +261,10 @@ static OT_MUST_USE ot_err load_model(loader *l, const core_tbl_section *section)
 		return err;
 	}
 	l->model->ground = from_decimal(ground);
+	err = load_look(l, section);
+	if (err != OT_OK) {
+		return err;
+	}
 	l->has_model_section = true;
 	return OT_OK;
 }
@@ -248,15 +310,10 @@ static OT_MUST_USE ot_err load_weathering(loader *l, const core_tbl_section *sec
 		return err;
 	}
 	for (int32_t w = 0; w < TRACER_WEATHERING_COUNT; w++) {
-		int64_t amount = 0;
-		err = read_decimals(l, section, k_weathering[w], &amount, 1);
+		err = read_amount(l, section, k_weathering[w], &l->model->material_weathering[material][w]);
 		if (err != OT_OK) {
 			return err;
 		}
-		if (amount < 0 || amount > AMOUNT_MAX) {
-			return OT_ERR_MODEL_RANGE;
-		}
-		l->model->material_weathering[material][w] = from_decimal(amount);
 	}
 	return OT_OK;
 }
@@ -538,7 +595,7 @@ ot_err tracer_model_load(const char *text, int32_t len, tracer_model *out, int32
 	if (err != OT_OK) {
 		return err;
 	}
-	tracer_model model = { .part_count = 0 };
+	tracer_model model = { .directions = TRACER_DIRECTIONS, .outline = true, .light_scale = 1.0 };
 	loader l = { .tbl = &tbl, .model = &model, .line = WHOLE_FILE_LINE };
 	err = load_sections(&l);
 	if (err != OT_OK) {

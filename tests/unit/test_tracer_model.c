@@ -80,6 +80,12 @@ static const load_case k_errors[] = {
 	{ HEADER "colour = red\n", OT_ERR_MODEL_UNKNOWN_KEY, AFTER_HEADER_LINE },
 	{ HEADER "[point gun]\nkind = muzzle\n", OT_ERR_MODEL_MISSING_KEY, AFTER_HEADER_LINE },
 	{ "[model]\nversion = 2\nground = 0\n", OT_ERR_MODEL_VERSION, 2 },
+	{ HEADER "directions = 16\n", OT_ERR_MODEL_RANGE, AFTER_HEADER_LINE },
+	{ HEADER "directions = 0\n", OT_ERR_MODEL_RANGE, AFTER_HEADER_LINE },
+	{ HEADER "outline = 2\n", OT_ERR_MODEL_RANGE, AFTER_HEADER_LINE },
+	{ HEADER "outline = yes\n", OT_ERR_TBL_VALUE, AFTER_HEADER_LINE },
+	{ HEADER "light_scale = 1.0001\n", OT_ERR_MODEL_RANGE, AFTER_HEADER_LINE },
+	{ HEADER "light_scale = -0.5\n", OT_ERR_MODEL_RANGE, AFTER_HEADER_LINE },
 	{ CONTRACT_POINT, OT_ERR_MODEL_NO_MODEL_SECTION, 1 },
 	{ HEADER PAINT, OT_ERR_MODEL_NO_PARTS, 1 },
 	{ BOX_HEAD IDENTITY, OT_ERR_MODEL_MISSING_KEY, PART_LINE },
@@ -136,6 +142,8 @@ static const tracer_affine k_turned_to_model = { { { 0, -0.5, 0, 1 }, { 1, 0, 0,
 static const tracer_affine k_turned_from_model = { { { 0, 1, 0, -2 }, { -2, 0, 0, 2 }, { 0, 0, 1, -3 } } };
 
 static const char k_sooted_text[] = HEADER SOOTED_PAINT HULL;
+static const char k_tile_text[] = HEADER "directions = 1\noutline = 0\nlight_scale = 0.62\n" PAINT HULL;
+static const double k_tile_light_scale = 0.62;
 static const double k_sooted_weathering[TRACER_WEATHERING_COUNT] = { 0, 0, 0.2, 0, 0.85 };
 
 static const char k_bad_point_text[] = HEADER "[point gun]\nkind = light\n";
@@ -248,6 +256,26 @@ static int test_reads_the_ground(void)
 	return 0;
 }
 
+static int test_draws_32_directions_outlined_in_full_light_by_default(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load_ok(k_example, &model), 0);
+	OT_EXPECT_EQ_I64(model.directions, TRACER_DIRECTIONS);
+	OT_EXPECT(model.outline);
+	OT_EXPECT(model.light_scale == 1.0);
+	return 0;
+}
+
+static int test_reads_the_directions_outline_and_light_scale(void)
+{
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load_ok(k_tile_text, &model), 0);
+	OT_EXPECT_EQ_I64(model.directions, 1);
+	OT_EXPECT(!model.outline);
+	OT_EXPECT(model.light_scale == k_tile_light_scale);
+	return 0;
+}
+
 static int test_reads_a_point(void)
 {
 	tracer_model model;
@@ -342,6 +370,8 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_an_error_leaves_the_model_untouched),
 	OT_TEST_CASE(test_loads_the_contract_example),
 	OT_TEST_CASE(test_reads_the_ground),
+	OT_TEST_CASE(test_draws_32_directions_outlined_in_full_light_by_default),
+	OT_TEST_CASE(test_reads_the_directions_outline_and_light_scale),
 	OT_TEST_CASE(test_reads_a_part),
 	OT_TEST_CASE(test_inverts_the_transform),
 	OT_TEST_CASE(test_finds_a_material_written_after_its_part),

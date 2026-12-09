@@ -1,6 +1,6 @@
 # 0011: The light tank's final look
 
-- **Status:** accepted
+- **Status:** accepted, amended by 0016 (no outline on ground tiles)
 - **Date (UTC):** 2026-12-08
 - **Source:** `docs/BRIEF.md` §3, `docs/art-direction.md`, ADR 0009, and the owner's review in chat of the look prototypes
 
