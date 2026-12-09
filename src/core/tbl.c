@@ -9,14 +9,12 @@
 #include "core/ot_err.h"
 #include "core/str.h"
 
-#define FIELD_SEPARATOR " = "
-
 enum {
 	DECIMAL_BASE = 10,
 	HEX_BASE = 16,
 	HEX_LETTER_OFFSET = 10,
 	COLOR_DIGITS = 6,
-	FIELD_SEPARATOR_LEN = sizeof(FIELD_SEPARATOR) - 1,
+	FIELD_SEPARATOR_LEN = sizeof(CORE_TBL_FIELD_SEPARATOR) - 1,
 	MIN_HEADER_LEN = 2,
 	FIRST_PRINTABLE = 0x20,
 	DELETE = 0x7f,
@@ -78,7 +76,7 @@ static OT_MUST_USE ot_err parse_field(core_str line, core_tbl_field *out)
 	if (key_end == 0 || value_start >= line.len) {
 		return OT_ERR_TBL_SYNTAX;
 	}
-	if (memcmp(line.ptr + key_end, FIELD_SEPARATOR, FIELD_SEPARATOR_LEN) != 0) {
+	if (memcmp(line.ptr + key_end, CORE_TBL_FIELD_SEPARATOR, FIELD_SEPARATOR_LEN) != 0) {
 		return OT_ERR_TBL_SYNTAX;
 	}
 	const core_str value = core_str_slice(line, value_start, line.len);

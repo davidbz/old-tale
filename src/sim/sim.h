@@ -127,7 +127,7 @@ typedef struct sim_command_list {
 	sim_command commands[SIM_MAX_COMMANDS];
 } sim_command_list;
 
-/* Text is a view into the text the stream was read from. */
+/* Text is a view into the text the stream was read from, or into text the writer's caller owns. */
 typedef struct sim_stream_header {
 	core_str game;
 	uint64_t tables;
@@ -291,6 +291,10 @@ OT_MUST_USE ot_err sim_stream_header_parse(
  * On success, *error_line is untouched. */
 OT_MUST_USE ot_err sim_stream_parse(const char *text, int32_t len, const sim_map *map, const sim_terrain *terrain,
 	const sim_units *units, core_tbl *tbl, sim_stream *out, int32_t *error_line);
+/* Writes stream as sim_stream_parse reads it, naming unit types from units. Writes at most cap bytes and sets *len
+ * to the whole length, so on OT_ERR_NO_MEMORY *len is the size it needs. */
+OT_MUST_USE ot_err sim_stream_write(
+	const sim_stream *stream, const sim_units *units, char *buf, int32_t cap, int32_t *len);
 
 void sim_init(sim_state *state, const sim_match *match);
 /* The commands must pass sim_command_list_check for the match the state was made from. Applies them in list
