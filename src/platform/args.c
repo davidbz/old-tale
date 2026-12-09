@@ -11,6 +11,7 @@
 enum {
 	DECIMAL_BASE = 10,
 	U32_MAX_DIGITS = 10,
+	FLAG_AND_VALUE = 2,
 };
 
 static OT_MUST_USE ot_err parse_positive_u32(const char *text, uint32_t *out)
@@ -33,24 +34,52 @@ static OT_MUST_USE ot_err parse_positive_u32(const char *text, uint32_t *out)
 	return OT_OK;
 }
 
+static OT_MUST_USE ot_err take_text(const char *value, const char **slot)
+{
+	if (*slot != NULL || value[0] == '\0') {
+		return OT_ERR_ARGS;
+	}
+	*slot = value;
+	return OT_OK;
+}
+
+static OT_MUST_USE ot_err take_flag(const char *flag, const char *value, plat_args *args, bool *seen_max_frames)
+{
+	if (strcmp(flag, "--map") == 0) {
+		return take_text(value, &args->map);
+	}
+	if (strcmp(flag, "--assets") == 0) {
+		return take_text(value, &args->assets);
+	}
+	if (strcmp(flag, "--data") == 0) {
+		return take_text(value, &args->data);
+	}
+	if (strcmp(flag, "--max-frames") != 0 || *seen_max_frames) {
+		return OT_ERR_ARGS;
+	}
+	*seen_max_frames = true;
+	return parse_positive_u32(value, &args->max_frames);
+}
+
 ot_err plat_args_parse(int argc, const char *const *argv, plat_args *out)
 {
-	plat_args args = { .max_frames = PLAT_RUN_UNTIL_QUIT };
+	plat_args args = { .max_frames = PLAT_RUN_UNTIL_QUIT, .map = NULL, .assets = NULL, .data = NULL };
 	bool seen_max_frames = false;
-	for (int i = 1; i < argc; i++) {
+	for (int i = 1; i < argc; i += FLAG_AND_VALUE) {
 		assert(argv[i] != NULL);
-		if (strcmp(argv[i], "--max-frames") != 0) {
+		if (i + 1 >= argc) {
 			return OT_ERR_ARGS;
 		}
-		if (seen_max_frames || i + 1 >= argc) {
-			return OT_ERR_ARGS;
-		}
-		i++;
-		const ot_err err = parse_positive_u32(argv[i], &args.max_frames);
+		const ot_err err = take_flag(argv[i], argv[i + 1], &args, &seen_max_frames);
 		if (err != OT_OK) {
 			return err;
 		}
-		seen_max_frames = true;
+	}
+	if (args.map != NULL && (args.assets == NULL || args.data == NULL)) {
+		return OT_ERR_ARGS;
+	}
+	if (args.map == NULL && (args.assets != NULL || args.data != NULL)) {
+		return OT_ERR_ARGS;
 	}
 	*out = args;
 	return OT_OK;

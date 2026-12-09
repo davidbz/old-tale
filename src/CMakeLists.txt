@@ -20,7 +20,7 @@ target_link_libraries(ot_platform_input PUBLIC ot_core ot_platform_clock SDL3::S
 
 add_executable(old-tale-sandbox platform/main.c)
 ot_configure_target(old-tale-sandbox)
-target_link_libraries(old-tale-sandbox PRIVATE ot_platform_args ot_platform_input SDL3::SDL3)
+target_link_libraries(old-tale-sandbox PRIVATE ot_platform_args ot_platform_input ot_sim SDL3::SDL3)
 
 set(OT_NOTICES ${CMAKE_CURRENT_BINARY_DIR}/THIRD_PARTY_NOTICES.txt)
 file(GLOB OT_LICENSE_TEXTS CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/third_party/licenses/*.txt)

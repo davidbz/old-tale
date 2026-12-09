@@ -183,6 +183,22 @@ foreach(case IN ITEMS "video;nosuchdriver;" "render;offscreen;nosuchdriver")
   )
 endforeach()
 
+foreach(case IN ITEMS
+    "map;--map nowhere --assets ${PROJECT_SOURCE_DIR}/data --data ${PROJECT_SOURCE_DIR}/data;nowhere[.]map"
+    "assets_folder;--map crossroads_small --assets ${PROJECT_SOURCE_DIR}/nowhere --data ${PROJECT_SOURCE_DIR}/data;nowhere: not a folder"
+    "data_folder;--map crossroads_small --assets ${PROJECT_SOURCE_DIR}/data --data ${PROJECT_SOURCE_DIR}/nowhere;nowhere/terrain[.]tbl")
+  list(GET case 0 name)
+  list(GET case 1 args)
+  list(GET case 2 pattern)
+  add_test(NAME sandbox_rejects_a_missing_${name}
+    COMMAND ${CMAKE_COMMAND}
+      -DEXE=$<TARGET_FILE:old-tale-sandbox>
+      "-DARGS=${args}"
+      "-DPATTERN=OT_ERR_FILE_READ: [^\r\n]*${pattern}"
+      -P ${PROJECT_SOURCE_DIR}/cmake/expect_failure.cmake
+  )
+endforeach()
+
 # GCC prints [-Werror=unused-result]; Clang and clang-cl print [-Werror,-Wunused-result].
 add_executable(compile_fail_ignores_result EXCLUDE_FROM_ALL compile_fail/ignores_result.c)
 ot_configure_target(compile_fail_ignores_result)
