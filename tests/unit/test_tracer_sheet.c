@@ -24,6 +24,11 @@
 #define MOUNT POINT("turret_mount", "mount", "0 0 1")
 #define EXHAUST POINT("exhaust", "smoke", "-2 0 1")
 #define CUBE(z) HEAD("0") PAINT PART("cube", "box", "0.5 0.5 0.5", "0", "0", z)
+#define ONE_DIRECTION "directions = 1\n"
+#define ONE_DIRECTION_CUBE(z) HEAD("0") ONE_DIRECTION PAINT PART("cube", "box", "0.5 0.5 0.5", "0", "0", z)
+/* A bar 10 m long: 82 px wide when it faces north, and 113 px when it faces
+ * north-east, across the screen. */
+#define ONE_DIRECTION_BAR HEAD("0") ONE_DIRECTION PAINT PART("bar", "box", "10 0.2 0.2", "0", "0", "0.1")
 
 enum {
 	PAINT_RAMP = 2,
@@ -94,6 +99,7 @@ static const frames_case k_frames[] = {
 	{ "the same points in another order", HEAD("0") HULL EXHAUST MOUNT, OT_OK },
 	{ "the points moved", HEAD("0") HULL POINT("turret_mount", "mount", "0.1 0 1") EXHAUST, OT_OK },
 	{ "another ground", HEAD("-1") HULL MOUNT EXHAUST, OT_ERR_SHEET_GROUND },
+	{ "another direction count", HEAD("0") ONE_DIRECTION HULL MOUNT EXHAUST, OT_ERR_SHEET_DIRECTIONS },
 	{ "another kind", HEAD("0") HULL MOUNT POINT("exhaust", "fire", "-2 0 1"), OT_ERR_SHEET_POINTS },
 	{ "another name", HEAD("0") HULL MOUNT POINT("muffler", "smoke", "-2 0 1"), OT_ERR_SHEET_POINTS },
 	{ "a point fewer", HEAD("0") HULL MOUNT, OT_ERR_SHEET_POINTS },
@@ -148,7 +154,7 @@ static int paint_every_direction(const tracer_model *model, const tracer_sheet *
 {
 	tracer_camera cameras[TRACER_DIRECTIONS];
 	tracer_cameras_init(cameras);
-	for (int32_t d = 0; d < TRACER_DIRECTIONS; d++) {
+	for (int32_t d = 0; d < sheet->directions; d++) {
 		OT_EXPECT_EQ_I64(paint(model, sheet, &cameras[d], painted), 0);
 	}
 	return 0;
@@ -228,7 +234,7 @@ static int check_frames(const frames_case *c)
 	return check_layout(frames, c->err);
 }
 
-static int test_every_frame_has_the_first_frames_ground_and_points(void)
+static int test_every_frame_has_the_first_frames_ground_directions_and_points(void)
 {
 	for (size_t i = 0; i < OT_TEST_COUNT(k_frames); i++) {
 		if (check_frames(&k_frames[i]) != 0) {
@@ -258,6 +264,18 @@ static int test_the_cell_holds_the_largest_frame(void)
 	return check_inside(&sheet, painted);
 }
 
+static int test_a_one_direction_cell_holds_direction_0_and_little_more(void)
+{
+	OT_EXPECT_EQ_I64(check_cell_fits(ONE_DIRECTION_BAR), 0);
+	tracer_model model;
+	OT_EXPECT_EQ_I64(load(ONE_DIRECTION_BAR, &model), 0);
+	tracer_sheet sheet;
+	int32_t bad_frame = UNTOUCHED;
+	OT_EXPECT_EQ_I64(tracer_sheet_layout(&model, 1, &sheet, &bad_frame), OT_OK);
+	OT_EXPECT_EQ_I64(sheet.directions, 1);
+	return 0;
+}
+
 typedef struct sheet_images {
 	uint8_t color[SHEET_PIXELS];
 	uint8_t shadow[SHEET_PIXELS];
@@ -265,7 +283,7 @@ typedef struct sheet_images {
 
 static bool same_cell(const tracer_sheet *sheet, const sheet_images *images, const image *cell, int32_t f, int32_t d)
 {
-	const int32_t stride = TRACER_DIRECTIONS * sheet->cell_width;
+	const int32_t stride = sheet->directions * sheet->cell_width;
 	const int32_t corner = (f * sheet->cell_height * stride) + (d * sheet->cell_width);
 	for (int32_t y = 0; y < sheet->cell_height; y++) {
 		const int32_t row = corner + (y * stride);
@@ -298,7 +316,7 @@ static int check_cells(const tracer_sheet *sheet, const tracer_model *frames, co
 	tracer_camera cameras[TRACER_DIRECTIONS];
 	tracer_cameras_init(cameras);
 	for (int32_t f = 0; f < SHEET_FRAMES; f++) {
-		for (int32_t d = 0; d < TRACER_DIRECTIONS; d++) {
+		for (int32_t d = 0; d < sheet->directions; d++) {
 			image alone;
 			render_cell(&frames[f], &k_frame_ramps[f], sheet, &cameras[d], alone.color, alone.shadow);
 			OT_EXPECT(same_cell(sheet, images, &alone, f, d));
@@ -307,19 +325,29 @@ static int check_cells(const tracer_sheet *sheet, const tracer_model *frames, co
 	return 0;
 }
 
-static int test_frame_f_in_direction_d_fills_row_f_and_column_d(void)
+static int check_rendered_sheet(const char *first_frame, const char *second_frame)
 {
 	tracer_model frames[SHEET_FRAMES];
-	OT_EXPECT_EQ_I64(load(CUBE("0.25"), &frames[0]), 0);
-	OT_EXPECT_EQ_I64(load(CUBE("0.75"), &frames[1]), 0);
+	OT_EXPECT_EQ_I64(load(first_frame, &frames[0]), 0);
+	OT_EXPECT_EQ_I64(load(second_frame, &frames[1]), 0);
 	tracer_sheet sheet;
 	int32_t bad_frame = UNTOUCHED;
 	OT_EXPECT_EQ_I64(tracer_sheet_layout(frames, SHEET_FRAMES, &sheet, &bad_frame), OT_OK);
 	OT_EXPECT(sheet.cell_width * sheet.cell_height <= CANVAS_PIXELS);
-	OT_EXPECT(TRACER_DIRECTIONS * sheet.cell_width * SHEET_FRAMES * sheet.cell_height <= SHEET_PIXELS);
+	OT_EXPECT(sheet.directions * sheet.cell_width * SHEET_FRAMES * sheet.cell_height <= SHEET_PIXELS);
 	sheet_images images;
 	tracer_sheet_render(&sheet, frames, k_frame_ramps, images.color, images.shadow);
 	return check_cells(&sheet, frames, &images);
+}
+
+static int test_frame_f_in_direction_d_fills_row_f_and_column_d(void)
+{
+	return check_rendered_sheet(CUBE("0.25"), CUBE("0.75"));
+}
+
+static int test_a_one_direction_sheet_is_one_column_of_frames(void)
+{
+	return check_rendered_sheet(ONE_DIRECTION_CUBE("0.25"), ONE_DIRECTION_CUBE("0.75"));
 }
 
 static int test_a_cell_past_the_limit_is_rejected(void)
@@ -341,11 +369,11 @@ static int append(char *text, size_t *len, const char *line)
 	return 0;
 }
 
-static int append_point(char *text, size_t *len, const char *section, int32_t dy)
+static int append_point(char *text, size_t *len, const char *section, int32_t directions, int32_t dy)
 {
 	OT_EXPECT_EQ_I64(append(text, len, section), 0);
 	char line[TEXT_CAPACITY];
-	for (int32_t d = 0; d < TRACER_DIRECTIONS; d++) {
+	for (int32_t d = 0; d < directions; d++) {
 		(void)snprintf(line, sizeof line, "d%02d = 0 %d\n", (int)d, (int)dy);
 		OT_EXPECT_EQ_I64(append(text, len, line), 0);
 	}
@@ -354,16 +382,16 @@ static int append_point(char *text, size_t *len, const char *section, int32_t dy
 
 /* A point on the origin sits on the anchor, and one 1 m above it 4√6 ≈ 9.8 px
  * higher, in every direction. */
-static int expected_text(char *text)
+static int expected_text(char *text, int32_t directions)
 {
 	size_t len = 0;
 	char header[TEXT_CAPACITY];
 	(void)snprintf(header, sizeof header,
-		"[sheet]\nversion = 1\ndirections = %d\nframes = %d\ncell = %d %d\nanchor = %d %d\n", TRACER_DIRECTIONS, FRAMES,
+		"[sheet]\nversion = 1\ndirections = %d\nframes = %d\ncell = %d %d\nanchor = %d %d\n", (int)directions, FRAMES,
 		CELL_WIDTH, CELL_HEIGHT, ANCHOR_X, ANCHOR_Y);
 	OT_EXPECT_EQ_I64(append(text, &len, header), 0);
-	OT_EXPECT_EQ_I64(append_point(text, &len, "\n[point origin]\nkind = mount\n", 0), 0);
-	OT_EXPECT_EQ_I64(append_point(text, &len, "\n[point above]\nkind = smoke\n", HEIGHT_PX_PER_M), 0);
+	OT_EXPECT_EQ_I64(append_point(text, &len, "\n[point origin]\nkind = mount\n", directions, 0), 0);
+	OT_EXPECT_EQ_I64(append_point(text, &len, "\n[point above]\nkind = smoke\n", directions, HEIGHT_PX_PER_M), 0);
 	return 0;
 }
 
@@ -378,12 +406,13 @@ static int check_file(const char *path, const char *expected)
 	return 0;
 }
 
-static int test_the_sheet_file_lists_the_grid_and_each_points_offsets(void)
+static int check_sheet_file(int32_t directions)
 {
 	tracer_model model;
 	OT_EXPECT_EQ_I64(
 		load(HEAD("0") HULL POINT("origin", "mount", "0 0 0") POINT("above", "smoke", "0 0 1"), &model), 0);
 	const tracer_sheet sheet = {
+		.directions = directions,
 		.frame_count = FRAMES,
 		.cell_width = CELL_WIDTH,
 		.cell_height = CELL_HEIGHT,
@@ -394,8 +423,18 @@ static int test_the_sheet_file_lists_the_grid_and_each_points_offsets(void)
 	(void)snprintf(path, sizeof path, "%s/test_tracer_sheet.sheet", OT_OUT_DIR);
 	OT_EXPECT_EQ_I64(tracer_sheet_save(path, &sheet, &model), OT_OK);
 	char expected[TEXT_CAPACITY];
-	OT_EXPECT_EQ_I64(expected_text(expected), 0);
+	OT_EXPECT_EQ_I64(expected_text(expected, directions), 0);
 	return check_file(path, expected);
+}
+
+static int test_the_sheet_file_lists_the_grid_and_each_points_offsets(void)
+{
+	return check_sheet_file(TRACER_DIRECTIONS);
+}
+
+static int test_a_one_direction_sheet_file_lists_direction_0_alone(void)
+{
+	return check_sheet_file(1);
 }
 
 static int check_lines(const char *path)
@@ -415,7 +454,7 @@ static int test_a_point_ahead_turns_with_the_direction(void)
 {
 	tracer_model model;
 	OT_EXPECT_EQ_I64(load(HEAD("0") HULL POINT("ahead", "muzzle", "2 0 0"), &model), 0);
-	const tracer_sheet sheet = { .frame_count = 1, .cell_width = 1, .cell_height = 1 };
+	const tracer_sheet sheet = { .directions = TRACER_DIRECTIONS, .frame_count = 1, .cell_width = 1, .cell_height = 1 };
 	char path[PATH_CAPACITY];
 	(void)snprintf(path, sizeof path, "%s/test_tracer_sheet_ahead.sheet", OT_OUT_DIR);
 	OT_EXPECT_EQ_I64(tracer_sheet_save(path, &sheet, &model), OT_OK);
@@ -426,18 +465,21 @@ static int test_saving_into_a_missing_folder_fails(void)
 {
 	tracer_model model;
 	OT_EXPECT_EQ_I64(load(HEAD("0") HULL MOUNT, &model), 0);
-	const tracer_sheet sheet = { .frame_count = 1, .cell_width = 1, .cell_height = 1 };
+	const tracer_sheet sheet = { .directions = TRACER_DIRECTIONS, .frame_count = 1, .cell_width = 1, .cell_height = 1 };
 	OT_EXPECT_EQ_I64(tracer_sheet_save(OT_OUT_DIR "/no_such_folder/x.sheet", &sheet, &model), OT_ERR_SHEET_SAVE);
 	return 0;
 }
 
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_the_cell_holds_every_painted_pixel_and_little_more),
-	OT_TEST_CASE(test_every_frame_has_the_first_frames_ground_and_points),
+	OT_TEST_CASE(test_every_frame_has_the_first_frames_ground_directions_and_points),
 	OT_TEST_CASE(test_the_cell_holds_the_largest_frame),
+	OT_TEST_CASE(test_a_one_direction_cell_holds_direction_0_and_little_more),
 	OT_TEST_CASE(test_frame_f_in_direction_d_fills_row_f_and_column_d),
+	OT_TEST_CASE(test_a_one_direction_sheet_is_one_column_of_frames),
 	OT_TEST_CASE(test_a_cell_past_the_limit_is_rejected),
 	OT_TEST_CASE(test_the_sheet_file_lists_the_grid_and_each_points_offsets),
+	OT_TEST_CASE(test_a_one_direction_sheet_file_lists_direction_0_alone),
 	OT_TEST_CASE(test_a_point_ahead_turns_with_the_direction),
 	OT_TEST_CASE(test_saving_into_a_missing_folder_fails),
 };

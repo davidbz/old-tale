@@ -28,15 +28,30 @@ enum {
 	DIR_ARG = 2,
 	WRITE_ARGC = 3,
 	USAGE_EXIT = 2,
-	SHEET_FRAMES = 2,
+	MAX_SHEET_FRAMES = 2,
 };
 
 static const char k_write_flag[] = "--write";
 static const char k_check_flag[] = "--check";
 static const char *const k_goldens[] = { "box", "cylinder", "ellipsoid", "wedge", "weathered" };
 static const int32_t k_directions[DIRECTIONS] = { 0, 5 };
-static const char k_sheet[] = "sheet";
-static const char *const k_sheet_frames[SHEET_FRAMES] = { "sheet.00", "sheet.01" };
+
+typedef struct golden_sheet {
+	const char *name;
+	int32_t frame_count;
+	const char *frame_models[MAX_SHEET_FRAMES];
+} golden_sheet;
+
+static const golden_sheet k_sheet = {
+	.name = "sheet",
+	.frame_count = MAX_SHEET_FRAMES,
+	.frame_models = { "sheet.00", "sheet.01" },
+};
+static const golden_sheet k_tile = {
+	.name = "tile",
+	.frame_count = 1,
+	.frame_models = { "tile.00" },
+};
 
 typedef struct strip {
 	uint8_t color[STRIP_PIXELS];
@@ -46,9 +61,10 @@ typedef struct strip {
 /* The golden sheet's frames, the text their names point into, and its layout
  * and images. */
 typedef struct sheet_render {
-	void *text[SHEET_FRAMES];
-	tracer_model frames[SHEET_FRAMES];
-	tracer_ramps ramps[SHEET_FRAMES];
+	const golden_sheet *golden;
+	void *text[MAX_SHEET_FRAMES];
+	tracer_model frames[MAX_SHEET_FRAMES];
+	tracer_ramps ramps[MAX_SHEET_FRAMES];
 	tracer_sheet sheet;
 	int32_t width;
 	int32_t height;
@@ -205,7 +221,7 @@ static int test_renders_match_the_golden_images_exactly(void)
 static int load_frame(sheet_render *r, int32_t f, const core_palette *palette)
 {
 	char path[PATH_SIZE];
-	OT_EXPECT_EQ_I64(path_of(path, OT_GOLDEN_DIR, k_sheet_frames[f], ".model"), 0);
+	OT_EXPECT_EQ_I64(path_of(path, OT_GOLDEN_DIR, r->golden->frame_models[f], ".model"), 0);
 	size_t text_size = 0;
 	r->text[f] = SDL_LoadFile(path, &text_size);
 	OT_EXPECT(r->text[f] != NULL);
@@ -218,13 +234,13 @@ static int load_frame(sheet_render *r, int32_t f, const core_palette *palette)
 
 static int render_sheet(sheet_render *r, const core_palette *palette)
 {
-	for (int32_t f = 0; f < SHEET_FRAMES; f++) {
+	for (int32_t f = 0; f < r->golden->frame_count; f++) {
 		OT_EXPECT_EQ_I64(load_frame(r, f, palette), 0);
 	}
 	int32_t bad_frame = 0;
-	OT_EXPECT_EQ_I64(tracer_sheet_layout(r->frames, SHEET_FRAMES, &r->sheet, &bad_frame), OT_OK);
-	r->width = TRACER_DIRECTIONS * r->sheet.cell_width;
-	r->height = SHEET_FRAMES * r->sheet.cell_height;
+	OT_EXPECT_EQ_I64(tracer_sheet_layout(r->frames, r->golden->frame_count, &r->sheet, &bad_frame), OT_OK);
+	r->width = r->sheet.directions * r->sheet.cell_width;
+	r->height = r->golden->frame_count * r->sheet.cell_height;
 	r->color = SDL_malloc((size_t)r->width * (size_t)r->height);
 	r->shadow = SDL_malloc((size_t)r->width * (size_t)r->height);
 	OT_EXPECT(r->color != NULL && r->shadow != NULL);
@@ -234,7 +250,7 @@ static int render_sheet(sheet_render *r, const core_palette *palette)
 
 static void free_sheet(sheet_render *r)
 {
-	for (int32_t f = 0; f < SHEET_FRAMES; f++) {
+	for (int32_t f = 0; f < r->golden->frame_count; f++) {
 		SDL_free(r->text[f]);
 	}
 	SDL_free(r->color);
@@ -262,7 +278,7 @@ static int check_sheet_file(const char *dir, const char *saved_name, const sheet
 	char path[PATH_SIZE];
 	char golden_path[PATH_SIZE];
 	OT_EXPECT_EQ_I64(path_of(path, OT_OUT_DIR, saved_name, ".sheet"), 0);
-	OT_EXPECT_EQ_I64(path_of(golden_path, dir, k_sheet, ".sheet"), 0);
+	OT_EXPECT_EQ_I64(path_of(golden_path, dir, r->golden->name, ".sheet"), 0);
 	OT_EXPECT_EQ_I64(tracer_sheet_save(path, &r->sheet, &r->frames[0]), OT_OK);
 	return check_same_file(path, golden_path);
 }
@@ -270,14 +286,14 @@ static int check_sheet_file(const char *dir, const char *saved_name, const sheet
 static int check_rendered_sheet(const char *dir, const char *saved_name, const sheet_render *r)
 {
 	const image_size images = { r->width, r->height };
-	OT_EXPECT_EQ_I64(check_png(dir, k_sheet, ".png", images, r->color), 0);
-	OT_EXPECT_EQ_I64(check_png(dir, k_sheet, ".shadow.png", images, r->shadow), 0);
+	OT_EXPECT_EQ_I64(check_png(dir, r->golden->name, ".png", images, r->color), 0);
+	OT_EXPECT_EQ_I64(check_png(dir, r->golden->name, ".shadow.png", images, r->shadow), 0);
 	return check_sheet_file(dir, saved_name, r);
 }
 
-static int check_sheet(const char *dir, const char *saved_name, const core_palette *palette)
+static int check_sheet(const char *dir, const char *saved_name, const golden_sheet *golden, const core_palette *palette)
 {
-	sheet_render r = { .color = NULL };
+	sheet_render r = { .golden = golden };
 	int result = render_sheet(&r, palette);
 	if (result == 0) {
 		result = check_rendered_sheet(dir, saved_name, &r);
@@ -288,17 +304,27 @@ static int check_sheet(const char *dir, const char *saved_name, const core_palet
 
 static int check_golden_sheet(const char *dir, const core_palette *palette)
 {
-	return check_sheet(dir, "golden_sheet", palette);
+	return check_sheet(dir, "golden_sheet", &k_sheet, palette);
+}
+
+static int check_golden_tile(const char *dir, const core_palette *palette)
+{
+	return check_sheet(dir, "golden_tile", &k_tile, palette);
 }
 
 static int check_written_sheet(const char *dir, const core_palette *palette)
 {
-	return check_sheet(dir, "written_sheet", palette);
+	return check_sheet(dir, "written_sheet", &k_sheet, palette);
 }
 
 static int test_a_sheet_matches_the_golden_sheet_exactly(void)
 {
 	return with_palette(OT_GOLDEN_DIR, check_golden_sheet);
+}
+
+static int test_a_one_direction_tile_without_outline_in_lower_light_matches_its_golden_exactly(void)
+{
+	return with_palette(OT_GOLDEN_DIR, check_golden_tile);
 }
 
 static int write_png(const char *dir, const char *name, const char *suffix, const core_palette *palette,
@@ -322,18 +348,17 @@ static int write_golden(const char *dir, const char *name, const core_palette *p
 static int write_rendered_sheet(const char *dir, const core_palette *palette, const sheet_render *r)
 {
 	const image_size images = { r->width, r->height };
-	OT_EXPECT_EQ_I64(write_png(dir, k_sheet, ".png", palette, images, r->color), 0);
-	OT_EXPECT_EQ_I64(write_png(dir, k_sheet, ".shadow.png", palette, images, r->shadow), 0);
+	OT_EXPECT_EQ_I64(write_png(dir, r->golden->name, ".png", palette, images, r->color), 0);
+	OT_EXPECT_EQ_I64(write_png(dir, r->golden->name, ".shadow.png", palette, images, r->shadow), 0);
 	char path[PATH_SIZE];
-	OT_EXPECT_EQ_I64(path_of(path, dir, k_sheet, ".sheet"), 0);
+	OT_EXPECT_EQ_I64(path_of(path, dir, r->golden->name, ".sheet"), 0);
 	OT_EXPECT_EQ_I64(tracer_sheet_save(path, &r->sheet, &r->frames[0]), OT_OK);
 	return 0;
 }
 
-static int write_goldens(const char *dir, const core_palette *palette)
+static int write_sheet(const char *dir, const golden_sheet *golden, const core_palette *palette)
 {
-	OT_EXPECT_EQ_I64(each_golden(dir, write_golden, palette), 0);
-	sheet_render r = { .color = NULL };
+	sheet_render r = { .golden = golden };
 	int result = render_sheet(&r, palette);
 	if (result == 0) {
 		result = write_rendered_sheet(dir, palette, &r);
@@ -342,9 +367,17 @@ static int write_goldens(const char *dir, const core_palette *palette)
 	return result;
 }
 
+static int write_goldens(const char *dir, const core_palette *palette)
+{
+	OT_EXPECT_EQ_I64(each_golden(dir, write_golden, palette), 0);
+	OT_EXPECT_EQ_I64(write_sheet(dir, &k_sheet, palette), 0);
+	return write_sheet(dir, &k_tile, palette);
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_renders_match_the_golden_images_exactly),
 	OT_TEST_CASE(test_a_sheet_matches_the_golden_sheet_exactly),
+	OT_TEST_CASE(test_a_one_direction_tile_without_outline_in_lower_light_matches_its_golden_exactly),
 };
 
 int main(int argc, char **argv)

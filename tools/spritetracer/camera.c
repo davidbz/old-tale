@@ -180,12 +180,12 @@ static double greater(double a, double b)
 }
 
 tracer_screen_box tracer_bounds(
-	const tracer_camera cameras[TRACER_DIRECTIONS], const tracer_vec3 *points, int32_t count)
+	const tracer_camera cameras[TRACER_DIRECTIONS], int32_t directions, const tracer_vec3 *points, int32_t count)
 {
-	assert(count > 0);
+	assert(count > 0 && directions > 0 && directions <= TRACER_DIRECTIONS);
 	const tracer_vec2 first = tracer_project(&cameras[0], points[0]);
 	tracer_screen_box box = { .min = first, .max = first };
-	for (int32_t d = 0; d < TRACER_DIRECTIONS; d++) {
+	for (int32_t d = 0; d < directions; d++) {
 		for (int32_t i = 0; i < count; i++) {
 			const tracer_vec2 at = tracer_project(&cameras[d], points[i]);
 			box.min = (tracer_vec2){ .x = lesser(box.min.x, at.x), .y = lesser(box.min.y, at.y) };

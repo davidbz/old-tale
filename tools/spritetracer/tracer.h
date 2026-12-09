@@ -82,9 +82,15 @@ typedef struct tracer_affine {
 
 /* A fire-ramp material glows in its one fire_shade and has no weathering or
  * pattern ramp. Any other material has weathering amounts from 0 to 1, a fire
- * shade of 0, and a pattern ramp exactly when its pattern is camo. */
+ * shade of 0, and a pattern ramp exactly when its pattern is camo. directions
+ * is 1, for direction 0 alone, or TRACER_DIRECTIONS. outline says whether
+ * tracer_outline inks the model. light_scale, from 0 to 1, scales the light of
+ * every material off the fire ramp. */
 typedef struct tracer_model {
 	double ground;
+	int32_t directions;
+	bool outline;
+	double light_scale;
 
 	int32_t part_count;
 	tracer_shape part_shape[TRACER_MAX_PARTS];
@@ -189,10 +195,11 @@ typedef struct tracer_cell {
 	uint8_t *shadow;
 } tracer_cell;
 
-/* A sprite sheet's grid (docs/asset-formats.md): TRACER_DIRECTIONS columns and
+/* A sprite sheet's grid (docs/asset-formats.md): directions columns and
  * frame_count rows of cells, each cell_width × cell_height pixels, with the
  * model origin on the top-left corner of the anchor pixel in every cell. */
 typedef struct tracer_sheet {
+	int32_t directions;
 	int32_t frame_count;
 	int32_t cell_width;
 	int32_t cell_height;
@@ -260,10 +267,11 @@ tracer_vec3 tracer_unproject(const tracer_camera *camera, tracer_vec2 screen, do
  * model origin. */
 tracer_ray tracer_sample_ray(const tracer_camera *camera, double start_depth, int32_t x, int32_t y, int32_t sample);
 
-/* The smallest box that holds every point's projection in every direction.
- * count is above 0. */
+/* The smallest box that holds every point's projection in directions 0 to
+ * directions - 1, where directions is from 1 to TRACER_DIRECTIONS. count is
+ * above 0. */
 tracer_screen_box tracer_bounds(
-	const tracer_camera cameras[TRACER_DIRECTIONS], const tracer_vec3 *points, int32_t count);
+	const tracer_camera cameras[TRACER_DIRECTIONS], int32_t directions, const tracer_vec3 *points, int32_t count);
 
 /* The point's projection in whole pixels, each axis rounded half away from
  * zero. The point is within the model loader's range. */
@@ -287,9 +295,10 @@ tracer_paint tracer_paint_at(
  * first in row order on a tie, in its material's paint, as the shade nearest
  * the square root of its direct light. A fire-ramp material shows its one
  * shade. A shadow pixel is on when at least half of the shadow rays from the
- * ground at its center are blocked. Then tracer_outline inks the silhouette in
- * the darkest grey shade, with every fire-ramp color glowing. ramps are the
- * model's, and every buffer pixel of the cell is in bounds. */
+ * ground at its center are blocked. Then, when the model has its outline,
+ * tracer_outline inks the silhouette in the darkest grey shade, with every
+ * fire-ramp color glowing. ramps are the model's, and every buffer pixel of
+ * the cell is in bounds. */
 void tracer_render(
 	const tracer_model *model, const tracer_ramps *ramps, const tracer_camera *camera, const tracer_cell *cell);
 
@@ -303,12 +312,13 @@ void tracer_render(
 void tracer_outline(const tracer_cell *cell, uint8_t ink, const bool glowing[CORE_PALETTE_MAX_COLORS]);
 
 /* The grid of a sheet of frame_count frames, from 1 to TRACER_MAX_FRAMES, in
- * frame order. Its cell holds the model origin and every pixel that
- * tracer_render paints, color or ground shadow, for any frame in any
- * direction. It is sized from the corners of each part's bounding box and the
- * ground shadows of every shadow ray, so it may have a few pixels to spare.
- * OT_ERR_SHEET_GROUND when a frame's ground differs from the first
- * frame's, and OT_ERR_SHEET_POINTS when its point names and kinds do, with
+ * frame order, in the first frame's directions. Its cell holds the model
+ * origin and every pixel that tracer_render paints, color or ground shadow,
+ * for any frame in any of those directions. It is sized from the corners of
+ * each part's bounding box and the ground shadows of every shadow ray, so it
+ * may have a few pixels to spare. OT_ERR_SHEET_GROUND when a frame's ground
+ * differs from the first frame's, OT_ERR_SHEET_DIRECTIONS when its directions
+ * do, and OT_ERR_SHEET_POINTS when its point names and kinds do, with
  * *bad_frame set to that frame. OT_ERR_SHEET_TOO_LARGE when the cell would be
  * wider or taller than TRACER_MAX_CELL_SIDE pixels. On failure, out is
  * untouched. */
@@ -316,7 +326,7 @@ OT_MUST_USE ot_err tracer_sheet_layout(
 	const tracer_model *frames, int32_t frame_count, tracer_sheet *out, int32_t *bad_frame);
 
 /* Renders frame f in direction d into column d and row f of the color and
- * shadow sheets, each TRACER_DIRECTIONS × cell_width pixels wide and
+ * shadow sheets, each directions × cell_width pixels wide and
  * frame_count × cell_height pixels tall, row by row. ramps[f] are frame f's. */
 void tracer_sheet_render(
 	const tracer_sheet *sheet, const tracer_model *frames, const tracer_ramps *ramps, uint8_t *color, uint8_t *shadow);

@@ -48,6 +48,10 @@ static OT_MUST_USE ot_err check_frames(const tracer_model *frames, int32_t frame
 			*bad_frame = f;
 			return OT_ERR_SHEET_GROUND;
 		}
+		if (frames[f].directions != frames[0].directions) {
+			*bad_frame = f;
+			return OT_ERR_SHEET_DIRECTIONS;
+		}
 		if (!same_points(&frames[0], &frames[f])) {
 			*bad_frame = f;
 			return OT_ERR_SHEET_POINTS;
@@ -68,8 +72,8 @@ static tracer_screen_box frame_bounds(const tracer_model *frame, const tracer_ca
 {
 	tracer_vec3 corners[TRACER_MAX_CORNERS];
 	const int32_t count = tracer_model_corners(frame, corners);
-	tracer_screen_box box = tracer_bounds(cameras, corners, count);
-	for (int32_t d = 0; d < TRACER_DIRECTIONS; d++) {
+	tracer_screen_box box = tracer_bounds(cameras, frame->directions, corners, count);
+	for (int32_t d = 0; d < frame->directions; d++) {
 		box = joined(box, tracer_shadow_bounds(frame, &cameras[d]));
 	}
 	return box;
@@ -78,7 +82,7 @@ static tracer_screen_box frame_bounds(const tracer_model *frame, const tracer_ca
 /* A pixel whose samples or center fall in the box lies between the floor of
  * its top-left corner and the ceiling of its bottom-right one. The box holds
  * the origin, so a cell within the limit keeps every value small. */
-static OT_MUST_USE ot_err cell_around(tracer_screen_box box, int32_t frame_count, tracer_sheet *out)
+static OT_MUST_USE ot_err cell_around(tracer_screen_box box, int32_t directions, int32_t frame_count, tracer_sheet *out)
 {
 	const double left = floor(box.min.x);
 	const double top = floor(box.min.y);
@@ -88,6 +92,7 @@ static OT_MUST_USE ot_err cell_around(tracer_screen_box box, int32_t frame_count
 		return OT_ERR_SHEET_TOO_LARGE;
 	}
 	*out = (tracer_sheet){
+		.directions = directions,
 		.frame_count = frame_count,
 		.cell_width = (int32_t)(right - left),
 		.cell_height = (int32_t)(bottom - top),
@@ -110,7 +115,7 @@ ot_err tracer_sheet_layout(const tracer_model *frames, int32_t frame_count, trac
 	for (int32_t f = 0; f < frame_count; f++) {
 		box = joined(box, frame_bounds(&frames[f], cameras));
 	}
-	return cell_around(box, frame_count, out);
+	return cell_around(box, frames[0].directions, frame_count, out);
 }
 
 void tracer_sheet_render(
@@ -118,9 +123,9 @@ void tracer_sheet_render(
 {
 	tracer_camera cameras[TRACER_DIRECTIONS];
 	tracer_cameras_init(cameras);
-	const int32_t stride = TRACER_DIRECTIONS * sheet->cell_width;
+	const int32_t stride = sheet->directions * sheet->cell_width;
 	for (int32_t f = 0; f < sheet->frame_count; f++) {
-		for (int32_t d = 0; d < TRACER_DIRECTIONS; d++) {
+		for (int32_t d = 0; d < sheet->directions; d++) {
 			const ptrdiff_t corner = ((ptrdiff_t)f * sheet->cell_height * stride) + ((ptrdiff_t)d * sheet->cell_width);
 			const tracer_cell cell = {
 				.width = sheet->cell_width,
@@ -140,20 +145,20 @@ static bool print_header(SDL_IOStream *io, const tracer_sheet *sheet)
 {
 	const size_t printed =
 		SDL_IOprintf(io, "[sheet]\nversion = %d\ndirections = %d\nframes = %d\ncell = %d %d\nanchor = %d %d\n",
-			SHEET_VERSION, TRACER_DIRECTIONS, (int)sheet->frame_count, (int)sheet->cell_width, (int)sheet->cell_height,
-			(int)sheet->anchor_x, (int)sheet->anchor_y);
+			SHEET_VERSION, (int)sheet->directions, (int)sheet->frame_count, (int)sheet->cell_width,
+			(int)sheet->cell_height, (int)sheet->anchor_x, (int)sheet->anchor_y);
 	return printed > 0;
 }
 
-static bool print_point(
-	SDL_IOStream *io, const tracer_model *frame, int32_t point, const tracer_camera cameras[TRACER_DIRECTIONS])
+static bool print_point(SDL_IOStream *io, const tracer_sheet *sheet, const tracer_model *frame, int32_t point,
+	const tracer_camera cameras[TRACER_DIRECTIONS])
 {
 	const core_str name = frame->point_name[point];
 	const char *kind = k_tracer_point_kinds[frame->point_kind[point]];
 	if (SDL_IOprintf(io, "\n[point %.*s]\nkind = %s\n", (int)name.len, name.ptr, kind) == 0) {
 		return false;
 	}
-	for (int32_t d = 0; d < TRACER_DIRECTIONS; d++) {
+	for (int32_t d = 0; d < sheet->directions; d++) {
 		const tracer_pixel_offset offset = tracer_point_offset(&cameras[d], frame->point_at[point]);
 		if (SDL_IOprintf(io, "d%02d = %lld %lld\n", (int)d, (long long)offset.x, (long long)offset.y) == 0) {
 			return false;
@@ -172,7 +177,7 @@ ot_err tracer_sheet_save(const char *path, const tracer_sheet *sheet, const trac
 	tracer_cameras_init(cameras);
 	bool printed = print_header(io, sheet);
 	for (int32_t p = 0; printed && p < first_frame->point_count; p++) {
-		printed = print_point(io, first_frame, p, cameras);
+		printed = print_point(io, sheet, first_frame, p, cameras);
 	}
 	const bool closed = SDL_CloseIO(io);
 	return (printed && closed) ? OT_OK : OT_ERR_SHEET_SAVE;

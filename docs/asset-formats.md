@@ -98,6 +98,9 @@ at = 0.2 0 1.15
 |---|---|---|---|
 | `[model]` | `version` | integer | `1` |
 | | `ground` | decimal | The height of the ground in model space. It is `0` for a hull. For a turret, it is minus the z of the parent's mount point, for example `-1.15`. Shadows fall on this plane. |
+| | `directions` | integer | Optional, `32` by default: the directions the tracer draws, `32`, or `1` for direction 0 alone. A ground tile has `1` (ADR 0016). |
+| | `outline` | integer | Optional, `1` by default. `0` turns off the 1-px outline of ADR 0011, as a ground tile does (ADR 0016). |
+| | `light_scale` | decimal | Optional, `1` by default: from 0 to 1, a factor on the light of every material that isn't on the `fire` ramp, after the square-root curve of ADR 0011 and before the shade is picked. A ground tile has `0.62` (ADR 0016). |
 | `[material NAME]` | `ramp` | name | A `[ramp]` of `data/palette.tbl`. The tracer rejects a ramp that the palette lacks when it loads the palette. |
 | | `pattern` | name | `solid` or `camo`. It must be `solid` when `ramp` is `fire`. |
 | | `pattern_ramp` | name | Required for `camo`, and not allowed for `solid`: the ramp of the camo's second color. It can't be `fire`. |
@@ -129,11 +132,11 @@ old-tale-spritetracer PALETTE OUTDIR NAME MODEL...
 
 The tracer reads the master palette from `PALETTE` and the model files of one sheet, in frame order. It writes `OUTDIR/NAME.png`, `OUTDIR/NAME.shadow.png`, and `OUTDIR/NAME.sheet`, and exits 0.
 
-Every frame must have the same `ground` and the same point names and kinds. On any error, the tracer prints the error once to stderr, writes no file, and exits non-zero.
+Every frame must have the same `ground`, the same `directions`, and the same point names and kinds. On any error, the tracer prints the error once to stderr, writes no file, and exits non-zero.
 
 ## Sprite sheet: `NAME.png`, `NAME.shadow.png`, `NAME.sheet`
 
-- **`NAME.png`** is an 8-bit indexed PNG with the master palette. Index 0 is transparent, with color `000000`. Columns are the 32 directions, from direction 0 on the left, and rows are the frames. Every cell has the same size. The image is `32 × cell width` pixels wide and `frames × cell height` pixels tall.
+- **`NAME.png`** is an 8-bit indexed PNG with the master palette. Index 0 is transparent, with color `000000`. Columns are the sheet's directions, from direction 0 on the left, and rows are the frames. Every cell has the same size, which holds the model in those directions only. The image is `directions × cell width` pixels wide and `frames × cell height` pixels tall.
 - **`NAME.shadow.png`** has the same grid and the same master palette. It uses only index 0, transparent, and index 1, the darkest `grey` shade. The cell size fits both the model and its ground shadow.
 - **PNG chunks.** In both PNGs, `IHDR` gives bit depth 8, color type 3 (indexed), and compression, filter, and interlace method 0. `PLTE` is exactly the master palette, `1 + 8 × ramps` colors. `tRNS` gives index 0 alpha 0, and alpha 255 to any other index it lists, so every other index is opaque. There's no `gAMA`, `sRGB`, `iCCP`, or `cHRM` chunk, so a browser shows the palette's colors unchanged. Every pixel's index is below the length of `PLTE`. Every chunk's CRC is correct, and `IEND` is the last chunk. The gallery rejects a sheet that breaks any of these rules.
 - **Drawing shadows.** The game and the gallery draw the shadow pixels of all of a unit's layers into one mask first, then blend the mask once at 50% opacity, so overlapping layers don't darken twice.
@@ -156,12 +159,12 @@ d01 = 4 -14
 | Section | Key | Type | Meaning |
 |---|---|---|---|
 | `[sheet]` | `version` | integer | `1` |
-| | `directions` | integer | `32` |
+| | `directions` | integer | `32`, or `1` for a sheet of direction 0 alone. |
 | | `frames` | integer | The number of rows, from 1 to 32. |
 | | `cell` | 2 integers | A cell's width and height in pixels. |
 | | `anchor` | 2 integers | A pixel, counted from the cell's top-left corner with `+y` down. The tracer shifts the projection so that the model's origin falls on this pixel's top-left corner, in every cell. |
 | `[point NAME]` | `kind` | name | As in the model file. |
-| | `d00` to `d31` | 2 integers | The point's offset in whole pixels from the anchor in that direction, with `+y` down. It is taken from the first frame and rounded half away from zero. |
+| | `d00` to `d31` | 2 integers | One key per direction of the sheet, `d00` alone when it has 1: the point's offset in whole pixels from the anchor in that direction, with `+y` down. It is taken from the first frame and rounded half away from zero. |
 
 A child layer is drawn with its anchor on the parent's projected `mount` point, which the manifest names. For example, the turret's anchor goes on the hull's `turret_mount`.
 

@@ -135,6 +135,13 @@ ot_add_tracer_cli_test(tracer_cli_rejects_frames_that_differ tracer_fails_cleanl
   MODELS cli/hull.model cli/lowered_ground.model
   ARGS "-DPATTERN=OT_ERR_SHEET_GROUND: [^\r\n]*lowered_ground[.]model: differs from [^\r\n]*hull[.]model[\r\n]"
 )
+ot_add_tracer_cli_test(tracer_cli_rejects_frames_in_other_directions tracer_fails_cleanly.cmake
+  MODELS cli/hull.model cli/one_direction.model
+  ARGS "-DPATTERN=OT_ERR_SHEET_DIRECTIONS: [^\r\n]*one_direction[.]model: differs from [^\r\n]*hull[.]model[\r\n]"
+)
+ot_add_tracer_cli_test(tracer_cli_writes_a_one_direction_sheet_twice tracer_writes_a_sheet.cmake
+  MODELS cli/one_direction.model cli/one_direction.model
+)
 ot_add_tracer_cli_test(tracer_cli_removes_its_files_when_a_rename_fails tracer_fails_cleanly.cmake
   MODELS cli/hull.model
   ARGS -DBLOCK=sheet.sheet "-DPATTERN=OT_ERR_FILE_RENAME: [^\r\n]*sheet[.]sheet: [^\r\n]"
