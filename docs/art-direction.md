@@ -29,6 +29,7 @@ Surfaces are matte. Wet sheen on surfaces arrives with the weather in M11.
 - Orthographic, with the camera 30° above the ground. A square on the ground, seen along its diagonal, projects to a diamond twice as wide as it is tall. This is the classic 2:1 dimetric view.
 - Every sprite uses this one camera. No sprite is drawn from another angle.
 - A model is rendered in 32 directions, 11.25° apart. Direction 0 faces map north, which points up and to the right on screen, along a tile edge. Directions step clockwise.
+- A ground tile is rendered in direction 0 alone. A 4 m slab then projects to the 64 × 32 diamond exactly, so tiles meet with no gap and no overlap (ADR 0016).
 
 ## Scale
 
@@ -56,6 +57,7 @@ The gallery's calibration item shows a 1.8 m figure and one of each primitive at
 
 - One sun for every asset. It stands in map west, 50° above the ground, which is the upper left of the screen. Shadows fall toward the lower right.
 - The sun is weak, and the sky is strong. The sun gives 35% of the light and the sky gives 65%, so the light is overcast and forms are soft. The sky lights a surface by the share of the sky it faces: all of it facing up, half on a wall, and none facing down.
+- Ground faces the whole sky, so at full light it would land on the lightest shade. Ground tiles take 62% of the light, so the ground sits in the middle shades and units stand out on it (ADR 0016).
 - Shadows on the model are soft. Each shaded point sends 16 shadow rays, in one fixed pattern, toward a round area light 10° across, centered on the sun. The share of rays that reach the light scales the sun's light at that point.
 - Shadows on the ground go on a separate shadow sheet, never into the color sheet. A ground pixel is in shadow when at least half of its 16 rays are blocked, so the shadow sheet is on or off. The game draws every shadow sheet in the darkest `grey` shade at 50% opacity, so shadows from different assets always match.
 - Fire-ramp materials glow. Light doesn't change them. Each fire-ramp material names the one shade it shows.
@@ -101,6 +103,6 @@ On the minimap, each faction also gets a hatch pattern, so color is never the on
 ## Pixel rules
 
 - A sprite-sheet pixel is opaque when the model covers at least half of it. Edges stay crisp, with no anti-aliasing.
-- Every sprite has a 1-px outline in the darkest `grey` shade, the ground-shadow shade. An opaque pixel with a transparent neighbour above, below, left, or right becomes ink. Fire-ramp pixels glow and are never ink. Pixels past the edge of the cell count as transparent.
+- Every sprite except a ground tile has a 1-px outline in the darkest `grey` shade, the ground-shadow shade. On ground tiles, the outline would draw a black grid over the map (ADR 0016). An opaque pixel with a transparent neighbour above, below, left, or right becomes ink. Fire-ramp pixels glow and are never ink. Pixels past the edge of the cell count as transparent.
 - A thin part keeps its light. Where a part is at most 2 px thick along a row or a column, its near pixel, the top or the left one, keeps its color, and only the far one becomes ink. A 1-px part is never ink. Without this, a 2-px barrel turns into a black stick.
 - Effects, from M3, follow §3. They use hand-timed frames, not smooth fades, and a hot bright core that turns to dark smoke. Timings stay short.

@@ -6,9 +6,9 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from item import Item, write_item
-from models import calibration, light_tank
+from models import calibration, light_tank, terrain
 
-ITEMS = (calibration.item, light_tank.item)
+ITEMS = (calibration.item, light_tank.item, terrain.item)
 MODELS, SPRITES = "models", "sprites"
 
 
