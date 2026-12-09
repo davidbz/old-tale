@@ -10,6 +10,7 @@
 #include "core/ot_err.h"
 #include "core/rng.h"
 #include "core/str.h"
+#include "core/tbl.h"
 
 enum {
 	SIM_MAX_ENTITIES = 4096,
@@ -25,6 +26,7 @@ enum {
 	SIM_NO_REGION = 0,
 	SIM_MAX_REGIONS = SIM_MAX_MAP_TILES / 2,
 	SIM_PATH_MAX = 128,
+	SIM_STREAM_VERSION = 1,
 };
 
 typedef enum sim_movement {
@@ -122,6 +124,17 @@ typedef struct sim_command_list {
 	uint32_t count;
 	sim_command commands[SIM_MAX_COMMANDS];
 } sim_command_list;
+
+/* Text is a view into the text the stream was read from. */
+typedef struct sim_stream_header {
+	core_str game;
+	uint64_t tables;
+	core_str map;
+	uint64_t seed;
+	uint8_t player_count;
+	bool cheats;
+	core_str start;
+} sim_stream_header;
 
 typedef struct sim_position {
 	core_fx x;
@@ -244,6 +257,13 @@ OT_MUST_USE ot_err sim_map_parse(
 OT_MUST_USE ot_err sim_command_check(const sim_command *command, const sim_match *match);
 OT_MUST_USE ot_err sim_command_list_check(const sim_command_list *commands, const sim_match *match);
 
+/* Reads the [stream] section alone, so a caller can load the map and tables it names before it reads the commands.
+ * Beyond that section, it checks only the table syntax. tbl is scratch whose arrays the caller sets: a section and a
+ * field per line always suffice. On failure, out is untouched and *error_line is the 1-based line at fault. On
+ * success, *error_line is untouched. */
+OT_MUST_USE ot_err sim_stream_header_parse(
+	const char *text, int32_t len, core_tbl *tbl, sim_stream_header *out, int32_t *error_line);
+
 void sim_init(sim_state *state, const sim_match *match);
 /* The commands must pass sim_command_list_check for the match the state was made from. Applies them in list
  * order, plans paths for new orders, then advances the tick. Each handle must be alive and the command player's,
@@ -252,6 +272,9 @@ void sim_init(sim_state *state, const sim_match *match);
 void sim_step(sim_state *state, const sim_command_list *commands);
 /* FNV-1a 64 over every field, dead slots included, as little-endian values. */
 uint64_t sim_hash(const sim_state *state);
+/* FNV-1a 64 over what the sim reads from the tables: each terrain's name and costs, and each unit type's name and
+ * per-tick values. Sheets and the economy values the sim doesn't read stay out, and so does the text's layout. */
+uint64_t sim_tables_hash(const sim_terrain *terrain, const sim_units *units);
 void sim_snapshot_take(const sim_state *state, sim_snapshot *out);
 
 uint32_t sim_tick(const sim_state *state);

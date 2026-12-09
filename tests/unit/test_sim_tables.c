@@ -384,6 +384,84 @@ static int test_the_shipped_tables_load(void)
 	return 0;
 }
 
+typedef struct table_texts {
+	text_buf terrain;
+	text_buf units;
+} table_texts;
+
+typedef struct hash_case {
+	const char *grass_header;
+	field_text grass_change;
+	field_text tank_change;
+	bool same;
+} hash_case;
+
+static const hash_case k_hash_cases[] = {
+	{ k_grass_header, { "foot", "5" }, { "", NULL }, false },
+	{ "[terrain meadow]", { "", NULL }, { "", NULL }, false },
+	{ k_grass_header, { "", NULL }, { "speed", "7" }, false },
+	{ k_grass_header, { "", NULL }, { "turn_rate", "50" }, false },
+	{ k_grass_header, { "", NULL }, { "movement", "foot" }, false },
+	{ k_grass_header, { "", NULL }, { "speed", "6.0" }, true },
+	{ k_grass_header, { "", NULL }, { "sheet", "other_item" }, true },
+	{ k_grass_header, { "", NULL }, { "cost_supply", "1" }, true },
+};
+
+static void build_texts(table_texts *t, const hash_case *c)
+{
+	t->terrain.len = 0;
+	t->units.len = 0;
+	append_section(&t->terrain, &k_terrain, c->grass_header, c->grass_change);
+	append(&t->terrain, k_water);
+	append_section(&t->units, &k_units, k_tank_header, c->tank_change);
+}
+
+static int hash_texts(const table_texts *t, uint64_t *out)
+{
+	sim_terrain terrain;
+	sim_units units;
+	int32_t line = UNTOUCHED_LINE;
+	OT_EXPECT_EQ_I64(sim_terrain_parse(t->terrain.bytes, t->terrain.len, &terrain, &line), OT_OK);
+	OT_EXPECT_EQ_I64(sim_units_parse(t->units.bytes, t->units.len, &units, &line), OT_OK);
+	*out = sim_tables_hash(&terrain, &units);
+	return 0;
+}
+
+static const hash_case k_unchanged = { k_grass_header, { "", NULL }, { "", NULL }, true };
+
+static int test_the_table_hash_follows_what_the_sim_reads(void)
+{
+	static table_texts t;
+	uint64_t base = 0;
+	build_texts(&t, &k_unchanged);
+	OT_EXPECT_EQ_I64(hash_texts(&t, &base), 0);
+	for (size_t i = 0; i < OT_TEST_COUNT(k_hash_cases); i++) {
+		uint64_t changed = 0;
+		build_texts(&t, &k_hash_cases[i]);
+		OT_EXPECT_EQ_I64(hash_texts(&t, &changed), 0);
+		if ((bool)(changed == base) != k_hash_cases[i].same) {
+			(void)fprintf(stderr, "case %zu: the hash %s\n", i, k_hash_cases[i].same ? "changed" : "stayed");
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static int test_the_table_hash_ignores_field_order_and_blank_lines(void)
+{
+	static table_texts t;
+	uint64_t base = 0;
+	build_texts(&t, &k_unchanged);
+	OT_EXPECT_EQ_I64(hash_texts(&t, &base), 0);
+	t.terrain.len = 0;
+	append(&t.terrain, "\n[terrain grass]\ntracked = 6\nfoot = 4\nwheeled = 5\n\n\n");
+	append(&t.terrain, k_water);
+	uint64_t reordered = 0;
+	OT_EXPECT_EQ_I64(hash_texts(&t, &reordered), 0);
+	OT_EXPECT(reordered == base);
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_terrain_keeps_file_order_and_a_cost_per_class),
 	OT_TEST_CASE(test_a_failed_terrain_parse_leaves_its_output_untouched),
@@ -393,6 +471,8 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_each_bad_table_names_its_error_and_line),
 	OT_TEST_CASE(test_a_table_holds_up_to_its_limit),
 	OT_TEST_CASE(test_the_shipped_tables_load),
+	OT_TEST_CASE(test_the_table_hash_follows_what_the_sim_reads),
+	OT_TEST_CASE(test_the_table_hash_ignores_field_order_and_blank_lines),
 };
 
 int main(void)

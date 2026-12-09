@@ -7,6 +7,7 @@
 #include "core/ot_err.h"
 #include "core/str.h"
 #include "core/tbl.h"
+#include "sim/read.h"
 #include "sim/sim.h"
 
 #define COUNT(array) ((int32_t)(sizeof(array) / sizeof((array)[0])))
@@ -211,19 +212,24 @@ static OT_MUST_USE ot_err parse_sections(const char *text, int32_t len, core_tbl
 	return err;
 }
 
-static OT_MUST_USE ot_err read_int(reader *r, const core_tbl_field *field, int64_t min, int64_t max, int64_t *out)
+ot_err sim_read_int(core_str value, int64_t min, int64_t max, int64_t *out)
 {
-	r->line = field->line;
-	int64_t value = 0;
-	const ot_err err = core_tbl_int(field->value, &value);
+	int64_t parsed = 0;
+	const ot_err err = core_tbl_int(value, &parsed);
 	if (err != OT_OK) {
 		return err;
 	}
-	if (value < min || value > max) {
+	if (parsed < min || parsed > max) {
 		return OT_ERR_SIM_TABLE_RANGE;
 	}
-	*out = value;
+	*out = parsed;
 	return OT_OK;
+}
+
+static OT_MUST_USE ot_err read_int(reader *r, const core_tbl_field *field, int64_t min, int64_t max, int64_t *out)
+{
+	r->line = field->line;
+	return sim_read_int(field->value, min, max, out);
 }
 
 static OT_MUST_USE ot_err load_terrain(reader *r, const core_tbl_section *section, const core_tbl_field *const *fields)

@@ -1,6 +1,6 @@
 # Asset formats
 
-These are the files that pass between the asset models (Python), the sprite tracer (C), and the gallery and game that read the tracer's output. Every file uses the text-table format of ADR 0007. A reader rejects an unknown section kind, an unknown key, a missing required key, and a value of the wrong type. `src/core/tbl.h` reads each type in C. A value out of range is `OT_ERR_TBL_RANGE`, and any other bad value is `OT_ERR_TBL_VALUE`. Only Python reads lists of names today. The C reader for them comes with the game's manifest loader in M2. `[item]`, `[model]`, and `[sheet]` take no name. Every other section requires one.
+These are the files that pass between the asset models (Python), the sprite tracer (C), and the gallery and game that read the tracer's output, and the command stream that records a match. Every file uses the text-table format of ADR 0007. A reader rejects an unknown section kind, an unknown key, a missing required key, and a value of the wrong type. `src/core/tbl.h` reads each type in C. A value out of range is `OT_ERR_TBL_RANGE`, and any other bad value is `OT_ERR_TBL_VALUE`. Only Python reads lists of names today. The C reader for them comes with the game's manifest loader in M2. `[item]`, `[model]`, `[sheet]`, and `[stream]` take no name. Every other section requires one.
 
 ## Value types
 
@@ -193,3 +193,33 @@ shades = 060609 0f1017 181925 202333 292c40 32364e 3b3f5c 44496a
 | `[faction NAME]` | `shades` | 8 colors | One side's shades. Every `[faction]` section is a faction that a sprite can be repainted in, the `_alt` sections included. |
 
 The master palette is index 0, `000000`, then the 8 shades of each ramp in the order the file lists the ramps. It has `1 + 8 × ramps` colors. Every color in the file is unique, and none is `000000`. The file has at most 31 ramps, so the master palette fits the 256 colors of an indexed PNG, and at most 8 factions.
+
+## Command stream: `NAME.cmds`
+
+The commands of a match, tick by tick, behind a header that says what they were recorded on. The game writes one for every E2E run, M9's replays extend it, and `tests/determinism/` replays one in CI. `sim_stream_header_parse` in `src/sim/stream.c` reads the header alone, so a caller can load the map and tables it names first.
+
+```
+[stream]
+version = 1
+game = 0.1.0
+tables = 7ebeb9ae8b464cfa
+map = pond
+seed = 000000000000beef
+players = 2
+cheats = 1
+start = 2026-12-09T00:00:00.000Z
+```
+
+| Section | Key | Type | Meaning |
+|---|---|---|---|
+| `[stream]` | `version` | integer | `1` |
+| | `game` | text | The version of the game that recorded the stream. |
+| | `tables` | 16 lowercase hex digits | `sim_tables_hash` of the terrain and unit tables the stream was recorded on. |
+| | `map` | name | The map. |
+| | `seed` | 16 lowercase hex digits | The match seed. |
+| | `players` | integer | 1 to 4. |
+| | `cheats` | integer | `1` when the match has cheats on, `0` when it has them off. |
+| | `start` | time | When the match started, in UTC, as `core_time_format` writes it: `YYYY-MM-DDTHH:MM:SS.mmmZ`, with the month from 01 to 12, the day from 01 to 31, the hour from 00 to 23, and the minute and second from 00 to 59. |
+
+- `[stream]` comes first and takes no name. Its keys come in the order of the table.
+- A key out of its place is an unknown key.
