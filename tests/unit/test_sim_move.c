@@ -17,6 +17,8 @@ enum {
 	DRIVE_ARCS_PER_TURN = 16,
 	DRIVE_ARC = CORE_ANGLE_FULL_TURN / DRIVE_ARCS_PER_TURN,
 	TICK_LIMIT = 2000,
+	GROUP = 9,
+	CROWDED = 3,
 	STOPPED_TICKS = 40,
 	MOVING_TICKS = 10,
 	OPEN = 0,
@@ -24,6 +26,13 @@ enum {
 	SERPENTINE_WALLS = 80,
 	SERPENTINE_HEIGHT = (2 * SERPENTINE_WALLS) + 1,
 	LONG_PATH = 4 * SIM_PATH_MAX,
+	HASHED_TICKS = 200,
+	STOP_TICK = 60,
+	STOPPED = 3,
+	GARBAGE = 0xA5,
+	OTHER_GARBAGE = 0x5A,
+	RIVER_HEIGHT = 10,
+	BANK_UNITS = 5,
 };
 
 #define WEST_FIELD { 5, 9 }
@@ -35,7 +44,32 @@ static const sim_tile k_pond_west = { 18, 17 };
 static const sim_tile k_pond_east = { 29, 17 };
 static const sim_tile k_pond_middle = { 24, 17 };
 static const sim_tile k_north_of_pond = { 28, 10 };
-static const sim_tile k_pond_north_bank = { 24, 14 };
+static const sim_tile k_pond_north_bank[] = { { 24, 14 }, { 25, 14 } };
+static const sim_tile k_group_start = { 24, 9 };
+static const sim_tile k_group_target = { 24, 5 };
+static const sim_tile k_far_corner = { 28, 3 };
+static const sim_tile k_west_of_river = { 2, 5 };
+static const sim_tile k_in_river = { 10, 5 };
+static const sim_tile k_near_bank[] = { { 9, 5 }, { 9, 6 } };
+static const sim_tile k_east_bank = { 3, 0 };
+static const sim_tile k_west_end = { 0, 0 };
+static const sim_tile k_west_bank = { 1, 0 };
+
+/* The east unit, then four west units on a west bank of two tiles: two take its tiles, two head for the target. */
+static const sim_tile k_bank_ends[BANK_UNITS] = { { 3, 0 }, { 1, 0 }, { 0, 0 }, { 1, 0 }, { 1, 0 } };
+
+/* The target, then ring 1: its four sides clockwise from north, then its four corners. */
+static const sim_tile k_group_offsets[GROUP] = {
+	{ 0, 0 },
+	{ 0, -1 },
+	{ 1, 0 },
+	{ 0, 1 },
+	{ -1, 0 },
+	{ 1, -1 },
+	{ 1, 1 },
+	{ -1, 1 },
+	{ -1, -1 },
+};
 
 static const sim_terrain k_walls = {
 	.count = 2,
@@ -275,14 +309,36 @@ static int test_a_tank_drives_around_the_pond_on_dry_ground(void)
 	return 0;
 }
 
-static int test_a_tank_sent_into_the_pond_ends_on_the_bank_nearest_the_target(void)
+static int test_a_group_takes_the_tiles_around_its_target_in_handle_order(void)
 {
 	static sim_state state;
 	OT_EXPECT(init_crossroads(&state));
-	const sim_entity tank = spawn(&state, k_north_of_pond);
-	move(&state, &tank, 1, k_pond_middle);
-	OT_EXPECT(run_until_idle(&state, &tank, 1));
-	OT_EXPECT(at_center_of(&state, tank, k_pond_north_bank));
+	sim_entity group[GROUP];
+	for (uint32_t i = 0; i < GROUP; i++) {
+		group[GROUP - 1 - i] = spawn(&state, k_group_start);
+	}
+	move(&state, group, GROUP, k_group_target);
+	OT_EXPECT(run_until_idle(&state, group, GROUP));
+	for (uint32_t i = 0; i < GROUP; i++) {
+		const sim_tile expected = { k_group_target.x + k_group_offsets[i].x, k_group_target.y + k_group_offsets[i].y };
+		OT_EXPECT(at_center_of(&state, group[i], expected));
+	}
+	return 0;
+}
+
+static int test_tanks_sent_into_the_pond_end_on_the_bank_tiles_nearest_the_target(void)
+{
+	static sim_state state;
+	OT_EXPECT(init_crossroads(&state));
+	sim_entity pair[OT_TEST_COUNT(k_pond_north_bank)];
+	for (size_t i = 0; i < OT_TEST_COUNT(pair); i++) {
+		pair[i] = spawn(&state, k_north_of_pond);
+	}
+	move(&state, pair, OT_TEST_COUNT(pair), k_pond_middle);
+	OT_EXPECT(run_until_idle(&state, pair, OT_TEST_COUNT(pair)));
+	for (size_t i = 0; i < OT_TEST_COUNT(pair); i++) {
+		OT_EXPECT(at_center_of(&state, pair[i], k_pond_north_bank[i]));
+	}
 	return 0;
 }
 
@@ -338,6 +394,9 @@ static void init_walls(sim_state *state, int32_t height, const char *const *patt
 }
 
 static const char *const k_serpentine[] = { "...", "##.", "...", ".##" };
+static const char *const k_crowded[] = { "..#" };
+static const char *const k_river[] = { "..........#........." };
+static const char *const k_two_banks[] = { "..#.." };
 
 static int test_a_path_longer_than_its_row_still_arrives(void)
 {
@@ -355,13 +414,106 @@ static int test_a_path_longer_than_its_row_still_arrives(void)
 	return 0;
 }
 
+static int test_a_unit_with_no_free_tile_left_heads_for_the_target(void)
+{
+	static sim_state state;
+	init_walls(&state, 1, k_crowded, OT_TEST_COUNT(k_crowded));
+	const sim_tile start = { 0, 0 };
+	const sim_tile wall = { 2, 0 };
+	const sim_tile beside_wall = { 1, 0 };
+	sim_entity crowd[CROWDED];
+	for (uint32_t i = 0; i < CROWDED; i++) {
+		crowd[i] = spawn(&state, start);
+	}
+	move(&state, crowd, CROWDED, wall);
+	OT_EXPECT(run_until_idle(&state, crowd, CROWDED));
+	OT_EXPECT(at_center_of(&state, crowd[0], beside_wall) && at_center_of(&state, crowd[1], start));
+	OT_EXPECT(at_center_of(&state, crowd[2], beside_wall));
+	return 0;
+}
+
+static int test_units_sent_into_a_river_stop_on_separate_tiles_of_their_own_bank(void)
+{
+	static sim_state state;
+	init_walls(&state, RIVER_HEIGHT, k_river, OT_TEST_COUNT(k_river));
+	sim_entity pair[OT_TEST_COUNT(k_near_bank)];
+	for (size_t i = 0; i < OT_TEST_COUNT(pair); i++) {
+		pair[i] = spawn(&state, k_west_of_river);
+	}
+	move(&state, pair, OT_TEST_COUNT(pair), k_in_river);
+	OT_EXPECT(run_until_idle(&state, pair, OT_TEST_COUNT(pair)));
+	for (size_t i = 0; i < OT_TEST_COUNT(pair); i++) {
+		OT_EXPECT(at_center_of(&state, pair[i], k_near_bank[i]));
+	}
+	return 0;
+}
+
+static int test_a_region_fills_with_its_own_claims_only_then_its_units_head_for_the_target(void)
+{
+	static sim_state state;
+	init_walls(&state, 1, k_two_banks, OT_TEST_COUNT(k_two_banks));
+	sim_entity units[BANK_UNITS];
+	units[0] = spawn(&state, k_east_bank);
+	for (uint32_t i = 1; i < BANK_UNITS; i++) {
+		units[i] = spawn(&state, k_west_end);
+	}
+	move(&state, units, BANK_UNITS, k_west_bank);
+	OT_EXPECT(run_until_idle(&state, units, BANK_UNITS));
+	for (uint32_t i = 0; i < BANK_UNITS; i++) {
+		OT_EXPECT(at_center_of(&state, units[i], k_bank_ends[i]));
+	}
+	return 0;
+}
+
+static bool play_script(sim_state *state, uint64_t *hashes)
+{
+	if (!init_crossroads(state)) {
+		return false;
+	}
+	sim_entity group[GROUP];
+	for (uint32_t i = 0; i < GROUP; i++) {
+		group[i] = spawn(state, k_west_field);
+	}
+	move(state, group, GROUP, k_far_corner);
+	for (uint32_t tick = 0; tick < HASHED_TICKS; tick++) {
+		if (tick == STOP_TICK) {
+			const sim_command stop = order(SIM_CMD_STOP, group, STOPPED, k_far_corner);
+			step(state, &stop, 1);
+		}
+		if (tick != STOP_TICK) {
+			idle_step(state);
+		}
+		hashes[tick] = sim_hash(state);
+	}
+	return true;
+}
+
+static int test_the_same_orders_give_the_same_hash_every_tick(void)
+{
+	static sim_state a;
+	static sim_state b;
+	static uint64_t a_hashes[HASHED_TICKS];
+	static uint64_t b_hashes[HASHED_TICKS];
+	memset(&a, GARBAGE, sizeof a);
+	memset(&b, OTHER_GARBAGE, sizeof b);
+	OT_EXPECT(play_script(&a, a_hashes) && play_script(&b, b_hashes));
+	OT_EXPECT(memcmp(a_hashes, b_hashes, sizeof a_hashes) == 0);
+	OT_EXPECT(a_hashes[0] != a_hashes[HASHED_TICKS - 1]);
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_a_tank_turns_right_in_place_then_drives_and_stops_on_its_target),
 	OT_TEST_CASE(test_a_tank_turns_left_in_place_then_drives_and_stops_on_its_target),
 	OT_TEST_CASE(test_a_tank_drives_around_the_pond_on_dry_ground),
 	OT_TEST_CASE(test_stop_halts_a_moving_tank_where_it_is),
-	OT_TEST_CASE(test_a_tank_sent_into_the_pond_ends_on_the_bank_nearest_the_target),
+	OT_TEST_CASE(test_a_group_takes_the_tiles_around_its_target_in_handle_order),
+	OT_TEST_CASE(test_tanks_sent_into_the_pond_end_on_the_bank_tiles_nearest_the_target),
 	OT_TEST_CASE(test_a_path_longer_than_its_row_still_arrives),
+	OT_TEST_CASE(test_a_unit_with_no_free_tile_left_heads_for_the_target),
+	OT_TEST_CASE(test_units_sent_into_a_river_stop_on_separate_tiles_of_their_own_bank),
+	OT_TEST_CASE(test_a_region_fills_with_its_own_claims_only_then_its_units_head_for_the_target),
+	OT_TEST_CASE(test_the_same_orders_give_the_same_hash_every_tick),
 };
 
 int main(void)
