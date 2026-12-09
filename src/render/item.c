@@ -45,6 +45,7 @@ typedef struct parser {
 	ren_manifest *manifest;
 	int32_t line;
 	const core_tbl_section *item;
+	const core_tbl_field *variants;
 	const core_tbl_section *layer_section[REN_MAX_LAYERS];
 	drawn_layer drawn[REN_MAX_VARIANTS][REN_MAX_LAYERS];
 	bool has_section[REN_MAX_VARIANTS];
@@ -150,6 +151,7 @@ static OT_MUST_USE ot_err link_layer(parser *p, int32_t index)
 	ren_layer *layer = &p->manifest->layer[index];
 	const core_tbl_field *parent = NULL;
 	ot_err err = require(p, section, "parent", &parent);
+	err = err == OT_OK ? core_tbl_check_name(parent->value) : err;
 	if (err != OT_OK) {
 		return err;
 	}
@@ -268,12 +270,12 @@ static OT_MUST_USE ot_err read_item(parser *p)
 		return OT_ERR_SHEET_VERSION;
 	}
 	ren_manifest *manifest = p->manifest;
-	err = require(p, p->item, "variants", &field);
+	err = require(p, p->item, "variants", &p->variants);
 	if (err == OT_OK) {
-		err = core_tbl_list_count(field->value, &manifest->variant_count);
+		err = core_tbl_list_count(p->variants->value, &manifest->variant_count);
 	}
 	if (err == OT_OK) {
-		err = core_tbl_names(field->value, manifest->variant, manifest->variant_count);
+		err = core_tbl_names(p->variants->value, manifest->variant, manifest->variant_count);
 	}
 	for (int32_t v = 0; err == OT_OK && v < manifest->variant_count; v++) {
 		err = find_name(manifest->variant, v, manifest->variant[v]) == NOT_FOUND ? OT_OK : OT_ERR_SHEET_VARIANT;
@@ -324,7 +326,7 @@ static OT_MUST_USE ot_err read_variant(parser *p, const core_tbl_section *sectio
 static OT_MUST_USE ot_err list_sheets(parser *p, int32_t v)
 {
 	ren_manifest *manifest = p->manifest;
-	p->line = WHOLE_FILE_LINE;
+	p->line = p->variants->line;
 	if (!p->has_section[v]) {
 		return OT_ERR_SHEET_VARIANT;
 	}
