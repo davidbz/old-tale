@@ -59,7 +59,11 @@ target_compile_definitions(test_sim_move PRIVATE OT_DATA_DIR="${PROJECT_SOURCE_D
 
 ot_add_test(test_ren_sheet unit/test_ren_sheet.c)
 target_link_libraries(test_ren_sheet PRIVATE ot_render SDL3::SDL3)
-target_compile_definitions(test_ren_sheet PRIVATE OT_TRACER_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden/tracer")
+target_compile_definitions(test_ren_sheet PRIVATE
+  OT_TRACER_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden/tracer"
+  OT_DATA_DIR="${PROJECT_SOURCE_DIR}/data"
+  OT_OUT_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+)
 
 ot_add_test(test_tracer_model unit/test_tracer_model.c)
 target_link_libraries(test_tracer_model PRIVATE ot_tracer)

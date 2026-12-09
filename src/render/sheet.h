@@ -91,4 +91,8 @@ OT_MUST_USE ot_err ren_manifest_parse(const char *text, int32_t len, ren_manifes
  * without decoding the pixels. *colors is the PLTE chunk's color count. */
 OT_MUST_USE ot_err ren_png_check(const uint8_t *png, size_t size, int32_t *colors);
 
+/* Checks the rules that join a manifest to its sheets, where grid[s] is the
+ * grid of manifest->sheet[s]. On failure, *sheet is the sheet at fault. */
+OT_MUST_USE ot_err ren_item_check(const ren_manifest *manifest, const ren_grid *grid, int32_t *sheet);
+
 #endif
