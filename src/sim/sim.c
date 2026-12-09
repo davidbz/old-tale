@@ -13,6 +13,7 @@ enum {
 	FIRST_GENERATION = 1,
 	DRIVE_ARCS_PER_TURN = 16,
 	DRIVE_ARC = CORE_ANGLE_FULL_TURN / DRIVE_ARCS_PER_TURN,
+	RING_OCTANTS = 8,
 };
 
 static_assert(SIM_MAX_ENTITIES <= UINT16_MAX + 1, "an entity index fits in the handle's 16 index bits");
@@ -269,9 +270,14 @@ static void clear_order(sim_entities *entities, uint32_t index)
 	entities->path_cut_off[index] = false;
 }
 
-static bool passable(const sim_state *state, uint8_t unit_type, int32_t x, int32_t y)
+static sim_movement movement_of(const sim_state *state, uint8_t unit_type)
 {
-	return state->cost[state->unit_type[unit_type].movement][(y * state->map.width) + x] != SIM_IMPASSABLE;
+	return (sim_movement)state->unit_type[unit_type].movement;
+}
+
+static bool passable(const sim_state *state, sim_movement movement, sim_tile tile)
+{
+	return state->cost[movement][(tile.y * state->map.width) + tile.x] != SIM_IMPASSABLE;
 }
 
 static bool spawn(sim_state *state, const sim_command *command)
@@ -279,8 +285,8 @@ static bool spawn(sim_state *state, const sim_command *command)
 	sim_entities *entities = &state->entities;
 	assert(command->target_x < state->map.width && command->target_y < state->map.height);
 	assert(command->unit_type < state->unit_type_count);
-	if (!state->cheats || entities->free_count == 0 ||
-		!passable(state, command->unit_type, command->target_x, command->target_y)) {
+	const sim_tile tile = { command->target_x, command->target_y };
+	if (!state->cheats || entities->free_count == 0 || !passable(state, movement_of(state, command->unit_type), tile)) {
 		return false;
 	}
 	entities->free_count--;
@@ -311,10 +317,129 @@ static bool stop(sim_state *state, const sim_command *command)
 	return applied;
 }
 
+typedef struct claims {
+	uint32_t count;
+	sim_tile tile[SIM_COMMAND_MAX_ENTITIES];
+} claims;
+
+typedef struct octant {
+	sim_tile out;
+	sim_tile along;
+} octant;
+
+static const octant k_octants_clockwise_from_north[RING_OCTANTS] = {
+	{ .out = { 0, -1 }, .along = { 1, 0 } },
+	{ .out = { 1, 0 }, .along = { 0, -1 } },
+	{ .out = { 1, 0 }, .along = { 0, 1 } },
+	{ .out = { 0, 1 }, .along = { 1, 0 } },
+	{ .out = { 0, 1 }, .along = { -1, 0 } },
+	{ .out = { -1, 0 }, .along = { 0, 1 } },
+	{ .out = { -1, 0 }, .along = { 0, -1 } },
+	{ .out = { 0, -1 }, .along = { -1, 0 } },
+};
+
+typedef struct ground {
+	const sim_map *map;
+	const uint16_t *region;
+	uint16_t home;
+	uint32_t home_tiles;
+} ground;
+
+static ground ground_of(const sim_state *state, uint32_t index)
+{
+	const sim_entities *entities = &state->entities;
+	const sim_movement movement = movement_of(state, entities->unit_type[index]);
+	const int32_t tile = (tile_of(entities->y[index]) * state->map.width) + tile_of(entities->x[index]);
+	const uint16_t home = state->region[movement][tile];
+	assert(home != SIM_NO_REGION);
+	return (ground){ &state->map, state->region[movement], home, state->region_tiles[movement][home] };
+}
+
+static bool at_home(const ground *g, sim_tile tile)
+{
+	return g->region[(tile.y * g->map->width) + tile.x] == g->home;
+}
+
+static bool claimed(const claims *taken, sim_tile tile)
+{
+	for (uint32_t i = 0; i < taken->count; i++) {
+		if (taken->tile[i].x == tile.x && taken->tile[i].y == tile.y) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static bool home_is_full(const ground *g, const claims *taken)
+{
+	uint32_t claimed_at_home = 0;
+	for (uint32_t i = 0; i < taken->count; i++) {
+		claimed_at_home += at_home(g, taken->tile[i]) ? 1U : 0U;
+	}
+	return claimed_at_home == g->home_tiles;
+}
+
+static bool free_for(const ground *g, const claims *taken, sim_tile tile)
+{
+	const bool on_map = (bool)(tile.x >= 0 && tile.y >= 0 && tile.x < g->map->width && tile.y < g->map->height);
+	return (bool)(on_map && at_home(g, tile) && !claimed(taken, tile));
+}
+
+static bool free_in_ring(const ground *g, const claims *taken, sim_tile target, int32_t ring, sim_tile *found)
+{
+	for (int32_t step = 0; step <= ring; step++) {
+		for (int32_t o = 0; o < RING_OCTANTS; o++) {
+			const octant *q = &k_octants_clockwise_from_north[o];
+			const sim_tile tile = {
+				target.x + (q->out.x * ring) + (q->along.x * step),
+				target.y + (q->out.y * ring) + (q->along.y * step),
+			};
+			if (free_for(g, taken, tile)) {
+				*found = tile;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+static bool free_tile_near(const ground *g, const claims *taken, sim_tile target, sim_tile *found)
+{
+	if (home_is_full(g, taken)) {
+		return false;
+	}
+	if (free_for(g, taken, target)) {
+		*found = target;
+		return true;
+	}
+	const int32_t rings = g->map->width > g->map->height ? g->map->width : g->map->height;
+	for (int32_t ring = 1; ring < rings; ring++) {
+		if (free_in_ring(g, taken, target, ring, found)) {
+			return true;
+		}
+	}
+	assert(false);
+	return false;
+}
+
+static sim_tile claim_goal(const sim_state *state, uint32_t index, claims *taken, sim_tile target)
+{
+	const ground g = ground_of(state, index);
+	sim_tile goal = target;
+	if (!free_tile_near(&g, taken, target, &goal)) {
+		return target;
+	}
+	taken->tile[taken->count] = goal;
+	taken->count++;
+	return goal;
+}
+
 static bool move(sim_state *state, const sim_command *command)
 {
 	sim_entities *entities = &state->entities;
 	assert(command->target_x < state->map.width && command->target_y < state->map.height);
+	const sim_tile target = { command->target_x, command->target_y };
+	claims taken = { .count = 0 };
 	bool applied = false;
 	for (uint32_t i = 0; i < command->entity_count; i++) {
 		const sim_entity entity = command->entities[i];
@@ -322,10 +447,11 @@ static bool move(sim_state *state, const sim_command *command)
 			continue;
 		}
 		const uint32_t index = sim_entity_index(entity);
+		const sim_tile goal = claim_goal(state, index, &taken, target);
 		clear_order(entities, index);
 		entities->move_state[index] = SIM_MOVE_TURNING;
-		entities->goal_x[index] = command->target_x;
-		entities->goal_y[index] = command->target_y;
+		entities->goal_x[index] = (uint8_t)goal.x;
+		entities->goal_y[index] = (uint8_t)goal.y;
 		applied = true;
 	}
 	return applied;
@@ -379,7 +505,7 @@ static void plan(sim_state *state, uint32_t index)
 	sim_entities *entities = &state->entities;
 	const sim_tile from = { tile_of(entities->x[index]), tile_of(entities->y[index]) };
 	const sim_tile to = { entities->goal_x[index], entities->goal_y[index] };
-	const sim_movement movement = (sim_movement)state->unit_type[entities->unit_type[index]].movement;
+	const sim_movement movement = movement_of(state, entities->unit_type[index]);
 	sim_tile waypoints[SIM_PATH_MAX];
 	const sim_path_found found = sim_path_find(state, movement, from, to, waypoints, SIM_PATH_MAX);
 	if (found.len == 0) {
