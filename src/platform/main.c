@@ -7,6 +7,7 @@
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_video.h>
 
+#include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -25,6 +26,7 @@ enum {
 	MATCH_SEED = 1,
 	MATCH_PLAYERS = 2,
 	PATH_SIZE = 4096,
+	ERROR_SIZE = 256,
 	BACKGROUND_RED = 0x26,
 	BACKGROUND_GREEN = 0x28,
 	BACKGROUND_BLUE = 0x2a,
@@ -84,19 +86,26 @@ static OT_MUST_USE ot_err load_text(const char *path, char **text, int32_t *len)
 	return OT_OK;
 }
 
+static OT_MUST_USE ot_err parse_match_text(match *m, match_file file, int32_t len, int32_t *line)
+{
+	switch (file) {
+	case TERRAIN_FILE:
+		return sim_terrain_parse(m->text[file], len, &m->terrain, line);
+	case UNITS_FILE:
+		return sim_units_parse(m->text[file], len, &m->units, line);
+	case MAP_FILE:
+		return sim_map_parse(m->text[file], len, &m->terrain, &m->map, line);
+	case MATCH_FILES:
+		break;
+	}
+	assert(false);
+	return OT_ERR_FILE_READ;
+}
+
 static OT_MUST_USE ot_err parse_match_file(match *m, match_file file, const char *path, int32_t len)
 {
 	int32_t line = 0;
-	ot_err err = OT_OK;
-	if (file == TERRAIN_FILE) {
-		err = sim_terrain_parse(m->text[file], len, &m->terrain, &line);
-	}
-	if (file == UNITS_FILE) {
-		err = sim_units_parse(m->text[file], len, &m->units, &line);
-	}
-	if (file == MAP_FILE) {
-		err = sim_map_parse(m->text[file], len, &m->terrain, &m->map, &line);
-	}
+	const ot_err err = parse_match_text(m, file, len, &line);
 	if (err != OT_OK) {
 		(void)SDL_SetError("%s:%d", path, (int)line);
 	}
@@ -106,7 +115,13 @@ static OT_MUST_USE ot_err parse_match_file(match *m, match_file file, const char
 static OT_MUST_USE ot_err expect_folder(const char *path)
 {
 	SDL_PathInfo info;
-	if (!SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_DIRECTORY) {
+	if (!SDL_GetPathInfo(path, &info)) {
+		char reason[ERROR_SIZE];
+		(void)SDL_strlcpy(reason, SDL_GetError(), sizeof reason);
+		(void)SDL_SetError("%s: %s", path, reason);
+		return OT_ERR_FILE_READ;
+	}
+	if (info.type != SDL_PATHTYPE_DIRECTORY) {
 		(void)SDL_SetError("%s: not a folder", path);
 		return OT_ERR_FILE_READ;
 	}

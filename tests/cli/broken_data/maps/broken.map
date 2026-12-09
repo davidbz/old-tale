@@ -1,0 +1,10 @@
+[map]
+version = 1
+size = 2 2
+
+[terrain g]
+name = grass
+
+[rows]
+r00 = gg
+r01 = g

@@ -1,0 +1,9 @@
+[unit rifleman]
+speed = 1.5
+turn_rate = 360
+movement = foot
+sheet = rifleman
+cost_supply = 60
+cost_fuel = 0
+pop = 1
+build_time = 10

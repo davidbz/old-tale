@@ -183,18 +183,22 @@ foreach(case IN ITEMS "video;nosuchdriver;" "render;offscreen;nosuchdriver")
   )
 endforeach()
 
+set(OT_BROKEN_DATA ${PROJECT_SOURCE_DIR}/tests/cli/broken_data)
 foreach(case IN ITEMS
-    "map;--map nowhere --assets ${PROJECT_SOURCE_DIR}/data --data ${PROJECT_SOURCE_DIR}/data;nowhere[.]map"
-    "assets_folder;--map crossroads_small --assets ${PROJECT_SOURCE_DIR}/nowhere --data ${PROJECT_SOURCE_DIR}/data;nowhere: not a folder"
-    "data_folder;--map crossroads_small --assets ${PROJECT_SOURCE_DIR}/data --data ${PROJECT_SOURCE_DIR}/nowhere;nowhere/terrain[.]tbl")
+    "a_missing_map;--map nowhere --assets ${PROJECT_SOURCE_DIR}/data --data ${PROJECT_SOURCE_DIR}/data;OT_ERR_FILE_READ;nowhere[.]map"
+    "a_missing_assets_folder;--map crossroads_small --assets ${PROJECT_SOURCE_DIR}/nowhere --data ${PROJECT_SOURCE_DIR}/data;OT_ERR_FILE_READ;nowhere: "
+    "a_file_as_assets_folder;--map crossroads_small --assets ${PROJECT_SOURCE_DIR}/data/terrain.tbl --data ${PROJECT_SOURCE_DIR}/data;OT_ERR_FILE_READ;terrain[.]tbl: not a folder"
+    "a_missing_data_folder;--map crossroads_small --assets ${PROJECT_SOURCE_DIR}/data --data ${PROJECT_SOURCE_DIR}/nowhere;OT_ERR_FILE_READ;nowhere/terrain[.]tbl"
+    "a_broken_map;--map broken --assets ${PROJECT_SOURCE_DIR}/data --data ${OT_BROKEN_DATA};OT_ERR_SIM_MAP_ROW_LENGTH;broken[.]map:10")
   list(GET case 0 name)
   list(GET case 1 args)
-  list(GET case 2 pattern)
-  add_test(NAME sandbox_rejects_a_missing_${name}
+  list(GET case 2 err)
+  list(GET case 3 pattern)
+  add_test(NAME sandbox_rejects_${name}
     COMMAND ${CMAKE_COMMAND}
       -DEXE=$<TARGET_FILE:old-tale-sandbox>
       "-DARGS=${args}"
-      "-DPATTERN=OT_ERR_FILE_READ: [^\r\n]*${pattern}"
+      "-DPATTERN=${err}: [^\r\n]*${pattern}"
       -P ${PROJECT_SOURCE_DIR}/cmake/expect_failure.cmake
   )
 endforeach()
