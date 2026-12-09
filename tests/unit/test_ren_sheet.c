@@ -1,5 +1,10 @@
+#include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_pixels.h>
+#include <SDL3/SDL_rect.h>
+#include <SDL3/SDL_render.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_surface.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -8,6 +13,7 @@
 #include <string.h>
 
 #include "core/ot_err.h"
+#include "core/palette.h"
 #include "core/str.h"
 #include "ot_test.h"
 #include "render/sheet.h"
@@ -29,6 +35,9 @@
 #define AFTER_LAYERS() WHOLE WRECK("hull = idle\n") ANIMATIONS
 #define GOOD_ITEM ITEM("whole wreck") HULL TURRET AFTER_LAYERS()
 #define WITH_WRECK(body) ITEM("whole wreck") HULL TURRET WHOLE WRECK(body) ANIMATIONS
+#define MINI_ITEM ITEM("whole") HULL TURRET "[variant whole]\nhull = idle\nturret = idle\n" IDLE
+#define MINI_HULL ONE_CELL "[point turret_mount]\nkind = mount\nd00 = 0 -1\n"
+#define ONE_CELL SHEET_HEAD "directions = 1\nframes = 1\ncell = 4 3\nanchor = 2 1\n"
 #define WITH_IDLE(idle) ITEM("whole wreck") HULL TURRET WHOLE WRECK("hull = idle\n") idle FIRE
 
 enum {
@@ -321,6 +330,253 @@ static int test_rejects_a_ninth_layer(void)
 	return 0;
 }
 
+enum {
+	MINI_WIDTH = 4,
+	MINI_HEIGHT = 3,
+	PAINTED_X = 1,
+	PAINTED_Y = 1,
+	PAINTED_SHADE = 5,
+	TARGET_SIDE = 8,
+};
+
+static const uint32_t k_red_shift = 16U;
+static const uint32_t k_green_shift = 8U;
+static const uint32_t k_channel_mask = 0xffU;
+
+typedef enum png_kind {
+	PNG_GOOD,
+	PNG_MISSING,
+	PNG_RGBA,
+	PNG_SHORT_PALETTE,
+	PNG_WRONG_COLOR,
+	PNG_INDEX_PAST_PALETTE,
+	PNG_WIDE,
+} png_kind;
+
+typedef struct mini_case {
+	const char *hull_sheet;
+	const char *turret_sheet;
+	png_kind png;
+	ot_err err;
+	const char *file;
+	int32_t line;
+} mini_case;
+
+static core_palette g_palette;
+static char *g_palette_text;
+static SDL_Renderer *g_renderer;
+static ren_item g_item;
+static ren_load_error g_error;
+
+static uint8_t painted_index(void)
+{
+	return (uint8_t)(CORE_PALETTE_FIRST_RAMP_COLOR + (CORE_PALETTE_SHADES * g_palette.faction_ramp) + PAINTED_SHADE);
+}
+
+static SDL_Color sdl_color(uint32_t rgb, int32_t index)
+{
+	return (SDL_Color){
+		.r = (uint8_t)(rgb >> k_red_shift),
+		.g = (uint8_t)((rgb >> k_green_shift) & k_channel_mask),
+		.b = (uint8_t)(rgb & k_channel_mask),
+		.a = index == CORE_PALETTE_TRANSPARENT ? SDL_ALPHA_TRANSPARENT : SDL_ALPHA_OPAQUE,
+	};
+}
+
+static SDL_Palette *png_palette(png_kind png)
+{
+	const int32_t count = png == PNG_SHORT_PALETTE ? g_palette.color_count - 1 : g_palette.color_count;
+	SDL_Color colors[CORE_PALETTE_MAX_COLORS];
+	for (int32_t i = 0; i < count; i++) {
+		colors[i] = sdl_color(g_palette.color[i], i);
+	}
+	colors[1] = png == PNG_WRONG_COLOR ? sdl_color(k_channel_mask, 1) : colors[1];
+	SDL_Palette *palette = SDL_CreatePalette(count);
+	if (palette != NULL && !SDL_SetPaletteColors(palette, colors, 0, count)) {
+		SDL_DestroyPalette(palette);
+		return NULL;
+	}
+	return palette;
+}
+
+static bool paint_indexed(SDL_Surface *surface, png_kind png)
+{
+	SDL_Palette *colors = png_palette(png);
+	const bool set = (bool)(colors != NULL && SDL_SetSurfacePalette(surface, colors));
+	SDL_DestroyPalette(colors);
+	uint8_t *row = (uint8_t *)surface->pixels + ((ptrdiff_t)PAINTED_Y * surface->pitch);
+	row[PAINTED_X] = png == PNG_INDEX_PAST_PALETTE ? (uint8_t)g_palette.color_count : painted_index();
+	return set;
+}
+
+static int save_png(const char *path, png_kind png)
+{
+	const int width = png == PNG_WIDE ? MINI_WIDTH + 1 : MINI_WIDTH;
+	const SDL_PixelFormat format = png == PNG_RGBA ? SDL_PIXELFORMAT_RGBA32 : SDL_PIXELFORMAT_INDEX8;
+	SDL_Surface *surface = SDL_CreateSurface(width, MINI_HEIGHT, format);
+	OT_EXPECT(surface != NULL);
+	const bool painted = (bool)(png == PNG_RGBA || paint_indexed(surface, png));
+	const bool saved = (bool)(painted && SDL_SavePNG(surface, path));
+	SDL_DestroySurface(surface);
+	OT_EXPECT(saved);
+	return 0;
+}
+
+static int write_text(const char *path, const char *text)
+{
+	OT_EXPECT(SDL_SaveFile(path, text, strlen(text)));
+	return 0;
+}
+
+static int write_mini(const mini_case *c)
+{
+	char path[PATH_SIZE];
+	(void)snprintf(path, sizeof path, "%s/mini.item", OT_OUT_DIR);
+	OT_EXPECT_EQ_I64(write_text(path, MINI_ITEM), 0);
+	(void)snprintf(path, sizeof path, "%s/mini.whole.hull.idle.sheet", OT_OUT_DIR);
+	OT_EXPECT_EQ_I64(write_text(path, c->hull_sheet), 0);
+	(void)snprintf(path, sizeof path, "%s/mini.whole.turret.idle.sheet", OT_OUT_DIR);
+	OT_EXPECT_EQ_I64(write_text(path, c->turret_sheet), 0);
+	(void)snprintf(path, sizeof path, "%s/mini.whole.turret.idle.png", OT_OUT_DIR);
+	OT_EXPECT_EQ_I64(save_png(path, PNG_GOOD), 0);
+	(void)snprintf(path, sizeof path, "%s/mini.whole.hull.idle.png", OT_OUT_DIR);
+	(void)SDL_RemovePath(path);
+	return c->png == PNG_MISSING ? 0 : save_png(path, c->png);
+}
+
+static const mini_case k_good_mini = { MINI_HULL, ONE_CELL, PNG_GOOD, OT_OK, "", 0 };
+
+static bool drawn_color(SDL_Texture *texture, uint32_t *rgb)
+{
+	const SDL_FRect cell = { 0, 0, MINI_WIDTH, MINI_HEIGHT };
+	SDL_Surface *drawn = NULL;
+	if (SDL_RenderClear(g_renderer) && SDL_RenderTexture(g_renderer, texture, &cell, &cell)) {
+		drawn = SDL_RenderReadPixels(g_renderer, NULL);
+	}
+	uint8_t r = 0;
+	uint8_t g = 0;
+	uint8_t b = 0;
+	uint8_t a = 0;
+	const bool read = (bool)(drawn != NULL && SDL_ReadSurfacePixel(drawn, PAINTED_X, PAINTED_Y, &r, &g, &b, &a));
+	SDL_DestroySurface(drawn);
+	*rgb = ((uint32_t)r << k_red_shift) | ((uint32_t)g << k_green_shift) | (uint32_t)b;
+	return read;
+}
+
+static int test_repaints_the_faction_ramp_for_each_faction(void)
+{
+	OT_EXPECT_EQ_I64(write_mini(&k_good_mini), 0);
+	OT_EXPECT_EQ_I64(ren_item_load(g_renderer, &g_palette, OT_OUT_DIR, "mini", &g_item, &g_error), OT_OK);
+	int failed = 0;
+	for (int32_t f = 0; failed == 0 && f < g_palette.faction_count; f++) {
+		uint32_t rgb = 0;
+		const bool read = drawn_color(g_item.sheet[0].texture[f], &rgb);
+		failed = read && rgb == g_palette.faction_shade[f][PAINTED_SHADE] ? 0 : 1;
+	}
+	ren_item_free(&g_item);
+	OT_EXPECT_EQ_I64(failed, 0);
+	return 0;
+}
+
+static int copy_golden(const char *golden, const char *sheet, const char *suffix)
+{
+	char path[PATH_SIZE];
+	(void)snprintf(path, sizeof path, "%s/%s%s", OT_TRACER_GOLDEN_DIR, golden, suffix);
+	size_t size = 0;
+	void *bytes = SDL_LoadFile(path, &size);
+	OT_EXPECT(bytes != NULL);
+	(void)snprintf(path, sizeof path, "%s/%s%s", OT_OUT_DIR, sheet, suffix);
+	const bool saved = SDL_SaveFile(path, bytes, size);
+	SDL_free(bytes);
+	OT_EXPECT(saved);
+	return 0;
+}
+
+static int write_golden_item(const char *golden, const char *frame_ms)
+{
+	char text[PATH_SIZE];
+	(void)snprintf(text, sizeof text,
+		ITEM("whole") HULL "[variant whole]\nhull = idle\n[animation idle]\nframe_ms = %s\nloop = 1\n", frame_ms);
+	char path[PATH_SIZE];
+	(void)snprintf(path, sizeof path, "%s/%s.item", OT_OUT_DIR, golden);
+	OT_EXPECT_EQ_I64(write_text(path, text), 0);
+	char sheet[PATH_SIZE];
+	(void)snprintf(sheet, sizeof sheet, "%s.whole.hull.idle", golden);
+	OT_EXPECT_EQ_I64(copy_golden(golden, sheet, ".sheet"), 0);
+	OT_EXPECT_EQ_I64(copy_golden(golden, sheet, ".png"), 0);
+	return 0;
+}
+
+static int load_golden(const char *golden, const char *frame_ms, int32_t directions)
+{
+	OT_EXPECT_EQ_I64(write_golden_item(golden, frame_ms), 0);
+	OT_EXPECT_EQ_I64(ren_item_load(g_renderer, &g_palette, OT_OUT_DIR, golden, &g_item, &g_error), OT_OK);
+	const ren_sheet *loaded = &g_item.sheet[0];
+	const bool textured = (bool)(loaded->texture[g_palette.faction_count - 1] != NULL);
+	const bool loaded_one = (bool)(g_item.manifest.sheet_count == 1 && loaded->grid.directions == directions);
+	ren_item_free(&g_item);
+	OT_EXPECT(textured && loaded_one);
+	return 0;
+}
+
+static int test_loads_a_tracer_sheet_in_32_directions(void)
+{
+	return load_golden("sheet", "100 100", REN_MAX_DIRECTIONS);
+}
+
+static int test_loads_a_terrain_tile_in_one_direction(void)
+{
+	return load_golden("tile", "1000", 1);
+}
+
+static const mini_case k_bad_minis[] = {
+	{ MINI_HULL, ONE_CELL, PNG_MISSING, OT_ERR_FILE_READ, "hull.idle.png", 0 },
+	{ MINI_HULL, ONE_CELL, PNG_RGBA, OT_ERR_SHEET_PNG_FORMAT, "hull.idle.png", 0 },
+	{ MINI_HULL, ONE_CELL, PNG_SHORT_PALETTE, OT_ERR_SHEET_PNG_PALETTE, "hull.idle.png", 0 },
+	{ MINI_HULL, ONE_CELL, PNG_WRONG_COLOR, OT_ERR_SHEET_PNG_PALETTE, "hull.idle.png", 0 },
+	{ MINI_HULL, ONE_CELL, PNG_INDEX_PAST_PALETTE, OT_ERR_SHEET_PNG_PALETTE, "hull.idle.png", 0 },
+	{ MINI_HULL, ONE_CELL, PNG_WIDE, OT_ERR_SHEET_PNG_SIZE, "hull.idle.png", 0 },
+	{ ONE_DIRECTION, ONE_CELL, PNG_GOOD, OT_ERR_SHEET_FRAMES, "hull.idle.sheet", 0 },
+	{ ONE_CELL, ONE_CELL, PNG_GOOD, OT_ERR_SHEET_MOUNT, "hull.idle.sheet", 0 },
+	{
+		MINI_HULL,
+		SHEET_HEAD "directions = 32\nframes = 1\ncell = 4 3\nanchor = 2 1\n",
+		PNG_GOOD,
+		OT_ERR_SHEET_DIRECTIONS,
+		"turret.idle.sheet",
+		0,
+	},
+	{ "[sheet]\nversion = 2\n", ONE_CELL, PNG_GOOD, OT_ERR_SHEET_VERSION, "hull.idle.sheet", VERSION_LINE },
+};
+
+static bool ends_with(const char *text, const char *suffix)
+{
+	const size_t len = strlen(text);
+	return (bool)(len >= strlen(suffix) && strcmp(text + len - strlen(suffix), suffix) == 0);
+}
+
+static int test_each_bad_sheet_file_fails_the_load(void)
+{
+	for (size_t i = 0; i < OT_TEST_COUNT(k_bad_minis); i++) {
+		const mini_case *c = &k_bad_minis[i];
+		OT_EXPECT_EQ_I64(write_mini(c), 0);
+		const ot_err got = ren_item_load(g_renderer, &g_palette, OT_OUT_DIR, "mini", &g_item, &g_error);
+		if (got != c->err || !ends_with(g_error.path, c->file) || g_error.line != c->line || g_item.text != NULL) {
+			(void)fprintf(stderr, "case %zu: got %s at %s:%d, expected %s at %s:%d\n", i, ot_err_str(got), g_error.path,
+				g_error.line, ot_err_str(c->err), c->file, c->line);
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static int test_a_missing_item_fails_the_load(void)
+{
+	OT_EXPECT_EQ_I64(ren_item_load(g_renderer, &g_palette, OT_OUT_DIR, "absent", &g_item, &g_error), OT_ERR_FILE_READ);
+	OT_EXPECT(ends_with(g_error.path, "/absent.item"));
+	return 0;
+}
+
 #define PNG_SIGNATURE 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'
 #define CHUNK(type, data) { type, data, sizeof(data) }
 #define IHDR CHUNK("IHDR", k_ihdr)
@@ -533,9 +789,33 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_rejects_a_byte_after_iend),
 	OT_TEST_CASE(test_rejects_a_palette_longer_than_the_file),
 	OT_TEST_CASE(test_each_bad_png_names_its_rule),
+	OT_TEST_CASE(test_repaints_the_faction_ramp_for_each_faction),
+	OT_TEST_CASE(test_loads_a_tracer_sheet_in_32_directions),
+	OT_TEST_CASE(test_loads_a_terrain_tile_in_one_direction),
+	OT_TEST_CASE(test_each_bad_sheet_file_fails_the_load),
+	OT_TEST_CASE(test_a_missing_item_fails_the_load),
 };
+
+static int start(SDL_Surface **target)
+{
+	size_t size = 0;
+	g_palette_text = SDL_LoadFile(OT_DATA_DIR "/palette.tbl", &size);
+	OT_EXPECT(g_palette_text != NULL);
+	int32_t line = UNTOUCHED_LINE;
+	OT_EXPECT_EQ_I64(core_palette_load(g_palette_text, (int32_t)size, &g_palette, &line), OT_OK);
+	*target = SDL_CreateSurface(TARGET_SIDE, TARGET_SIDE, SDL_PIXELFORMAT_RGBA32);
+	OT_EXPECT(*target != NULL);
+	g_renderer = SDL_CreateSoftwareRenderer(*target);
+	OT_EXPECT(g_renderer != NULL);
+	return 0;
+}
 
 int main(void)
 {
-	return ot_test_run(k_tests, OT_TEST_COUNT(k_tests));
+	SDL_Surface *target = NULL;
+	const int result = start(&target) == 0 ? ot_test_run(k_tests, OT_TEST_COUNT(k_tests)) : 1;
+	SDL_DestroyRenderer(g_renderer);
+	SDL_DestroySurface(target);
+	SDL_free(g_palette_text);
+	return result;
 }

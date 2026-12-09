@@ -6,9 +6,9 @@ add_library(ot_sim STATIC sim/sim.c sim/command.c sim/data.c sim/path.c sim/stre
 ot_configure_target(ot_sim)
 target_link_libraries(ot_sim PUBLIC ot_core)
 
-add_library(ot_render STATIC render/sheet.c render/item.c render/png.c)
+add_library(ot_render STATIC render/sheet.c render/item.c render/png.c render/load.c)
 ot_configure_target(ot_render)
-target_link_libraries(ot_render PUBLIC ot_core)
+target_link_libraries(ot_render PUBLIC ot_core SDL3::SDL3)
 
 add_library(ot_platform_args STATIC platform/args.c)
 ot_configure_target(ot_platform_args)
