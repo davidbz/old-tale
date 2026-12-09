@@ -17,13 +17,13 @@ enum {
 	MAP_HEIGHT = 24,
 	LAST_X = MAP_WIDTH - 1,
 	LAST_Y = MAP_HEIGHT - 1,
-	UNKNOWN_KIND = SIM_CMD_DESTROY + 1,
+	UNKNOWN_KIND = SIM_CMD_MOVE + 1,
 	HANDLE_INDICES = 8,
 	HANDLE_GENERATIONS = 3,
 };
 
 static const sim_map k_map = { .width = MAP_WIDTH, .height = MAP_HEIGHT };
-static const sim_terrain k_terrain = { .count = 1 };
+static const sim_terrain k_terrain = { .count = 1, .cost = { { 1 }, { 1 }, { 1 } } };
 static const sim_units k_units = { .count = UNIT_TYPES };
 static const sim_match k_match = { .player_count = PLAYERS, .map = &k_map, .terrain = &k_terrain, .units = &k_units };
 static const uint64_t k_sweep_seed = 0x5EEDULL;
@@ -58,6 +58,22 @@ static const command_case k_cases[] = {
 	{ "spawn past the map's height", { .kind = SIM_CMD_SPAWN, .target_y = MAP_HEIGHT }, OT_ERR_SIM_SPAWN_TARGET },
 	{ "stop without entities", { .kind = SIM_CMD_STOP }, OT_ERR_SIM_ORDER_NO_ENTITIES },
 	{ "destroy without entities", { .kind = SIM_CMD_DESTROY }, OT_ERR_SIM_ORDER_NO_ENTITIES },
+	{
+		"move",
+		{ .kind = SIM_CMD_MOVE, .entity_count = SIM_COMMAND_MAX_ENTITIES, .target_x = LAST_X, .target_y = LAST_Y },
+		OT_OK,
+	},
+	{ "move without entities", { .kind = SIM_CMD_MOVE }, OT_ERR_SIM_ORDER_NO_ENTITIES },
+	{
+		"move past the map's width",
+		{ .kind = SIM_CMD_MOVE, .entity_count = 1, .target_x = MAP_WIDTH },
+		OT_ERR_SIM_MOVE_TARGET,
+	},
+	{
+		"move past the map's height",
+		{ .kind = SIM_CMD_MOVE, .entity_count = 1, .target_y = MAP_HEIGHT },
+		OT_ERR_SIM_MOVE_TARGET,
+	},
 };
 
 static int test_each_command_gets_its_own_error(void)
@@ -101,7 +117,14 @@ static int test_the_first_bad_command_names_the_error(void)
 }
 
 static const uint8_t k_player_edges[] = { 0, LAST_PLAYER, PLAYERS, SIM_MAX_PLAYERS - 1, SIM_MAX_PLAYERS, UINT8_MAX };
-static const uint8_t k_kind_edges[] = { SIM_CMD_SPAWN, SIM_CMD_STOP, SIM_CMD_DESTROY, UNKNOWN_KIND, UINT8_MAX };
+static const uint8_t k_kind_edges[] = {
+	SIM_CMD_SPAWN,
+	SIM_CMD_STOP,
+	SIM_CMD_DESTROY,
+	SIM_CMD_MOVE,
+	UNKNOWN_KIND,
+	UINT8_MAX,
+};
 static const uint8_t k_entity_count_edges[] = {
 	0,
 	1,

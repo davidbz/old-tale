@@ -1,10 +1,16 @@
 #include <assert.h>
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "core/ot_err.h"
 #include "sim/sim.h"
 
 static_assert(SIM_MAX_MAP_SIDE - 1 == UINT8_MAX, "a uint8_t target reaches every tile of the largest map");
+
+static bool on_map(const sim_command *command, const sim_match *match)
+{
+	return (bool)(command->target_x < match->map->width && command->target_y < match->map->height);
+}
 
 static ot_err check_spawn(const sim_command *command, const sim_match *match)
 {
@@ -14,7 +20,7 @@ static ot_err check_spawn(const sim_command *command, const sim_match *match)
 	if (command->unit_type >= match->units->count) {
 		return OT_ERR_SIM_SPAWN_UNIT_TYPE;
 	}
-	if (command->target_x >= match->map->width || command->target_y >= match->map->height) {
+	if (!on_map(command, match)) {
 		return OT_ERR_SIM_SPAWN_TARGET;
 	}
 	return OT_OK;
@@ -28,6 +34,18 @@ static ot_err check_order(const sim_command *command)
 	return OT_OK;
 }
 
+static ot_err check_move(const sim_command *command, const sim_match *match)
+{
+	const ot_err err = check_order(command);
+	if (err != OT_OK) {
+		return err;
+	}
+	if (!on_map(command, match)) {
+		return OT_ERR_SIM_MOVE_TARGET;
+	}
+	return OT_OK;
+}
+
 static ot_err check_kind(const sim_command *command, const sim_match *match)
 {
 	switch ((sim_command_kind)command->kind) {
@@ -36,6 +54,8 @@ static ot_err check_kind(const sim_command *command, const sim_match *match)
 	case SIM_CMD_STOP:
 	case SIM_CMD_DESTROY:
 		return check_order(command);
+	case SIM_CMD_MOVE:
+		return check_move(command, match);
 	}
 	return OT_ERR_SIM_COMMAND_KIND;
 }

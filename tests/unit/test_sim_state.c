@@ -15,6 +15,7 @@ enum {
 	TILE_X = 10,
 	TILE_Y = 12,
 	UNIT_TYPE = 2,
+	WHEELED_TYPE = 1,
 	LIVE_SLOT = 1,
 	DEAD_SLOT = SIM_MAX_ENTITIES - 1,
 	TICKS = 3,
@@ -39,14 +40,22 @@ enum {
 	UNIT_TYPES = 3,
 	LAST_MAP_TILE = (MAP_WIDTH * MAP_HEIGHT) - 1,
 	LAST_UNIT_TYPE = SIM_MAX_UNIT_TYPES - 1,
+	WHEELED_REGIONS = (MAP_WIDTH / TERRAINS) * MAP_HEIGHT,
+	GRASS = 0,
+	MUD = 1,
+	WATER = 2,
+	SMALL_WIDTH = 4,
+	SMALL_HEIGHT = 2,
+	SMALL_TILES = SMALL_WIDTH * SMALL_HEIGHT,
+	SMALL_REGIONS = 2,
 };
 
 static const uint64_t k_seed = 0x0123456789ABCDEFULL;
-static const uint64_t k_script_hash = 0x86ad7d4b332706f0ULL;
+static const uint64_t k_script_hash = 0x9313e62645072c7eULL;
 
 static const sim_terrain k_terrain = {
 	.count = TERRAINS,
-	.cost = { { 1, 3, SIM_IMPASSABLE }, { 2, 9, SIM_IMPASSABLE }, { 1, 4, SIM_IMPASSABLE } },
+	.cost = { { 1, 3, SIM_IMPASSABLE }, { 2, SIM_IMPASSABLE, SIM_IMPASSABLE }, { 1, 4, SIM_IMPASSABLE } },
 };
 static const sim_units k_units = {
 	.count = UNIT_TYPES,
@@ -101,6 +110,14 @@ static sim_command order(sim_command_kind kind, uint8_t player, const sim_entity
 {
 	sim_command command = { .player = player, .kind = (uint8_t)kind, .entity_count = (uint8_t)count };
 	memcpy(command.entities, entities, count * sizeof *entities);
+	return command;
+}
+
+static sim_command move_to(uint8_t player, sim_entity unit, uint8_t tile_x, uint8_t tile_y)
+{
+	sim_command command = order(SIM_CMD_MOVE, player, &unit, 1);
+	command.target_x = tile_x;
+	command.target_y = tile_y;
 	return command;
 }
 
@@ -245,7 +262,22 @@ static int test_spawn_needs_cheats(void)
 	return 0;
 }
 
-static int test_stop_skips_stale_handles_and_other_players_units(void)
+static int test_a_spawn_needs_a_tile_its_unit_type_can_cross(void)
+{
+	static sim_state state;
+	init(&state, true);
+	sim_command wheeled = spawn(WEST);
+	wheeled.unit_type = WHEELED_TYPE;
+	step_one(&state, wheeled);
+	OT_EXPECT(by_serial(&state, 0).bits == SIM_NO_ENTITY.bits);
+	OT_EXPECT_EQ_I64(state.rejected_commands, 1);
+	step_one(&state, spawn(WEST));
+	OT_EXPECT(sim_entity_alive(&state, by_serial(&state, 0)));
+	OT_EXPECT_EQ_I64(state.rejected_commands, 1);
+	return 0;
+}
+
+static int orders_skip_stale_handles_and_other_players_units(sim_command_kind kind)
 {
 	static sim_state state;
 	init(&state, true);
@@ -258,12 +290,50 @@ static int test_stop_skips_stale_handles_and_other_players_units(void)
 	step_one(&state, spawn(WEST));
 	const sim_entity skipped[] = { east, stale, { UINT32_MAX }, SIM_NO_ENTITY };
 	for (uint32_t i = 0; i < OT_TEST_COUNT(skipped); i++) {
-		step_one(&state, order(SIM_CMD_STOP, WEST, &skipped[i], 1));
+		step_one(&state, order(kind, WEST, &skipped[i], 1));
 		OT_EXPECT_EQ_I64(state.rejected_commands, i + 1);
 	}
 	const sim_entity mixed[] = { east, stale, west };
-	step_one(&state, order(SIM_CMD_STOP, WEST, mixed, OT_TEST_COUNT(mixed)));
+	step_one(&state, order(kind, WEST, mixed, OT_TEST_COUNT(mixed)));
 	OT_EXPECT_EQ_I64(state.rejected_commands, OT_TEST_COUNT(skipped));
+	return 0;
+}
+
+static int test_stop_skips_stale_handles_and_other_players_units(void)
+{
+	return orders_skip_stale_handles_and_other_players_units(SIM_CMD_STOP);
+}
+
+static int test_move_skips_stale_handles_and_other_players_units(void)
+{
+	return orders_skip_stale_handles_and_other_players_units(SIM_CMD_MOVE);
+}
+
+static int test_a_move_order_holds_until_a_stop(void)
+{
+	static sim_state state;
+	static sim_snapshot snapshot;
+	init(&state, true);
+	step_one(&state, spawn(WEST));
+	const sim_entity unit = by_serial(&state, 0);
+	step_one(&state, move_to(WEST, unit, SECOND_TILE_X, SECOND_TILE_Y));
+	OT_EXPECT_EQ_I64(sim_entity_move_state(&state, unit), SIM_MOVE_TURNING);
+	sim_snapshot_take(&state, &snapshot);
+	OT_EXPECT_EQ_I64(snapshot.move_state[0], SIM_MOVE_TURNING);
+	step_one(&state, order(SIM_CMD_STOP, WEST, &unit, 1));
+	OT_EXPECT_EQ_I64(sim_entity_move_state(&state, unit), SIM_MOVE_IDLE);
+	return 0;
+}
+
+static int test_a_move_to_the_units_own_tile_leaves_it_idle(void)
+{
+	static sim_state state;
+	init(&state, true);
+	step_one(&state, spawn(WEST));
+	const sim_entity unit = by_serial(&state, 0);
+	step_one(&state, move_to(WEST, unit, TILE_X, TILE_Y));
+	OT_EXPECT_EQ_I64(sim_entity_move_state(&state, unit), SIM_MOVE_IDLE);
+	OT_EXPECT_EQ_I64(state.rejected_commands, 0);
 	return 0;
 }
 
@@ -422,6 +492,42 @@ static int test_the_state_takes_its_map_cost_maps_and_unit_types_from_the_match(
 	return 0;
 }
 
+typedef struct region_case {
+	sim_movement movement;
+	uint16_t region[SMALL_TILES];
+	uint32_t tiles[SMALL_REGIONS + 1];
+} region_case;
+
+static const region_case k_small_regions[] = {
+	{ SIM_MOVEMENT_FOOT, { 1, 0, 2, 2, 0, 2, 2, 2 }, { 0, 1, 5 } },
+	{ SIM_MOVEMENT_WHEELED, { 1, 0, 2, 0, 0, 2, 2, 2 }, { 0, 1, 4 } },
+	{ SIM_MOVEMENT_TRACKED, { 1, 0, 2, 2, 0, 2, 2, 2 }, { 0, 1, 5 } },
+};
+
+static bool has_regions(const sim_state *state, const region_case *c)
+{
+	return (bool)(state->region_count[c->movement] == SMALL_REGIONS &&
+		memcmp(state->region[c->movement], c->region, sizeof c->region) == 0 &&
+		memcmp(state->region_tiles[c->movement], c->tiles, sizeof c->tiles) == 0);
+}
+
+static int test_each_class_splits_the_map_into_the_regions_it_can_drive_between(void)
+{
+	static sim_state state;
+	static const sim_map k_map = {
+		.width = SMALL_WIDTH,
+		.height = SMALL_HEIGHT,
+		.terrain = { GRASS, WATER, GRASS, MUD, WATER, GRASS, GRASS, GRASS },
+	};
+	const sim_match match = { .player_count = 1, .map = &k_map, .terrain = &k_terrain, .units = &k_units };
+	memset(&state, GARBAGE, sizeof state);
+	sim_init(&state, &match);
+	for (size_t i = 0; i < OT_TEST_COUNT(k_small_regions); i++) {
+		OT_EXPECT(has_regions(&state, &k_small_regions[i]));
+	}
+	return 0;
+}
+
 static int test_two_runs_from_different_memory_hash_the_same(void)
 {
 	static sim_state a;
@@ -464,6 +570,11 @@ static const field_case k_hashed_fields[] = {
 	FIELD(entities.y[DEAD_SLOT]),
 	FIELD(entities.heading[DEAD_SLOT]),
 	FIELD(entities.move_state[DEAD_SLOT]),
+	FIELD(entities.path_next[DEAD_SLOT]),
+	FIELD(entities.path_len[DEAD_SLOT]),
+	FIELD(entities.path_cut_off[DEAD_SLOT]),
+	FIELD(entities.goal_x[DEAD_SLOT]),
+	FIELD(entities.goal_y[DEAD_SLOT]),
 	FIELD(entities.generation[DEAD_SLOT]),
 	FIELD(entities.alive[DEAD_SLOT]),
 	FIELD(entities.owner[DEAD_SLOT]),
@@ -471,6 +582,9 @@ static const field_case k_hashed_fields[] = {
 	FIELD(entities.serial[DEAD_SLOT]),
 	FIELD(entities.free_list[DEAD_SLOT]),
 	FIELD(entities.free_count),
+	FIELD(entities.path_x[LIVE_SLOT]),
+	FIELD(entities.path_x[DEAD_SLOT]),
+	FIELD(entities.path_y[DEAD_SLOT]),
 	FIELD(map.width),
 	FIELD(map.height),
 	FIELD(map.terrain[0]),
@@ -479,6 +593,11 @@ static const field_case k_hashed_fields[] = {
 	FIELD(cost[SIM_MOVEMENT_TRACKED][LAST_MAP_TILE]),
 	FIELD(min_cost[SIM_MOVEMENT_FOOT]),
 	FIELD(min_cost[SIM_MOVEMENT_TRACKED]),
+	FIELD(region[SIM_MOVEMENT_FOOT][0]),
+	FIELD(region[SIM_MOVEMENT_TRACKED][LAST_MAP_TILE]),
+	FIELD(region_count[SIM_MOVEMENT_WHEELED]),
+	FIELD(region_tiles[SIM_MOVEMENT_FOOT][1]),
+	FIELD(region_tiles[SIM_MOVEMENT_WHEELED][WHEELED_REGIONS]),
 	FIELD(unit_type_count),
 	FIELD(unit_type[LAST_UNIT_TYPE].tiles_per_tick),
 	FIELD(unit_type[LAST_UNIT_TYPE].turn_per_tick),
@@ -520,13 +639,18 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_a_full_pool_rejects_a_spawn),
 	OT_TEST_CASE(test_the_first_of_two_spawns_racing_for_the_last_slot_wins),
 	OT_TEST_CASE(test_spawn_needs_cheats),
+	OT_TEST_CASE(test_a_spawn_needs_a_tile_its_unit_type_can_cross),
 	OT_TEST_CASE(test_stop_skips_stale_handles_and_other_players_units),
+	OT_TEST_CASE(test_move_skips_stale_handles_and_other_players_units),
+	OT_TEST_CASE(test_a_move_order_holds_until_a_stop),
+	OT_TEST_CASE(test_a_move_to_the_units_own_tile_leaves_it_idle),
 	OT_TEST_CASE(test_destroy_skips_other_players_units),
 	OT_TEST_CASE(test_each_step_advances_the_tick),
 	OT_TEST_CASE(test_a_unit_stands_at_the_center_of_its_spawn_tile),
 	OT_TEST_CASE(test_the_live_count_follows_spawns_and_destroys),
 	OT_TEST_CASE(test_a_snapshot_lists_live_entities_in_index_order),
 	OT_TEST_CASE(test_the_state_takes_its_map_cost_maps_and_unit_types_from_the_match),
+	OT_TEST_CASE(test_each_class_splits_the_map_into_the_regions_it_can_drive_between),
 	OT_TEST_CASE(test_two_runs_from_different_memory_hash_the_same),
 	OT_TEST_CASE(test_a_fixed_script_gives_a_fixed_hash),
 	OT_TEST_CASE(test_the_hash_sees_every_field_and_dead_slots),
