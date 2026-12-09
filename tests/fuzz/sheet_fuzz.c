@@ -15,10 +15,24 @@ enum {
 	SENTINEL_LINE = -7,
 	UNTOUCHED_BYTE = 0xa5,
 	ONE_DIRECTION = 1,
+	MAX_PNG_COLORS = 256,
+	PNG_SIGNATURE_BYTES = 8,
+	PNG_LENGTH_BYTES = 4,
+	PNG_TYPE_BYTES = 4,
+	PNG_CRC_BYTES = 4,
+	PNG_CHUNK_OVERHEAD = PNG_LENGTH_BYTES + PNG_TYPE_BYTES + PNG_CRC_BYTES,
+	BYTE_BITS = 8,
+	IHDR_BYTES = 13,
+	IHDR_BIT_DEPTH = 8,
+	INDEXED_BIT_DEPTH = 8,
+	INDEXED_COLOR_TYPE = 3,
 };
+
+#define PNG_SIGNATURE 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'
 
 static const char k_table_errors[] = "OT_ERR_TBL_";
 static const char k_sheet_errors[] = "OT_ERR_SHEET_";
+static const char k_png_errors[] = "OT_ERR_SHEET_PNG_";
 
 static void fail(const char *check, ot_err err)
 {
@@ -169,6 +183,74 @@ static void fuzz_manifest(const uint8_t *data, size_t size)
 	check_manifest(&manifest);
 }
 
+static uint32_t read_be32(const uint8_t *bytes)
+{
+	uint32_t value = 0;
+	for (int32_t i = 0; i < PNG_LENGTH_BYTES; i++) {
+		value = (value << (uint32_t)BYTE_BITS) | (uint32_t)bytes[i];
+	}
+	return value;
+}
+
+static bool is_color_space_chunk(const uint8_t *type)
+{
+	static const char *const k_types[] = { "gAMA", "sRGB", "iCCP", "cHRM" };
+	bool found = false;
+	for (size_t i = 0; i < sizeof k_types / sizeof k_types[0]; i++) {
+		found = (bool)(found || memcmp(type, k_types[i], PNG_TYPE_BYTES) == 0);
+	}
+	return found;
+}
+
+static bool has_indexed_header(const uint8_t *data, size_t size)
+{
+	static const uint8_t k_header[] = { PNG_SIGNATURE, 0, 0, 0, IHDR_BYTES, 'I', 'H', 'D', 'R' };
+	static const uint8_t k_indexed[] = { INDEXED_BIT_DEPTH, INDEXED_COLOR_TYPE, 0, 0, 0 };
+	const size_t fields = sizeof k_header + IHDR_BIT_DEPTH;
+	return (bool)(size >= fields + sizeof k_indexed && memcmp(data, k_header, sizeof k_header) == 0 &&
+		memcmp(data + fields, k_indexed, sizeof k_indexed) == 0);
+}
+
+static bool walks_to_a_last_empty_iend(const uint8_t *data, size_t size)
+{
+	size_t at = PNG_SIGNATURE_BYTES;
+	const uint8_t *last = NULL;
+	while (size - at >= PNG_CHUNK_OVERHEAD) {
+		const uint32_t length = read_be32(data + at);
+		if (length > size - at - PNG_CHUNK_OVERHEAD || is_color_space_chunk(data + at + PNG_LENGTH_BYTES)) {
+			return false;
+		}
+		last = data + at;
+		at += PNG_CHUNK_OVERHEAD + (size_t)length;
+	}
+	return (bool)(at == size && last != NULL && read_be32(last) == 0 &&
+		memcmp(last + PNG_LENGTH_BYTES, "IEND", PNG_TYPE_BYTES) == 0);
+}
+
+static void fuzz_png(const uint8_t *data, size_t size)
+{
+	int32_t colors = SENTINEL_LINE;
+	const ot_err err = ren_png_check(data, size, &colors);
+	if (err != OT_OK && !starts_with(ot_err_str(err), k_png_errors)) {
+		fail("the PNG reader returns only PNG errors", err);
+	}
+	if (err != OT_OK && colors != SENTINEL_LINE) {
+		fail("an error leaves the color count untouched", err);
+	}
+	if (err != OT_OK) {
+		return;
+	}
+	if (colors < 1 || colors > MAX_PNG_COLORS) {
+		fail("a PNG palette has 1 to 256 colors", err);
+	}
+	if (!has_indexed_header(data, size)) {
+		fail("a passed PNG starts with an 8-bit indexed IHDR with default methods", err);
+	}
+	if (!walks_to_a_last_empty_iend(data, size)) {
+		fail("a passed PNG has no color space chunk and ends at an empty IEND", err);
+	}
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
 	if (size > INT32_MAX) {
@@ -176,5 +258,6 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	}
 	fuzz_grid(data, size);
 	fuzz_manifest(data, size);
+	fuzz_png(data, size);
 	return 0;
 }

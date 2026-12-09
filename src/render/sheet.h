@@ -2,6 +2,7 @@
 #define REN_SHEET_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "core/ot_err.h"
@@ -85,5 +86,9 @@ typedef struct ren_manifest {
 /* As ren_grid_parse, for an ITEM.item file, with 1 for a file that lacks its
  * [item] section. */
 OT_MUST_USE ot_err ren_manifest_parse(const char *text, int32_t len, ren_manifest *out, int32_t *error_line);
+
+/* Walks a PNG file's chunks and checks the chunk rules of docs/asset-formats.md,
+ * without decoding the pixels. *colors is the PLTE chunk's color count. */
+OT_MUST_USE ot_err ren_png_check(const uint8_t *png, size_t size, int32_t *colors);
 
 #endif

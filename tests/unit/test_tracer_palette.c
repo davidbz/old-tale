@@ -49,6 +49,8 @@ enum {
 	AFTER_PALETTE_LINE = 11,
 	PALETTE_RAMPS = 3,
 	CONTRACT_RAMPS = 2,
+	CONTRACT_FACTION_RAMP = 1,
+	CONTRACT_FACTIONS = 2,
 	GREY_RAMP = 0,
 	MUD_RAMP = 1,
 	RUST_RAMP = 2,
@@ -127,6 +129,7 @@ static const weathering_case k_weathering[] = {
 
 static const uint32_t k_mud[] = { 0x171412, 0x2e2822, 0x453c32, 0x5d4f42, 0x746352, 0x8c7761, 0xa18a74, 0xb19e8b };
 static const uint32_t k_west[] = { 0x060a0e, 0x0e1621, 0x162233, 0x1e2f45, 0x263b58, 0x2d486a, 0x35547c, 0x3d618f };
+static const uint32_t k_west_alt[] = { 0x060609, 0x0f1017, 0x181925, 0x202333, 0x292c40, 0x32364e, 0x3b3f5c, 0x44496a };
 
 static ot_err load(const char *text, core_palette *palette, int32_t *line)
 {
@@ -222,6 +225,25 @@ static int test_loads_the_contract_example(void)
 	OT_EXPECT_EQ_I64(palette.ramp_count, CONTRACT_RAMPS);
 	OT_EXPECT_EQ_I64(palette.color[CORE_PALETTE_TRANSPARENT], 0);
 	OT_EXPECT(same_shades(&palette.color[SECOND_RAMP_FIRST_COLOR], k_west));
+	return 0;
+}
+
+static int test_names_the_faction_ramp_and_each_faction(void)
+{
+	core_palette palette;
+	OT_EXPECT_EQ_I64(load_ok(CONTRACT, &palette), 0);
+	OT_EXPECT_EQ_I64(palette.faction_ramp, CONTRACT_FACTION_RAMP);
+	OT_EXPECT_EQ_I64(palette.faction_count, CONTRACT_FACTIONS);
+	OT_EXPECT(core_str_eq(palette.faction_name[1], "west_alt"));
+	return 0;
+}
+
+static int test_keeps_each_faction_s_shades_for_repainting(void)
+{
+	core_palette palette;
+	OT_EXPECT_EQ_I64(load_ok(CONTRACT, &palette), 0);
+	OT_EXPECT(same_shades(palette.faction_shade[0], k_west));
+	OT_EXPECT(same_shades(palette.faction_shade[1], k_west_alt));
 	return 0;
 }
 
@@ -337,6 +359,8 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_reads_the_ramps_in_file_order),
 	OT_TEST_CASE(test_master_is_transparent_then_every_ramp_s_shades),
 	OT_TEST_CASE(test_loads_the_contract_example),
+	OT_TEST_CASE(test_names_the_faction_ramp_and_each_faction),
+	OT_TEST_CASE(test_keeps_each_faction_s_shades_for_repainting),
 	OT_TEST_CASE(test_reads_a_faction_written_before_its_ramp),
 	OT_TEST_CASE(test_holds_31_ramps),
 	OT_TEST_CASE(test_rejects_a_32nd_ramp_past_256_colors),

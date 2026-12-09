@@ -30,10 +30,6 @@ typedef struct loader {
 	int32_t line;
 	bool has_palette_section;
 	const core_tbl_field *faction_key;
-	int32_t faction_ramp;
-	int32_t faction_count;
-	core_str faction_name[CORE_PALETTE_MAX_FACTIONS];
-	uint32_t faction_shades[CORE_PALETTE_MAX_FACTIONS][CORE_PALETTE_SHADES];
 	int32_t file_color_count;
 	uint32_t file_color[FILE_COLORS];
 } loader;
@@ -123,7 +119,7 @@ static OT_MUST_USE ot_err note_faction_ramp(loader *l, const core_tbl_field *fac
 		return OT_ERR_PALETTE_FACTION;
 	}
 	l->faction_key = faction;
-	l->faction_ramp = ramp;
+	l->palette->faction_ramp = ramp;
 	return OT_OK;
 }
 
@@ -153,20 +149,21 @@ static OT_MUST_USE ot_err load_ramp(loader *l, const core_tbl_section *section)
 
 static OT_MUST_USE ot_err load_faction(loader *l, const core_tbl_section *section)
 {
-	if (l->faction_count == CORE_PALETTE_MAX_FACTIONS) {
+	core_palette *palette = l->palette;
+	if (palette->faction_count == CORE_PALETTE_MAX_FACTIONS) {
 		return OT_ERR_PALETTE_FULL;
 	}
 	const core_tbl_field *shades = find_field(l, section, "shades");
 	if (shades == NULL) {
 		return OT_ERR_PALETTE_MISSING_KEY;
 	}
-	const int32_t i = l->faction_count;
-	const ot_err err = read_shades(l, shades, l->faction_shades[i]);
+	const int32_t i = palette->faction_count;
+	const ot_err err = read_shades(l, shades, palette->faction_shade[i]);
 	if (err != OT_OK) {
 		return err;
 	}
-	l->faction_name[i] = section->name;
-	l->faction_count++;
+	palette->faction_name[i] = section->name;
+	palette->faction_count++;
 	return OT_OK;
 }
 
@@ -221,13 +218,14 @@ static OT_MUST_USE ot_err paint_faction_ramp(loader *l)
 		return OT_ERR_PALETTE_FACTION;
 	}
 	l->line = l->faction_key->line;
-	for (int32_t f = 0; f < l->faction_count; f++) {
-		if (!core_str_same(l->faction_name[f], l->faction_key->value)) {
+	core_palette *palette = l->palette;
+	for (int32_t f = 0; f < palette->faction_count; f++) {
+		if (!core_str_same(palette->faction_name[f], l->faction_key->value)) {
 			continue;
 		}
-		uint32_t *shades = ramp_shades(l->palette, l->faction_ramp);
+		uint32_t *shades = ramp_shades(palette, palette->faction_ramp);
 		for (int32_t s = 0; s < CORE_PALETTE_SHADES; s++) {
-			shades[s] = l->faction_shades[f][s];
+			shades[s] = palette->faction_shade[f][s];
 		}
 		return OT_OK;
 	}

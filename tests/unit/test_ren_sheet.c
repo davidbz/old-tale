@@ -321,6 +321,200 @@ static int test_rejects_a_ninth_layer(void)
 	return 0;
 }
 
+#define PNG_SIGNATURE 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'
+#define CHUNK(type, data) { type, data, sizeof(data) }
+#define IHDR CHUNK("IHDR", k_ihdr)
+#define PLTE CHUNK("PLTE", k_plte)
+#define TRNS CHUNK("tRNS", k_trns)
+#define IDAT CHUNK("IDAT", k_idat)
+#define IEND { "IEND", k_idat, 0 }
+
+enum {
+	PNG_WIDTH = 4,
+	PNG_HEIGHT = 3,
+	INDEXED_DEPTH = 8,
+	FOUR_BIT_DEPTH = 4,
+	INDEXED = 3,
+	RGBA = 6,
+	OTHER_METHOD = 1,
+	IHDR_BIT_DEPTH = 8,
+	IHDR_COLOR_TYPE = 9,
+	IHDR_COMPRESSION = 10,
+	IHDR_FILTER = 11,
+	IHDR_INTERLACE = 12,
+	TRANSPARENT = 0,
+	OPAQUE = 255,
+	PNG_COLORS = 2,
+	PNG_MAX_CHUNKS = 6,
+	PNG_CAPACITY = 256,
+	CHUNK_LENGTH_BYTES = 4,
+	CHUNK_TYPE_BYTES = 4,
+	BYTE_BITS = 8,
+	UNTOUCHED_COLORS = -7,
+};
+
+typedef struct png_chunk {
+	const char *type;
+	const uint8_t *data;
+	uint32_t length;
+} png_chunk;
+
+typedef struct png_file {
+	uint8_t byte[PNG_CAPACITY];
+	size_t size;
+} png_file;
+
+static const uint8_t k_ihdr[] = { 0, 0, 0, PNG_WIDTH, 0, 0, 0, PNG_HEIGHT, INDEXED_DEPTH, INDEXED, 0, 0, 0 };
+static const uint8_t k_plte[] = { 0, 0, 0, 1, 2, 3 };
+static const uint8_t k_plte_short[] = { 0, 0, 0, 1, 2 };
+static const uint8_t k_trns[] = { TRANSPARENT, OPAQUE };
+static const uint8_t k_trns_opaque[] = { OPAQUE, OPAQUE };
+static const uint8_t k_idat[] = { 0 };
+static const png_chunk k_good_png[PNG_MAX_CHUNKS] = { IHDR, PLTE, TRNS, IDAT, IEND };
+
+static void put(png_file *png, const void *bytes, size_t size)
+{
+	memcpy(png->byte + png->size, bytes, size);
+	png->size += size;
+}
+
+static void put_be32(png_file *png, uint32_t value)
+{
+	for (int32_t i = CHUNK_LENGTH_BYTES - 1; i >= 0; i--) {
+		const uint8_t byte = (uint8_t)(value >> (uint32_t)(BYTE_BITS * i));
+		put(png, &byte, 1);
+	}
+}
+
+static void write_png(png_file *png, const png_chunk *chunks)
+{
+	static const uint8_t k_signature[] = { PNG_SIGNATURE };
+	png->size = 0;
+	put(png, k_signature, sizeof k_signature);
+	for (int32_t i = 0; i < PNG_MAX_CHUNKS && chunks[i].type != NULL; i++) {
+		const size_t type_at = png->size + CHUNK_LENGTH_BYTES;
+		put_be32(png, chunks[i].length);
+		put(png, chunks[i].type, CHUNK_TYPE_BYTES);
+		put(png, chunks[i].data, chunks[i].length);
+		put_be32(png, SDL_crc32(0, png->byte + type_at, CHUNK_TYPE_BYTES + chunks[i].length));
+	}
+}
+
+static png_file g_png;
+
+static int test_checks_a_png_and_reads_its_palette_size(void)
+{
+	write_png(&g_png, k_good_png);
+	int32_t colors = UNTOUCHED_COLORS;
+	OT_EXPECT_EQ_I64(ren_png_check(g_png.byte, g_png.size, &colors), OT_OK);
+	OT_EXPECT_EQ_I64(colors, PNG_COLORS);
+	return 0;
+}
+
+static int check_golden_png(const char *name)
+{
+	char path[PATH_SIZE];
+	(void)snprintf(path, sizeof path, "%s/%s", OT_TRACER_GOLDEN_DIR, name);
+	size_t size = 0;
+	uint8_t *png = SDL_LoadFile(path, &size);
+	OT_EXPECT(png != NULL);
+	int32_t colors = UNTOUCHED_COLORS;
+	const ot_err err = ren_png_check(png, size, &colors);
+	SDL_free(png);
+	OT_EXPECT_EQ_I64(err, OT_OK);
+	return 0;
+}
+
+static int test_passes_the_tracer_s_pngs(void)
+{
+	OT_EXPECT_EQ_I64(check_golden_png("sheet.png"), 0);
+	OT_EXPECT_EQ_I64(check_golden_png("tile.png"), 0);
+	return 0;
+}
+
+static const uint8_t k_bad_header_fields[][2] = {
+	{ IHDR_BIT_DEPTH, FOUR_BIT_DEPTH },
+	{ IHDR_COLOR_TYPE, RGBA },
+	{ IHDR_COMPRESSION, OTHER_METHOD },
+	{ IHDR_FILTER, OTHER_METHOD },
+	{ IHDR_INTERLACE, OTHER_METHOD },
+};
+
+static int test_each_bad_header_field_fails_the_format(void)
+{
+	for (size_t i = 0; i < OT_TEST_COUNT(k_bad_header_fields); i++) {
+		uint8_t ihdr[sizeof k_ihdr];
+		memcpy(ihdr, k_ihdr, sizeof ihdr);
+		ihdr[k_bad_header_fields[i][0]] = k_bad_header_fields[i][1];
+		const png_chunk chunks[PNG_MAX_CHUNKS] = { { "IHDR", ihdr, sizeof ihdr }, PLTE, TRNS, IDAT, IEND };
+		write_png(&g_png, chunks);
+		int32_t colors = UNTOUCHED_COLORS;
+		OT_EXPECT_EQ_I64(ren_png_check(g_png.byte, g_png.size, &colors), OT_ERR_SHEET_PNG_FORMAT);
+	}
+	return 0;
+}
+
+static int test_rejects_a_chunk_with_a_wrong_crc(void)
+{
+	write_png(&g_png, k_good_png);
+	g_png.byte[g_png.size - 1] ^= 1U;
+	int32_t colors = UNTOUCHED_COLORS;
+	OT_EXPECT_EQ_I64(ren_png_check(g_png.byte, g_png.size, &colors), OT_ERR_SHEET_PNG_CRC);
+	OT_EXPECT_EQ_I64(colors, UNTOUCHED_COLORS);
+	return 0;
+}
+
+static int test_rejects_a_byte_after_iend(void)
+{
+	write_png(&g_png, k_good_png);
+	g_png.size++;
+	int32_t colors = UNTOUCHED_COLORS;
+	OT_EXPECT_EQ_I64(ren_png_check(g_png.byte, g_png.size, &colors), OT_ERR_SHEET_PNG_CHUNK);
+	return 0;
+}
+
+static int test_rejects_a_palette_longer_than_the_file(void)
+{
+	static const png_chunk k_chunks[PNG_MAX_CHUNKS] = { IHDR, PLTE };
+	write_png(&g_png, k_chunks);
+	int32_t colors = UNTOUCHED_COLORS;
+	OT_EXPECT_EQ_I64(ren_png_check(g_png.byte, g_png.size - 1, &colors), OT_ERR_SHEET_PNG_FORMAT);
+	return 0;
+}
+
+typedef struct png_case {
+	png_chunk chunk[PNG_MAX_CHUNKS];
+	ot_err err;
+} png_case;
+
+static const png_case k_bad_pngs[] = {
+	{ { PLTE, IHDR, TRNS, IDAT, IEND }, OT_ERR_SHEET_PNG_CHUNK },
+	{ { IHDR, CHUNK("gAMA", k_trns), PLTE, TRNS, IDAT, IEND }, OT_ERR_SHEET_PNG_CHUNK },
+	{ { IHDR, CHUNK("sRGB", k_idat), PLTE, TRNS, IDAT, IEND }, OT_ERR_SHEET_PNG_CHUNK },
+	{ { IHDR, CHUNK("iCCP", k_idat), PLTE, TRNS, IDAT, IEND }, OT_ERR_SHEET_PNG_CHUNK },
+	{ { IHDR, CHUNK("cHRM", k_idat), PLTE, TRNS, IDAT, IEND }, OT_ERR_SHEET_PNG_CHUNK },
+	{ { IHDR, CHUNK("PLTE", k_plte_short), TRNS, IDAT, IEND }, OT_ERR_SHEET_PNG_PALETTE },
+	{ { IHDR, PLTE, IDAT, IEND }, OT_ERR_SHEET_PNG_PALETTE },
+	{ { IHDR, PLTE, CHUNK("tRNS", k_trns_opaque), IDAT, IEND }, OT_ERR_SHEET_PNG_PALETTE },
+	{ { IHDR, PLTE, TRNS, IDAT }, OT_ERR_SHEET_PNG_FORMAT },
+	{ { IHDR, PLTE, TRNS, IDAT, IEND, IDAT }, OT_ERR_SHEET_PNG_CHUNK },
+};
+
+static int test_each_bad_png_names_its_rule(void)
+{
+	for (size_t i = 0; i < OT_TEST_COUNT(k_bad_pngs); i++) {
+		write_png(&g_png, k_bad_pngs[i].chunk);
+		int32_t colors = UNTOUCHED_COLORS;
+		const ot_err got = ren_png_check(g_png.byte, g_png.size, &colors);
+		if (got != k_bad_pngs[i].err || colors != UNTOUCHED_COLORS) {
+			(void)fprintf(
+				stderr, "png case %zu: got %s, expected %s\n", i, ot_err_str(got), ot_err_str(k_bad_pngs[i].err));
+			return 1;
+		}
+	}
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_reads_a_tracer_sheet_in_32_directions),
 	OT_TEST_CASE(test_reads_a_terrain_tile_in_one_direction),
@@ -332,6 +526,13 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_reads_each_animation_s_frame_times),
 	OT_TEST_CASE(test_each_bad_item_names_its_error_and_line),
 	OT_TEST_CASE(test_rejects_a_ninth_layer),
+	OT_TEST_CASE(test_checks_a_png_and_reads_its_palette_size),
+	OT_TEST_CASE(test_passes_the_tracer_s_pngs),
+	OT_TEST_CASE(test_each_bad_header_field_fails_the_format),
+	OT_TEST_CASE(test_rejects_a_chunk_with_a_wrong_crc),
+	OT_TEST_CASE(test_rejects_a_byte_after_iend),
+	OT_TEST_CASE(test_rejects_a_palette_longer_than_the_file),
+	OT_TEST_CASE(test_each_bad_png_names_its_rule),
 };
 
 int main(void)
