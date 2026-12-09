@@ -87,9 +87,8 @@ typedef struct ren_manifest {
  * [item] section. */
 OT_MUST_USE ot_err ren_manifest_parse(const char *text, int32_t len, ren_manifest *out, int32_t *error_line);
 
-/* The color count of a PNG's PLTE chunk, read from the chunk headers of the
- * file's bytes. OT_ERR_SHEET_PNG_FORMAT unless IHDR comes first and gives an
- * 8-bit indexed image. */
-OT_MUST_USE ot_err ren_png_palette_size(const uint8_t *png, size_t size, int32_t *out);
+/* Walks a PNG file's chunks and checks the chunk rules of docs/asset-formats.md,
+ * without decoding the pixels. *colors is the PLTE chunk's color count. */
+OT_MUST_USE ot_err ren_png_check(const uint8_t *png, size_t size, int32_t *colors);
 
 #endif
