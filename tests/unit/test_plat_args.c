@@ -105,7 +105,7 @@ static int test_bad_numbers_are_rejected(void)
 	return 0;
 }
 
-static int test_map_needs_both_folders(void)
+static int test_map_with_both_folders_points_into_argv(void)
 {
 	const char *const argv[] = { "sandbox", "--data", "d", "--map", "crossroads_small", "--assets", "a" };
 	plat_args args = { .max_frames = UNTOUCHED };
@@ -135,6 +135,8 @@ static int test_bad_map_flags_are_rejected(void)
 		{ "sandbox", "--map", "m", "--assets", "", "--data", "d" },
 		{ "sandbox", "--map", "m", "--assets", "a", "--data", "" },
 		{ "sandbox", "--map", "m", "--map", "m", "--assets", "a", "--data", "d" },
+		{ "sandbox", "--map", "m", "--assets", "--max-frames", "--data", "d" },
+		{ "sandbox", "--map", "--data", "--assets", "a", "--data", "d" },
 	};
 	for (size_t i = 0; i < sizeof(k_bad) / sizeof(k_bad[0]); i++) {
 		int argc = 0;
@@ -158,7 +160,7 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_missing_value_is_rejected),
 	OT_TEST_CASE(test_repeated_flag_is_rejected),
 	OT_TEST_CASE(test_bad_numbers_are_rejected),
-	OT_TEST_CASE(test_map_needs_both_folders),
+	OT_TEST_CASE(test_map_with_both_folders_points_into_argv),
 	OT_TEST_CASE(test_no_map_leaves_the_paths_null),
 	OT_TEST_CASE(test_bad_map_flags_are_rejected),
 };

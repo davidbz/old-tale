@@ -14,6 +14,8 @@ enum {
 	FLAG_AND_VALUE = 2,
 };
 
+static const char k_flag_prefix[] = "--";
+
 static OT_MUST_USE ot_err parse_positive_u32(const char *text, uint32_t *out)
 {
 	const size_t len = strlen(text);
@@ -36,7 +38,7 @@ static OT_MUST_USE ot_err parse_positive_u32(const char *text, uint32_t *out)
 
 static OT_MUST_USE ot_err take_text(const char *value, const char **slot)
 {
-	if (*slot != NULL || value[0] == '\0') {
+	if (*slot != NULL || value[0] == '\0' || strncmp(value, k_flag_prefix, sizeof(k_flag_prefix) - 1) == 0) {
 		return OT_ERR_ARGS;
 	}
 	*slot = value;

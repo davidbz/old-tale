@@ -27,6 +27,7 @@ static void fail(const char *check, ot_err err, uint32_t max_frames)
 }
 
 static const char k_sentinel_text[] = "sentinel";
+static const char k_flag_prefix[] = "--";
 
 /* A parse that succeeds read argv as flag and value pairs. */
 static const char *value_of(int argc, const char *const *argv, const char *flag)
@@ -60,6 +61,12 @@ static void check_success(int argc, const char *const *argv, const plat_args *ar
 	if (args->map != value_of(argc, argv, "--map") || args->assets != value_of(argc, argv, "--assets") ||
 		args->data != value_of(argc, argv, "--data")) {
 		fail("OT_OK must point map, assets, and data at their values", OT_OK, args->max_frames);
+	}
+	const char *const texts[] = { args->map, args->assets, args->data };
+	for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
+		if (texts[i] != NULL && strncmp(texts[i], k_flag_prefix, sizeof(k_flag_prefix) - 1) == 0) {
+			fail("OT_OK must reject a flag as a map, assets, or data value", OT_OK, args->max_frames);
+		}
 	}
 	if (args->map != NULL && (args->assets == NULL || args->data == NULL)) {
 		fail("OT_OK with --map must give assets and data", OT_OK, args->max_frames);
