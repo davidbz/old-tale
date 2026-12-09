@@ -386,6 +386,44 @@ static int test_reads_a_list_of_one(void)
 	return 0;
 }
 
+static int test_reads_a_list_of_names(void)
+{
+	core_str names[LIST] = { 0 };
+	OT_EXPECT_EQ_I64(core_tbl_names(str("idle move fire_2"), names, LIST), OT_OK);
+	OT_EXPECT(core_str_eq(names[0], "idle") && core_str_eq(names[2], "fire_2"));
+	return 0;
+}
+
+static int test_a_list_of_names_rejects_a_bad_name(void)
+{
+	core_str names[LIST] = { str("kept"), str("kept"), str("kept") };
+	OT_EXPECT_EQ_I64(core_tbl_names(str("idle Move fire"), names, LIST), OT_ERR_TBL_VALUE);
+	OT_EXPECT_EQ_I64(core_tbl_names(str("idle  fire"), names, LIST), OT_ERR_TBL_VALUE);
+	OT_EXPECT(core_str_eq(names[0], "kept"));
+	return 0;
+}
+
+#define EIGHT_ITEMS "a a a a a a a a"
+#define MAX_ITEMS EIGHT_ITEMS " " EIGHT_ITEMS " " EIGHT_ITEMS " " EIGHT_ITEMS
+
+static int test_counts_a_list(void)
+{
+	int32_t count = UNTOUCHED;
+	OT_EXPECT_EQ_I64(core_tbl_list_count(str("40 60"), &count), OT_OK);
+	OT_EXPECT_EQ_I64(count, PAIR);
+	OT_EXPECT_EQ_I64(core_tbl_list_count(str(MAX_ITEMS), &count), OT_OK);
+	OT_EXPECT_EQ_I64(count, CORE_TBL_MAX_ITEMS);
+	return 0;
+}
+
+static int test_a_list_count_stops_at_the_limit(void)
+{
+	int32_t count = UNTOUCHED;
+	OT_EXPECT_EQ_I64(core_tbl_list_count(str(MAX_ITEMS " a"), &count), OT_ERR_TBL_VALUE);
+	OT_EXPECT_EQ_I64(count, UNTOUCHED);
+	return 0;
+}
+
 static int test_rejects_a_list_of_the_wrong_shape(void)
 {
 	for (size_t i = 0; i < OT_TEST_COUNT(k_bad_lists); i++) {
@@ -416,6 +454,10 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_rejects_a_list_of_the_wrong_shape),
 	OT_TEST_CASE(test_a_list_reports_an_item_out_of_range),
 	OT_TEST_CASE(test_reads_a_list_of_one),
+	OT_TEST_CASE(test_reads_a_list_of_names),
+	OT_TEST_CASE(test_a_list_of_names_rejects_a_bad_name),
+	OT_TEST_CASE(test_counts_a_list),
+	OT_TEST_CASE(test_a_list_count_stops_at_the_limit),
 };
 
 int main(void)

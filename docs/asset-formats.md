@@ -1,6 +1,6 @@
 # Asset formats
 
-These are the files that pass between the asset models (Python), the sprite tracer (C), and the gallery and game that read the tracer's output, and the command stream that records a match. Every file uses the text-table format of ADR 0007. A reader rejects an unknown section kind, an unknown key, a missing required key, and a value of the wrong type. `src/core/tbl.h` reads each type in C. A value out of range is `OT_ERR_TBL_RANGE`, and any other bad value is `OT_ERR_TBL_VALUE`. Only Python reads lists of names today. The C reader for them comes with the game's manifest loader in M2. `[item]`, `[model]`, `[sheet]`, and `[stream]` take no name. Every other section requires one.
+These are the files that pass between the asset models (Python), the sprite tracer (C), and the gallery and game that read the tracer's output, and the command stream that records a match. Every file uses the text-table format of ADR 0007. A reader rejects an unknown section kind, an unknown key, a missing required key, and a value of the wrong type. `src/core/tbl.h` reads each type in C. A value out of range is `OT_ERR_TBL_RANGE`, and any other bad value is `OT_ERR_TBL_VALUE`. `core_tbl_names` reads a list of names, and `core_tbl_list_count` counts the values of a list whose length the file sets. `[item]`, `[model]`, `[sheet]`, and `[stream]` take no name. Every other section requires one.
 
 ## Value types
 
