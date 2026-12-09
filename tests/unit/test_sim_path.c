@@ -119,6 +119,8 @@ typedef struct path_case {
 
 #define MUD_ROWS { ".......", ".#####.", ".mmmmm." }
 #define POND_ROWS { ".....", ".###.", ".###.", ".###.", "....." }
+#define LATE_TIE_ROWS { "...", ".#.", "##.", ".#." }
+#define RIVER_ROWS { "..........#.........", "..........#.........", "..........#........." }
 
 static const path_case k_cases[] = {
 	{ "straight run: one waypoint", { "...." }, FOOT, { 0, 0 }, { 3, 0 }, true, 1, { { 3, 0 } } },
@@ -126,7 +128,10 @@ static const path_case k_cases[] = {
 	{ "no corner cut past water", { "..", ".#" }, FOOT, { 0, 1 }, { 1, 0 }, true, 2, { { 0, 0 }, { 1, 0 } } },
 	{ "walled in: h, g tie, lower index", { "...", ".##", ".#." }, FOOT, { 0, 0 }, { 2, 2 }, false, 1, { { 2, 0 } } },
 	{ "pond: h ties, the start is cheapest", POND_ROWS, FOOT, { 2, 4 }, { 2, 2 }, false, 0, { { 0 } } },
+	{ "h, g tie closed late: lower index", LATE_TIE_ROWS, FOOT, { 2, 0 }, { 0, 3 }, false, 2, { { 0, 0 }, { 0, 1 } } },
 	{ "impassable target: beside it", { "...#" }, FOOT, { 0, 0 }, { 3, 0 }, false, 1, { { 2, 0 } } },
+	{ "river: the near bank", RIVER_ROWS, TRACKED, { 2, 1 }, { 10, 1 }, false, 1, { { 9, 1 } } },
+	{ "far bank: the near bank", RIVER_ROWS, TRACKED, { 2, 1 }, { 11, 1 }, false, 1, { { 9, 1 } } },
 	{ "foot goes around the mud", MUD_ROWS, FOOT, { 0, 2 }, { 6, 2 }, true, 3, { { 0, 0 }, { 6, 0 }, { 6, 2 } } },
 	{ "tracks cross the mud", MUD_ROWS, TRACKED, { 0, 2 }, { 6, 2 }, true, 1, { { 6, 2 } } },
 	{ "a step costs the tile entered", { "..m", "m.." }, FOOT, { 0, 1 }, { 2, 0 }, true, 2, { { 1, 0 }, { 2, 0 } } },
@@ -459,6 +464,21 @@ static int32_t expected_end(const sim_state *state, const int64_t *dist, sim_til
 	return nearest;
 }
 
+static bool region_is_what_dijkstra_reaches(
+	const sim_state *state, sim_movement movement, sim_tile from, const int64_t *dist)
+{
+	const int32_t width = state->map.width;
+	const uint16_t *region = state->region[movement];
+	const uint16_t home = region[(from.y * width) + from.x];
+	uint32_t reached = 0;
+	bool same = (bool)(home != SIM_NO_REGION);
+	for (int32_t i = 0; i < width * state->map.height; i++) {
+		reached += dist[i] != k_unreached ? 1U : 0U;
+		same = (bool)(same && (region[i] == home) == (dist[i] != k_unreached));
+	}
+	return (bool)(same && state->region_tiles[movement][home] == reached);
+}
+
 static bool matches_dijkstra(sim_state *state, sim_movement movement, sim_tile from, sim_tile to)
 {
 	static int64_t dist[SIM_MAX_MAP_TILES];
@@ -469,7 +489,8 @@ static bool matches_dijkstra(sim_state *state, sim_movement movement, sim_tile f
 	const sim_tile last = found.len > 0 ? found.tile[found.len - 1] : from;
 	const int64_t cost = walk(state, movement, from, &found);
 	const bool reached = (bool)(end == (to.y * width) + to.x);
-	if (!found.cut_off && found.reached == reached && (last.y * width) + last.x == end && cost == dist[end]) {
+	if (!found.cut_off && found.reached == reached && (last.y * width) + last.x == end && cost == dist[end] &&
+		region_is_what_dijkstra_reaches(state, movement, from, dist)) {
 		return true;
 	}
 	(void)fprintf(stderr, "(%d, %d) to (%d, %d) on %dx%d: cost %lld, expected %lld to tile %d\n", from.x, from.y, to.x,

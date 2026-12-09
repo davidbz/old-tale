@@ -27,6 +27,7 @@ static const int32_t k_step_y[NEIGHBORS] = { 0, 0, 1, -1, 1, 1, -1, -1 };
 
 typedef struct path_grid {
 	const uint8_t *cost;
+	const uint16_t *region;
 	int32_t width;
 	int32_t height;
 	uint32_t min_cost;
@@ -38,13 +39,18 @@ static int32_t magnitude(int32_t value)
 	return value < 0 ? -value : value;
 }
 
+static uint32_t octile_distance(int32_t dx, int32_t dy)
+{
+	const int32_t across = magnitude(dx);
+	const int32_t along = magnitude(dy);
+	const int32_t diagonal = across < along ? across : along;
+	const int32_t straight = (across < along ? along : across) - diagonal;
+	return (uint32_t)((STRAIGHT_STEP * straight) + (DIAGONAL_STEP * diagonal));
+}
+
 static uint32_t octile(const path_grid *grid, int32_t a, int32_t b)
 {
-	const int32_t dx = magnitude((a % grid->width) - (b % grid->width));
-	const int32_t dy = magnitude((a / grid->width) - (b / grid->width));
-	const int32_t diagonal = dx < dy ? dx : dy;
-	const int32_t straight = (dx < dy ? dy : dx) - diagonal;
-	return (uint32_t)((STRAIGHT_STEP * straight) + (DIAGONAL_STEP * diagonal));
+	return octile_distance((a % grid->width) - (b % grid->width), (a / grid->width) - (b / grid->width));
 }
 
 static void place(sim_path_scratch *s, int32_t slot, sim_path_key key)
@@ -169,24 +175,57 @@ static bool nearer(const sim_path_scratch *s, sim_path_key a, sim_path_key b)
 	return a_tile < b_tile;
 }
 
-static int32_t search(sim_path_scratch *s, const path_grid *grid, int32_t start)
+typedef struct nearest_tiles {
+	uint32_t h;
+	int32_t count;
+} nearest_tiles;
+
+static void count_if_nearest(nearest_tiles *nearest, uint32_t h)
+{
+	if (h < nearest->h) {
+		nearest->h = h;
+		nearest->count = 0;
+	}
+	if (h == nearest->h) {
+		nearest->count++;
+	}
+}
+
+static nearest_tiles nearest_in_region(const path_grid *grid, uint16_t region)
+{
+	if (grid->region[grid->target] == region) {
+		return (nearest_tiles){ 0, 1 };
+	}
+	const int32_t target_x = grid->target % grid->width;
+	const int32_t target_y = grid->target / grid->width;
+	nearest_tiles nearest = { UINT32_MAX, 0 };
+	for (int32_t y = 0; y < grid->height; y++) {
+		for (int32_t x = 0; x < grid->width; x++) {
+			if (grid->region[(y * grid->width) + x] == region) {
+				count_if_nearest(&nearest, grid->min_cost * octile_distance(x - target_x, y - target_y));
+			}
+		}
+	}
+	return nearest;
+}
+
+/* A closed tile's g and parent are final, so stopping once every nearest tile is closed changes no answer. */
+static int32_t search(sim_path_scratch *s, const path_grid *grid, int32_t start, nearest_tiles nearest)
 {
 	next_search(s);
 	s->open_count = 0;
 	open_tile(s, grid, start, start, 0);
-	sim_path_key nearest = s->open[0];
-	while (s->open_count > 0) {
+	sim_path_key best = s->open[0];
+	for (int32_t left = nearest.count; left > 0;) {
+		assert(s->open_count > 0);
 		const sim_path_key top = pop(s);
-		const int32_t tile = sim_path_key_tile(top);
-		if (tile == grid->target) {
-			return tile;
+		if (sim_path_key_h(top) == nearest.h) {
+			best = nearer(s, top, best) ? top : best;
+			left--;
 		}
-		if (nearer(s, top, nearest)) {
-			nearest = top;
-		}
-		expand(s, grid, tile);
+		expand(s, grid, sim_path_key_tile(top));
 	}
-	return sim_path_key_tile(nearest);
+	return sim_path_key_tile(best);
 }
 
 static sim_tile tile_at(const path_grid *grid, int32_t tile)
@@ -245,6 +284,7 @@ sim_path_found sim_path_find(
 	assert(capacity >= 0);
 	const path_grid grid = {
 		.cost = state->cost[movement],
+		.region = state->region[movement],
 		.width = width,
 		.height = height,
 		.min_cost = state->min_cost[movement],
@@ -253,7 +293,7 @@ sim_path_found sim_path_find(
 	const int32_t start = (from.y * width) + from.x;
 	assert(grid.cost[start] != SIM_IMPASSABLE);
 	sim_path_scratch *s = &state->path_scratch;
-	const int32_t end = search(s, &grid, start);
+	const int32_t end = search(s, &grid, start, nearest_in_region(&grid, grid.region[start]));
 	const int32_t count = count_waypoints(s, &grid, start, end);
 	write_first_waypoints(s, &grid, start, end, count, out, capacity);
 	return (sim_path_found){

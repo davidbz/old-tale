@@ -22,6 +22,9 @@ enum {
 	SIM_MAX_TERRAINS = 32,
 	SIM_MAX_MAP_TILES = SIM_MAX_MAP_SIDE * SIM_MAX_MAP_SIDE,
 	SIM_IMPASSABLE = 0,
+	SIM_NO_REGION = 0,
+	SIM_MAX_REGIONS = SIM_MAX_MAP_TILES / 2,
+	SIM_PATH_MAX = 128,
 };
 
 typedef enum sim_movement {
@@ -77,7 +80,13 @@ typedef struct sim_entities {
 	core_fx y[SIM_MAX_ENTITIES];
 	core_angle heading[SIM_MAX_ENTITIES];
 	uint8_t move_state[SIM_MAX_ENTITIES];
+	uint16_t path_next[SIM_MAX_ENTITIES];
+	uint16_t path_len[SIM_MAX_ENTITIES];
 
+	/* The unit plans again from the last waypoint of a path that did not fit in its row. */
+	bool path_cut_off[SIM_MAX_ENTITIES];
+	uint8_t goal_x[SIM_MAX_ENTITIES];
+	uint8_t goal_y[SIM_MAX_ENTITIES];
 	uint16_t generation[SIM_MAX_ENTITIES];
 	bool alive[SIM_MAX_ENTITIES];
 	uint8_t owner[SIM_MAX_ENTITIES];
@@ -85,6 +94,10 @@ typedef struct sim_entities {
 	uint32_t serial[SIM_MAX_ENTITIES];
 	uint16_t free_list[SIM_MAX_ENTITIES];
 	uint32_t free_count;
+
+	/* A row per entity: the tiles where its path turns, and its last tile. */
+	uint8_t path_x[SIM_MAX_ENTITIES][SIM_PATH_MAX];
+	uint8_t path_y[SIM_MAX_ENTITIES][SIM_PATH_MAX];
 } sim_entities;
 
 typedef enum sim_command_kind {
@@ -92,6 +105,7 @@ typedef enum sim_command_kind {
 	SIM_CMD_SPAWN,
 	SIM_CMD_STOP,
 	SIM_CMD_DESTROY,
+	SIM_CMD_MOVE,
 } sim_command_kind;
 
 typedef struct sim_command {
@@ -203,6 +217,13 @@ typedef struct sim_state {
 	uint8_t cost[SIM_MOVEMENT_COUNT][SIM_MAX_MAP_TILES];
 	/* Per class, the cost of the cheapest passable tile on the map, or SIM_IMPASSABLE when none is. */
 	uint8_t min_cost[SIM_MOVEMENT_COUNT];
+	/* Per class, the tiles a unit can drive between share a region, numbered from 1 in the order of their first
+	 * tiles, and an impassable tile is in SIM_NO_REGION. A diagonal step needs both tiles beside it passable, so
+	 * steps through shared sides alone reach the same tiles. Two tiles that share a side share a region, so at
+	 * most every other tile starts one. */
+	uint16_t region[SIM_MOVEMENT_COUNT][SIM_MAX_MAP_TILES];
+	uint16_t region_count[SIM_MOVEMENT_COUNT];
+	uint32_t region_tiles[SIM_MOVEMENT_COUNT][SIM_MAX_REGIONS + 1];
 	uint32_t unit_type_count;
 	sim_unit_type unit_type[SIM_MAX_UNIT_TYPES];
 	/* Left out of the hash: no search reads what an earlier search left here. */
@@ -225,8 +246,9 @@ OT_MUST_USE ot_err sim_command_list_check(const sim_command_list *commands, cons
 
 void sim_init(sim_state *state, const sim_match *match);
 /* The commands must pass sim_command_list_check for the match the state was made from. Applies them in list
- * order, then advances the tick. Each handle must be alive and the command player's, or it is skipped. A
- * command that does nothing adds 1 to rejected_commands. */
+ * order, plans paths for new orders, then advances the tick. Each handle must be alive and the command player's,
+ * or it is skipped. A spawn needs a tile its unit type can cross. A command that does nothing adds 1 to
+ * rejected_commands. */
 void sim_step(sim_state *state, const sim_command_list *commands);
 /* FNV-1a 64 over every field, dead slots included, as little-endian values. */
 uint64_t sim_hash(const sim_state *state);

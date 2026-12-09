@@ -25,6 +25,13 @@ static const core_fx k_tile_center = CORE_FX_ONE / 2;
 static const uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 static const uint64_t k_fnv_prime = 0x100000001b3ULL;
 
+enum {
+	SIDES = 4,
+};
+
+static const int32_t k_side_x[SIDES] = { 1, -1, 0, 0 };
+static const int32_t k_side_y[SIDES] = { 0, 0, 1, -1 };
+
 static uint16_t generation_of(sim_entity entity)
 {
 	return (uint16_t)(entity.bits >> k_generation_shift);
@@ -147,6 +154,58 @@ static uint8_t cheapest_passable(const uint8_t *cost, int32_t tiles)
 	return cheapest;
 }
 
+static bool crossable(const sim_map *map, const uint8_t *cost, int32_t x, int32_t y)
+{
+	const bool on_map = (bool)(x >= 0 && y >= 0 && x < map->width && y < map->height);
+	return (bool)(on_map && cost[(y * map->width) + x] != SIM_IMPASSABLE);
+}
+
+static uint32_t fill_region(sim_state *state, int32_t movement, int32_t first, uint16_t id, uint16_t *pending)
+{
+	const sim_map *map = &state->map;
+	const uint8_t *cost = state->cost[movement];
+	uint16_t *region = state->region[movement];
+	region[first] = id;
+	pending[0] = (uint16_t)first;
+	int32_t pending_count = 1;
+	uint32_t tiles = 1;
+	while (pending_count > 0) {
+		pending_count--;
+		const int32_t x = pending[pending_count] % map->width;
+		const int32_t y = pending[pending_count] / map->width;
+		for (int32_t side = 0; side < SIDES; side++) {
+			const int32_t to_x = x + k_side_x[side];
+			const int32_t to_y = y + k_side_y[side];
+			if (!crossable(map, cost, to_x, to_y)) {
+				continue;
+			}
+			const int32_t next = (to_y * map->width) + to_x;
+			if (region[next] != SIM_NO_REGION) {
+				continue;
+			}
+			region[next] = id;
+			pending[pending_count] = (uint16_t)next;
+			pending_count++;
+			tiles++;
+		}
+	}
+	return tiles;
+}
+
+static void label_regions(sim_state *state, int32_t movement, uint16_t *pending)
+{
+	const int32_t tiles = state->map.width * state->map.height;
+	for (int32_t i = 0; i < tiles; i++) {
+		if (state->cost[movement][i] == SIM_IMPASSABLE || state->region[movement][i] != SIM_NO_REGION) {
+			continue;
+		}
+		assert(state->region_count[movement] < SIM_MAX_REGIONS);
+		state->region_count[movement]++;
+		const uint16_t id = state->region_count[movement];
+		state->region_tiles[movement][id] = fill_region(state, movement, i, id, pending);
+	}
+}
+
 static void load_map(sim_state *state, const sim_map *map, const sim_terrain *terrain)
 {
 	assert(map->width >= 1 && map->width <= SIM_MAX_MAP_SIDE && map->height >= 1 && map->height <= SIM_MAX_MAP_SIDE);
@@ -161,8 +220,10 @@ static void load_map(sim_state *state, const sim_map *map, const sim_terrain *te
 			state->cost[m][i] = terrain->cost[m][kind];
 		}
 	}
+	uint16_t pending[SIM_MAX_MAP_TILES];
 	for (int32_t m = 0; m < SIM_MOVEMENT_COUNT; m++) {
 		state->min_cost[m] = cheapest_passable(state->cost[m], tiles);
+		label_regions(state, m, pending);
 	}
 }
 
@@ -198,12 +259,26 @@ static bool owned_by(const sim_state *state, sim_entity entity, uint8_t player)
 	return (bool)(sim_entity_alive(state, entity) && state->entities.owner[sim_entity_index(entity)] == player);
 }
 
+static void clear_order(sim_entities *entities, uint32_t index)
+{
+	entities->move_state[index] = SIM_MOVE_IDLE;
+	entities->path_next[index] = 0;
+	entities->path_len[index] = 0;
+	entities->path_cut_off[index] = false;
+}
+
+static bool passable(const sim_state *state, uint8_t unit_type, int32_t x, int32_t y)
+{
+	return state->cost[state->unit_type[unit_type].movement][(y * state->map.width) + x] != SIM_IMPASSABLE;
+}
+
 static bool spawn(sim_state *state, const sim_command *command)
 {
 	sim_entities *entities = &state->entities;
 	assert(command->target_x < state->map.width && command->target_y < state->map.height);
 	assert(command->unit_type < state->unit_type_count);
-	if (!state->cheats || entities->free_count == 0) {
+	if (!state->cheats || entities->free_count == 0 ||
+		!passable(state, command->unit_type, command->target_x, command->target_y)) {
 		return false;
 	}
 	entities->free_count--;
@@ -211,7 +286,7 @@ static bool spawn(sim_state *state, const sim_command *command)
 	entities->x[index] = tile_center(command->target_x);
 	entities->y[index] = tile_center(command->target_y);
 	entities->heading[index] = 0;
-	entities->move_state[index] = SIM_MOVE_IDLE;
+	clear_order(entities, index);
 	entities->alive[index] = true;
 	entities->owner[index] = command->player;
 	entities->unit_type[index] = command->unit_type;
@@ -228,7 +303,27 @@ static bool stop(sim_state *state, const sim_command *command)
 		if (!owned_by(state, entity, command->player)) {
 			continue;
 		}
-		state->entities.move_state[sim_entity_index(entity)] = SIM_MOVE_IDLE;
+		clear_order(&state->entities, sim_entity_index(entity));
+		applied = true;
+	}
+	return applied;
+}
+
+static bool move(sim_state *state, const sim_command *command)
+{
+	sim_entities *entities = &state->entities;
+	assert(command->target_x < state->map.width && command->target_y < state->map.height);
+	bool applied = false;
+	for (uint32_t i = 0; i < command->entity_count; i++) {
+		const sim_entity entity = command->entities[i];
+		if (!owned_by(state, entity, command->player)) {
+			continue;
+		}
+		const uint32_t index = sim_entity_index(entity);
+		clear_order(entities, index);
+		entities->move_state[index] = SIM_MOVE_TURNING;
+		entities->goal_x[index] = command->target_x;
+		entities->goal_y[index] = command->target_y;
 		applied = true;
 	}
 	return applied;
@@ -270,9 +365,45 @@ static bool apply(sim_state *state, const sim_command *command)
 		return stop(state, command);
 	case SIM_CMD_DESTROY:
 		return destroy(state, command);
+	case SIM_CMD_MOVE:
+		return move(state, command);
 	}
 	assert(false);
 	return false;
+}
+
+static void plan(sim_state *state, uint32_t index)
+{
+	sim_entities *entities = &state->entities;
+	const sim_tile from = { tile_of(entities->x[index]), tile_of(entities->y[index]) };
+	const sim_tile to = { entities->goal_x[index], entities->goal_y[index] };
+	const sim_movement movement = (sim_movement)state->unit_type[entities->unit_type[index]].movement;
+	sim_tile waypoints[SIM_PATH_MAX];
+	const sim_path_found found = sim_path_find(state, movement, from, to, waypoints, SIM_PATH_MAX);
+	if (found.len == 0) {
+		clear_order(entities, index);
+		return;
+	}
+	for (int32_t k = 0; k < found.len; k++) {
+		entities->path_x[index][k] = (uint8_t)waypoints[k].x;
+		entities->path_y[index][k] = (uint8_t)waypoints[k].y;
+	}
+	entities->path_next[index] = 0;
+	entities->path_len[index] = (uint16_t)found.len;
+	entities->path_cut_off[index] = found.cut_off;
+}
+
+static void update_units(sim_state *state)
+{
+	const sim_entities *entities = &state->entities;
+	for (uint32_t i = 0; i < SIM_MAX_ENTITIES; i++) {
+		if (!entities->alive[i] || entities->move_state[i] == SIM_MOVE_IDLE) {
+			continue;
+		}
+		if (entities->path_next[i] == entities->path_len[i]) {
+			plan(state, i);
+		}
+	}
 }
 
 void sim_step(sim_state *state, const sim_command_list *commands)
@@ -283,6 +414,7 @@ void sim_step(sim_state *state, const sim_command_list *commands)
 			state->rejected_commands++;
 		}
 	}
+	update_units(state);
 	state->tick++;
 }
 
@@ -300,6 +432,30 @@ static uint64_t hash_bool(uint64_t hash, bool value)
 	return hash_le(hash, value ? 1U : 0U, sizeof(uint8_t));
 }
 
+static uint64_t hash_bytes(uint64_t hash, const uint8_t *bytes, size_t count)
+{
+	for (size_t i = 0; i < count; i++) {
+		hash = hash_le(hash, bytes[i], sizeof bytes[i]);
+	}
+	return hash;
+}
+
+static uint64_t hash_u16s(uint64_t hash, const uint16_t *values, size_t count)
+{
+	for (size_t i = 0; i < count; i++) {
+		hash = hash_le(hash, values[i], sizeof values[i]);
+	}
+	return hash;
+}
+
+static uint64_t hash_u32s(uint64_t hash, const uint32_t *values, size_t count)
+{
+	for (size_t i = 0; i < count; i++) {
+		hash = hash_le(hash, values[i], sizeof values[i]);
+	}
+	return hash;
+}
+
 static uint64_t hash_entities(uint64_t hash, const sim_entities *e)
 {
 	for (uint32_t i = 0; i < SIM_MAX_ENTITIES; i++) {
@@ -307,22 +463,21 @@ static uint64_t hash_entities(uint64_t hash, const sim_entities *e)
 		hash = hash_le(hash, (uint32_t)e->y[i], sizeof e->y[i]);
 		hash = hash_le(hash, e->heading[i], sizeof e->heading[i]);
 		hash = hash_le(hash, e->move_state[i], sizeof e->move_state[i]);
+		hash = hash_le(hash, e->path_next[i], sizeof e->path_next[i]);
+		hash = hash_le(hash, e->path_len[i], sizeof e->path_len[i]);
+		hash = hash_bool(hash, e->path_cut_off[i]);
+		hash = hash_le(hash, e->goal_x[i], sizeof e->goal_x[i]);
+		hash = hash_le(hash, e->goal_y[i], sizeof e->goal_y[i]);
 		hash = hash_le(hash, e->generation[i], sizeof e->generation[i]);
 		hash = hash_bool(hash, e->alive[i]);
 		hash = hash_le(hash, e->owner[i], sizeof e->owner[i]);
 		hash = hash_le(hash, e->unit_type[i], sizeof e->unit_type[i]);
 		hash = hash_le(hash, e->serial[i], sizeof e->serial[i]);
 		hash = hash_le(hash, e->free_list[i], sizeof e->free_list[i]);
+		hash = hash_bytes(hash, e->path_x[i], sizeof e->path_x[i]);
+		hash = hash_bytes(hash, e->path_y[i], sizeof e->path_y[i]);
 	}
 	return hash_le(hash, e->free_count, sizeof e->free_count);
-}
-
-static uint64_t hash_bytes(uint64_t hash, const uint8_t *bytes, size_t count)
-{
-	for (size_t i = 0; i < count; i++) {
-		hash = hash_le(hash, bytes[i], sizeof bytes[i]);
-	}
-	return hash;
 }
 
 static uint64_t hash_world(uint64_t hash, const sim_state *state)
@@ -335,6 +490,11 @@ static uint64_t hash_world(uint64_t hash, const sim_state *state)
 		hash = hash_bytes(hash, state->cost[m], tiles);
 	}
 	hash = hash_bytes(hash, state->min_cost, sizeof state->min_cost);
+	for (int32_t m = 0; m < SIM_MOVEMENT_COUNT; m++) {
+		hash = hash_u16s(hash, state->region[m], tiles);
+		hash = hash_le(hash, state->region_count[m], sizeof state->region_count[m]);
+		hash = hash_u32s(hash, state->region_tiles[m], (size_t)state->region_count[m] + 1U);
+	}
 	hash = hash_le(hash, state->unit_type_count, sizeof state->unit_type_count);
 	for (uint32_t i = 0; i < SIM_MAX_UNIT_TYPES; i++) {
 		const sim_unit_type *type = &state->unit_type[i];
