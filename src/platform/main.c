@@ -1,9 +1,7 @@
 #include <SDL3/SDL_error.h>
-#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_render.h>
-#include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
 #include <stdbool.h>
@@ -13,11 +11,12 @@
 
 #include "core/ot_err.h"
 #include "platform/args.h"
+#include "platform/clock.h"
+#include "platform/input.h"
 
 enum {
 	WINDOW_WIDTH = 1280,
 	WINDOW_HEIGHT = 720,
-	FRAME_DELAY_MS = 16,
 	EXIT_USAGE = 2,
 	BACKGROUND_RED = 0x26,
 	BACKGROUND_GREEN = 0x28,
@@ -25,22 +24,29 @@ enum {
 	BACKGROUND_ALPHA = 0xff,
 };
 
+typedef struct frame_loop {
+	plat_input_source source;
+	SDL_Renderer *renderer;
+	uint32_t max_frames;
+} frame_loop;
+
 typedef struct window_events {
 	bool quit;
 	bool exposed;
 } window_events;
 
-static void poll_events(window_events *events)
+static window_events scan_events(const plat_frame *frame)
 {
-	SDL_Event event;
-	while (SDL_PollEvent(&event)) {
-		if (event.type == SDL_EVENT_QUIT) {
-			events->quit = true;
+	window_events events = { .quit = false, .exposed = false };
+	for (uint32_t i = 0; i < frame->event_count; i++) {
+		if (frame->events[i].kind == PLAT_EVENT_QUIT) {
+			events.quit = true;
 		}
-		if (event.type == SDL_EVENT_WINDOW_EXPOSED) {
-			events->exposed = true;
+		if (frame->events[i].kind == PLAT_EVENT_EXPOSED) {
+			events.exposed = true;
 		}
 	}
+	return events;
 }
 
 static OT_MUST_USE ot_err draw_frame(SDL_Renderer *renderer)
@@ -58,22 +64,31 @@ static OT_MUST_USE ot_err draw_frame(SDL_Renderer *renderer)
 }
 
 /* A bounded run fails without an expose event, so the CI window check needs a real window. */
-static OT_MUST_USE ot_err run_frames(SDL_Renderer *renderer, uint32_t max_frames)
+static OT_MUST_USE ot_err run_frames(const frame_loop *loop)
 {
-	window_events events = { .quit = false, .exposed = false };
-	for (uint32_t frame = 0; max_frames == PLAT_RUN_UNTIL_QUIT || frame < max_frames; frame++) {
-		poll_events(&events);
-		if (events.quit) {
-			return OT_OK;
-		}
-		const ot_err err = draw_frame(renderer);
+	plat_frame frame;
+	uint32_t alpha = 0;
+	bool exposed = false;
+	for (uint32_t count = 0; loop->max_frames == PLAT_RUN_UNTIL_QUIT || count < loop->max_frames; count++) {
+		ot_err err = loop->source.next_frame(loop->source.context, &frame);
 		if (err != OT_OK) {
 			return err;
 		}
-		SDL_Delay(FRAME_DELAY_MS);
+		const window_events events = scan_events(&frame);
+		if (events.exposed) {
+			exposed = true;
+		}
+		if (events.quit) {
+			return OT_OK;
+		}
+		alpha = plat_frame_time_advance(alpha, frame.units).alpha;
+		err = draw_frame(loop->renderer);
+		if (err != OT_OK) {
+			return err;
+		}
 	}
-	if (!events.exposed) {
-		(void)SDL_SetError("the window was not exposed within %u frames", (unsigned)max_frames);
+	if (!exposed) {
+		(void)SDL_SetError("the window was not exposed within %u frames", (unsigned)loop->max_frames);
 		return OT_ERR_PLATFORM;
 	}
 	return OT_OK;
@@ -94,7 +109,13 @@ static OT_MUST_USE ot_err run_window(const plat_args *args)
 		goto cleanup;
 	}
 	(void)printf("old-tale-sandbox: video=%s renderer=%s\n", SDL_GetCurrentVideoDriver(), renderer_name);
-	err = run_frames(renderer, args->max_frames);
+	plat_sdl_source sdl_source;
+	const frame_loop loop = {
+		.source = plat_sdl_source_start(&sdl_source),
+		.renderer = renderer,
+		.max_frames = args->max_frames,
+	};
+	err = run_frames(&loop);
 
 cleanup:
 	if (renderer != NULL) {
