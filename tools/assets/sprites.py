@@ -43,13 +43,13 @@ OPAQUE = 255
 BYTE = 0xFF
 SHADOW_INDICES = 2
 DIRECTIONS = 32
+DIRECTION_COUNTS = (1, DIRECTIONS)
 NO_PARENT = "none"
 ITEM_SUFFIX = ".item"
 POINT_KINDS = frozenset({"mount", "muzzle", "fire", "smoke"})
 LOOPS = (0, 1)
 PAIR = 2
 
-DIRECTION_KEYS = frozenset(f"d{direction:02d}" for direction in range(DIRECTIONS))
 ITEM_KINDS = {
     "item": Kind(named=False, required=frozenset({"version", "variants"})),
     "layer": Kind(named=True, required=frozenset({"parent"}), optional=frozenset({"mount"})),
@@ -60,7 +60,7 @@ SHEET_KINDS = {
     "sheet": Kind(
         named=False, required=frozenset({"version", "directions", "frames", "cell", "anchor"})
     ),
-    "point": Kind(named=True, required=frozenset({"kind"}) | DIRECTION_KEYS),
+    "point": Kind(named=True, any_key=True),
 }
 
 PALETTE_KINDS = {
@@ -82,7 +82,8 @@ class Problem(Enum):
     PNG_COLORS = "has a PLTE, tRNS, or color space other than the master palette's"
     PNG_INDEX = "has a pixel index that its palette or shadow sheet doesn't have"
     ITEM_NAME = "is not named ITEM.item, with ITEM a name"
-    DIRECTIONS = f"has a direction count other than {DIRECTIONS}"
+    DIRECTIONS = f"has a direction count other than 1 or {DIRECTIONS}"
+    MIXED_DIRECTIONS = "has sheets with different direction counts"
     VARIANTS = "lists variants that differ from its variant sections"
     REPEAT = "names one thing twice in a list"
     EMPTY_VARIANT = "draws no layer"
@@ -120,6 +121,14 @@ def lookup[T](things: Mapping[str, T], name: str, subject: str) -> T:
 def require(ok: bool, problem: Problem, subject: object) -> None:
     if not ok:
         raise SpriteError(problem, subject)
+
+
+def check_table(path: Path, sections: list[Section], kinds: Mapping[str, Kind]) -> None:
+    try:
+        check_schema(sections, kinds)
+    except TblError as error:
+        error.add_note(str(path))
+        raise
 
 
 def read_table(path: Path, kinds: Mapping[str, Kind], kind: str) -> list[Section]:
@@ -259,6 +268,7 @@ class Point:
 
 @dataclass(frozen=True)
 class Sheet:
+    directions: int
     frames: int
     cell: list[int]
     anchor: list[int]
@@ -296,23 +306,35 @@ class Item:
     sheets: dict[str, Sheet]
 
 
-def read_point(section: Section, where: str) -> Point:
+def direction_keys(directions: int) -> list[str]:
+    return [f"d{direction:02d}" for direction in range(directions)]
+
+
+def read_point(section: Section, where: str, directions: int) -> Point:
     kind = section.value("kind", read_name)
     require(kind in POINT_KINDS, Problem.POINT_KIND, where)
-    return Point(kind, [section.values(key, read_integer, PAIR) for key in sorted(DIRECTION_KEYS)])
+    offsets = [section.values(key, read_integer, PAIR) for key in direction_keys(directions)]
+    return Point(kind, offsets)
 
 
 def read_sheet(folder: Path, name: str, frames: int, palette: Palette) -> Sheet:
     path = folder / f"{name}.sheet"
     sections = read_table(path, SHEET_KINDS, "sheet")
     sheet = only(sections, "sheet")
-    require(sheet.value("directions", read_integer) == DIRECTIONS, Problem.DIRECTIONS, path)
+    directions = sheet.value("directions", read_integer)
+    require(directions in DIRECTION_COUNTS, Problem.DIRECTIONS, path)
+    point_keys = frozenset({"kind", *direction_keys(directions)})
+    check_table(path, sections, {**SHEET_KINDS, "point": Kind(named=True, required=point_keys)})
     require(sheet.value("frames", read_integer) == frames, Problem.FRAMES, path)
     width, height = sheet.values("cell", read_integer, PAIR)
     require(width > 0 and height > 0, Problem.NUMBER, path)
-    points = {p: read_point(s, f"{path}: point {p}") for p, s in named(sections, "point").items()}
-    size = (width * DIRECTIONS, height * frames)
+    points = {
+        p: read_point(s, f"{path}: point {p}", directions)
+        for p, s in named(sections, "point").items()
+    }
+    size = (width * directions, height * frames)
     return Sheet(
+        directions,
         frames,
         [width, height],
         sheet.values("anchor", read_integer, PAIR),
@@ -396,4 +418,6 @@ def read_item(path: Path, palette: Palette) -> Item:
                 item.sheets[sheet] = read_sheet(path.parent, sheet, frames, palette)
         item.variants.append(variant)
         check_mounts(item, variant)
+    directions = {sheet.directions for sheet in item.sheets.values()}
+    require(len(directions) == 1, Problem.MIXED_DIRECTIONS, path)
     return item

@@ -11,6 +11,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
 from typing import Protocol
 
+from sprites import DIRECTION_COUNTS, DIRECTIONS
+
 FORMAT_VERSION = 1
 NAME = re.compile(r"[a-z0-9_]+")
 DECIMAL_DIGITS = 4
@@ -41,6 +43,7 @@ class Rule(Enum):
     SIZE = "has a size that isn't above 0 at four fraction digits"
     NO_PARTS = "has no parts"
     FULL = f"has over {MAX_PARTS} parts, {MAX_MATERIALS} materials, or {MAX_POINTS} points"
+    LOOK = f"has a direction count other than 1 or {DIRECTIONS}, or a light scale outside 0 to 1"
 
 
 class ModelError(ValueError):
@@ -286,6 +289,33 @@ class Model:
         return next((point for point in self.points if point.name == name), None)
 
 
+@dataclass(frozen=True)
+class Look:
+    directions: int = DIRECTIONS
+    outline: bool = True
+    light_scale: float = 1
+
+    def __post_init__(self) -> None:
+        if self.directions not in DIRECTION_COUNTS or not 0 <= self.light_scale <= 1:
+            raise ModelError(Rule.LOOK, str(self))
+
+
+DEFAULT_LOOK = Look()
+
+
+def look_text(look: Look) -> Fields:
+    return [
+        ("directions", str(look.directions)),
+        ("outline", str(int(look.outline))),
+        ("light_scale", decimal_text(look.light_scale)),
+    ]
+
+
+def look_fields(look: Look) -> Fields:
+    defaults = look_text(DEFAULT_LOOK)
+    return [field for field in look_text(look) if field not in defaults]
+
+
 def section(header: str, fields: Fields) -> str:
     return "".join([f"[{header}]\n", *(f"{key} = {value}\n" for key, value in fields)])
 
@@ -320,10 +350,14 @@ def part_fields(part: Part, placed: Transform) -> Fields:
     ]
 
 
-def write_model(model: Model) -> str:
+def write_model(model: Model, look: Look = DEFAULT_LOOK) -> str:
     placed = list(flatten(model.parts))
     materials = unique_by_name((part.material for part, _ in placed), "material")
-    header = [("version", str(FORMAT_VERSION)), ("ground", decimal_text(model.ground))]
+    header = [
+        ("version", str(FORMAT_VERSION)),
+        ("ground", decimal_text(model.ground)),
+        *look_fields(look),
+    ]
     sections = [
         section("model", header),
         *(section(f"material {m.name}", material_fields(m)) for m in materials),

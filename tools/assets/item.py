@@ -9,8 +9,10 @@ from enum import Enum
 from pathlib import Path
 
 from model import (
+    DEFAULT_LOOK,
     FORMAT_VERSION,
     Fields,
+    Look,
     Model,
     PointKind,
     check_name,
@@ -137,6 +139,7 @@ class Variant:
 class Item:
     name: str
     variants: tuple[Variant, ...]
+    look: Look = DEFAULT_LOOK
 
     def __post_init__(self) -> None:
         check_name(self.name, "item")
@@ -211,6 +214,6 @@ def write_item(item: Item, directory: Path) -> dict[str, list[Path]]:
                 for frame in range(len(sheet.frames))
             ]
             for path, model in zip(paths, sheet.frames, strict=True):
-                path.write_text(write_model(model), encoding="utf-8", newline="\n")
+                path.write_text(write_model(model, item.look), encoding="utf-8", newline="\n")
             models[name] = paths
     return models
