@@ -21,7 +21,7 @@ enum {
 
 static_assert(SIM_MAX_ENTITIES <= UINT16_MAX + 1, "an entity index fits in the handle's 16 index bits");
 
-static const uint32_t k_generation_shift = 16U;
+static const uint32_t k_generation_shift = SIM_ENTITY_GENERATION_SHIFT;
 static const uint32_t k_index_mask = 0xFFFFU;
 static const uint32_t k_byte_bits = 8U;
 static const uint64_t k_byte_mask = 0xFFU;
@@ -38,16 +38,6 @@ enum {
 static const int32_t k_side_x[SIDES] = { 1, -1, 0, 0 };
 static const int32_t k_side_y[SIDES] = { 0, 0, 1, -1 };
 
-static uint16_t generation_of(sim_entity entity)
-{
-	return (uint16_t)(entity.bits >> k_generation_shift);
-}
-
-static sim_entity make_entity(uint32_t index, uint16_t generation)
-{
-	return (sim_entity){ ((uint32_t)generation << k_generation_shift) | index };
-}
-
 static uint16_t next_generation(uint16_t generation)
 {
 	if (generation == UINT16_MAX) {
@@ -61,9 +51,20 @@ static core_fx tile_center(uint8_t tile)
 	return (tile * CORE_FX_ONE) + k_tile_center;
 }
 
+sim_entity sim_entity_make(uint32_t index, uint16_t generation)
+{
+	assert(index < SIM_MAX_ENTITIES);
+	return (sim_entity){ ((uint32_t)generation << k_generation_shift) | index };
+}
+
 uint32_t sim_entity_index(sim_entity entity)
 {
 	return entity.bits & k_index_mask;
+}
+
+uint16_t sim_entity_generation(sim_entity entity)
+{
+	return (uint16_t)(entity.bits >> k_generation_shift);
 }
 
 bool sim_entity_alive(const sim_state *state, sim_entity entity)
@@ -72,7 +73,7 @@ bool sim_entity_alive(const sim_state *state, sim_entity entity)
 	if (index >= SIM_MAX_ENTITIES) {
 		return false;
 	}
-	return (bool)(state->entities.alive[index] && state->entities.generation[index] == generation_of(entity));
+	return (bool)(state->entities.alive[index] && state->entities.generation[index] == sim_entity_generation(entity));
 }
 
 uint8_t sim_entity_owner(const sim_state *state, sim_entity entity)
@@ -126,7 +127,7 @@ void sim_snapshot_take(const sim_state *state, sim_snapshot *out)
 			continue;
 		}
 		const uint32_t n = out->count;
-		out->entity[n] = make_entity(i, entities->generation[i]);
+		out->entity[n] = sim_entity_make(i, entities->generation[i]);
 		out->serial[n] = entities->serial[i];
 		out->owner[n] = entities->owner[i];
 		out->unit_type[n] = entities->unit_type[i];
@@ -143,7 +144,7 @@ sim_entity sim_entity_by_serial(const sim_state *state, uint32_t serial)
 	const sim_entities *entities = &state->entities;
 	for (uint32_t i = 0; i < SIM_MAX_ENTITIES; i++) {
 		if (entities->alive[i] && entities->serial[i] == serial) {
-			return make_entity(i, entities->generation[i]);
+			return sim_entity_make(i, entities->generation[i]);
 		}
 	}
 	return SIM_NO_ENTITY;
@@ -498,6 +499,8 @@ static bool apply(sim_state *state, const sim_command *command)
 		return destroy(state, command);
 	case SIM_CMD_MOVE:
 		return move(state, command);
+	case SIM_CMD_COUNT:
+		break;
 	}
 	assert(false);
 	return false;
