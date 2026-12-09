@@ -1,9 +1,13 @@
+#include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_stdinc.h>
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "core/ot_err.h"
 #include "ot_test.h"
 #include "sim/sim.h"
 
@@ -25,6 +29,18 @@ enum {
 	MUD_WAYPOINTS = 3,
 	CUT_OFF = 2,
 	SECOND_SEARCH = 2,
+	STRAIGHT = 10,
+	DIAGONAL = 14,
+	NONE = -1,
+	RANDOM_MAPS = 1000,
+	SEARCHES_PER_MAP = 4,
+	RANDOM_SIDE = 12,
+	RANDOM_WALLS = 3,
+	RANDOM_TERRAINS = 12,
+	COSTLY_MIN = 3,
+	POND_ROW = 17,
+	POND_WEST = 18,
+	POND_EAST = 29,
 };
 
 static const sim_terrain k_terrain = {
@@ -285,6 +301,283 @@ static int test_keys_order_as_f_then_h_then_tile(void)
 	return 0;
 }
 
+static const int64_t k_bad_path = -1;
+static const int64_t k_unreached = INT64_MAX;
+static const uint32_t k_lcg_seed = 20261208U;
+static const uint32_t k_lcg_multiplier = 1664525U;
+static const uint32_t k_lcg_increment = 1013904223U;
+static const uint32_t k_lcg_shift = 16U;
+
+static bool init_crossroads(sim_state *state)
+{
+	static sim_terrain terrain;
+	static sim_map map;
+	size_t terrain_size = 0;
+	size_t map_size = 0;
+	int32_t line = 0;
+	char *terrain_text = SDL_LoadFile(OT_DATA_DIR "/terrain.tbl", &terrain_size);
+	char *map_text = SDL_LoadFile(OT_DATA_DIR "/maps/crossroads_small.map", &map_size);
+	const bool parsed = (bool)(terrain_text != NULL && map_text != NULL &&
+		sim_terrain_parse(terrain_text, (int32_t)terrain_size, &terrain, &line) == OT_OK &&
+		sim_map_parse(map_text, (int32_t)map_size, &terrain, &map, &line) == OT_OK);
+	if (parsed) {
+		init(state, &map, &terrain);
+	}
+	SDL_free(map_text);
+	SDL_free(terrain_text);
+	return parsed;
+}
+
+static int32_t magnitude(int32_t value)
+{
+	return value < 0 ? -value : value;
+}
+
+static int32_t sign(int32_t value)
+{
+	return (value > 0) - (value < 0);
+}
+
+static int32_t octile(int32_t dx, int32_t dy)
+{
+	const int32_t small = magnitude(dx) < magnitude(dy) ? magnitude(dx) : magnitude(dy);
+	const int32_t big = magnitude(dx) + magnitude(dy) - small;
+	return (STRAIGHT * (big - small)) + (DIAGONAL * small);
+}
+
+static int32_t cost_at(const sim_state *state, sim_movement movement, int32_t x, int32_t y)
+{
+	if (x < 0 || y < 0 || x >= state->map.width || y >= state->map.height) {
+		return SIM_IMPASSABLE;
+	}
+	return state->cost[movement][(y * state->map.width) + x];
+}
+
+/* SIM_IMPASSABLE when the step leaves the map, enters an impassable tile, or cuts a corner past one. */
+static int32_t step_cost(const sim_state *state, sim_movement movement, sim_tile at, int32_t dx, int32_t dy)
+{
+	const int32_t entered = cost_at(state, movement, at.x + dx, at.y + dy);
+	const bool diagonal = (bool)(dx != 0 && dy != 0);
+	if (entered == SIM_IMPASSABLE) {
+		return SIM_IMPASSABLE;
+	}
+	if (diagonal &&
+		(cost_at(state, movement, at.x + dx, at.y) == SIM_IMPASSABLE ||
+			cost_at(state, movement, at.x, at.y + dy) == SIM_IMPASSABLE)) {
+		return SIM_IMPASSABLE;
+	}
+	return (diagonal ? DIAGONAL : STRAIGHT) * entered;
+}
+
+/* The cost of walking the path a tile at a time, or k_bad_path when a run between waypoints is not one straight or
+ * diagonal line, continues the run before it, or takes an illegal step. */
+static int64_t walk(const sim_state *state, sim_movement movement, sim_tile from, const path *found)
+{
+	int64_t total = 0;
+	sim_tile at = from;
+	sim_tile last_step = { 0, 0 };
+	for (int32_t i = 0; i < found->len; i++) {
+		const int32_t dx = found->tile[i].x - at.x;
+		const int32_t dy = found->tile[i].y - at.y;
+		const sim_tile step = { sign(dx), sign(dy) };
+		if ((dx != 0 && dy != 0 && magnitude(dx) != magnitude(dy)) ||
+			(step.x == last_step.x && step.y == last_step.y)) {
+			return k_bad_path;
+		}
+		for (; at.x != found->tile[i].x || at.y != found->tile[i].y; at.x += step.x, at.y += step.y) {
+			const int32_t cost = step_cost(state, movement, at, step.x, step.y);
+			if (cost == SIM_IMPASSABLE) {
+				return k_bad_path;
+			}
+			total += cost;
+		}
+		last_step = step;
+	}
+	return total;
+}
+
+static int32_t closest_open(const int64_t *dist, const bool *done, int32_t tiles)
+{
+	int32_t best = NONE;
+	for (int32_t i = 0; i < tiles; i++) {
+		if (!done[i] && dist[i] != k_unreached && (best == NONE || dist[i] < dist[best])) {
+			best = i;
+		}
+	}
+	return best;
+}
+
+static void relax_neighbors(const sim_state *state, sim_movement movement, int64_t *dist, int32_t tile)
+{
+	const int32_t width = state->map.width;
+	const sim_tile at = { tile % width, tile / width };
+	for (int32_t y = at.y - 1; y <= at.y + 1; y++) {
+		for (int32_t x = at.x - 1; x <= at.x + 1; x++) {
+			const int32_t cost = step_cost(state, movement, at, x - at.x, y - at.y);
+			const bool on_map = (bool)(x >= 0 && y >= 0 && x < width && y < state->map.height);
+			if (on_map && cost != SIM_IMPASSABLE && dist[tile] + cost < dist[(y * width) + x]) {
+				dist[(y * width) + x] = dist[tile] + cost;
+			}
+		}
+	}
+}
+
+static void dijkstra(const sim_state *state, sim_movement movement, sim_tile from, int64_t *dist)
+{
+	static bool done[SIM_MAX_MAP_TILES];
+	const int32_t width = state->map.width;
+	const int32_t tiles = width * state->map.height;
+	for (int32_t i = 0; i < tiles; i++) {
+		dist[i] = k_unreached;
+		done[i] = false;
+	}
+	dist[(from.y * width) + from.x] = 0;
+	for (int32_t best = closest_open(dist, done, tiles); best != NONE; best = closest_open(dist, done, tiles)) {
+		done[best] = true;
+		relax_neighbors(state, movement, dist, best);
+	}
+}
+
+/* The target when it is reachable, or else the reachable tile nearest it, ties to the cheaper to reach, then the lower
+ * index. */
+static int32_t expected_end(const sim_state *state, const int64_t *dist, sim_tile to)
+{
+	const int32_t width = state->map.width;
+	int32_t nearest = (to.y * width) + to.x;
+	if (dist[nearest] != k_unreached) {
+		return nearest;
+	}
+	int32_t nearest_distance = INT32_MAX;
+	for (int32_t i = 0; i < width * state->map.height; i++) {
+		const int32_t distance = octile((i % width) - to.x, (i / width) - to.y);
+		const bool as_near_and_cheaper = (bool)(distance == nearest_distance && dist[i] < dist[nearest]);
+		if (dist[i] != k_unreached && (distance < nearest_distance || as_near_and_cheaper)) {
+			nearest = i;
+			nearest_distance = distance;
+		}
+	}
+	return nearest;
+}
+
+static bool matches_dijkstra(sim_state *state, sim_movement movement, sim_tile from, sim_tile to)
+{
+	static int64_t dist[SIM_MAX_MAP_TILES];
+	dijkstra(state, movement, from, dist);
+	const int32_t width = state->map.width;
+	const int32_t end = expected_end(state, dist, to);
+	const path found = find(state, movement, from, to);
+	const sim_tile last = found.len > 0 ? found.tile[found.len - 1] : from;
+	const int64_t cost = walk(state, movement, from, &found);
+	const bool reached = (bool)(end == (to.y * width) + to.x);
+	if (!found.cut_off && found.reached == reached && (last.y * width) + last.x == end && cost == dist[end]) {
+		return true;
+	}
+	(void)fprintf(stderr, "(%d, %d) to (%d, %d) on %dx%d: cost %lld, expected %lld to tile %d\n", from.x, from.y, to.x,
+		to.y, width, state->map.height, (long long)cost, (long long)dist[end], end);
+	return false;
+}
+
+static int test_the_path_around_the_pond_is_legal_and_as_cheap_as_dijkstras(void)
+{
+	static sim_state state;
+	OT_EXPECT(init_crossroads(&state));
+	const sim_tile west = { POND_WEST, POND_ROW };
+	const sim_tile east = { POND_EAST, POND_ROW };
+	OT_EXPECT(matches_dijkstra(&state, TRACKED, west, east));
+	return 0;
+}
+
+static uint32_t next_random(uint32_t *seed, uint32_t bound)
+{
+	*seed = (*seed * k_lcg_multiplier) + k_lcg_increment;
+	return (*seed >> k_lcg_shift) % bound;
+}
+
+static sim_tile random_tile(const sim_map *map, uint32_t *seed)
+{
+	return (sim_tile){ (int32_t)next_random(seed, map->width), (int32_t)next_random(seed, map->height) };
+}
+
+typedef struct random_searches {
+	sim_tile from[SEARCHES_PER_MAP];
+	sim_tile to[SEARCHES_PER_MAP];
+} random_searches;
+
+/* Every search starts on the last terrain, which every class can cross. */
+static random_searches random_map(sim_map *map, uint32_t *seed)
+{
+	map->width = (uint16_t)(1 + next_random(seed, RANDOM_SIDE));
+	map->height = (uint16_t)(1 + next_random(seed, RANDOM_SIDE));
+	for (int32_t i = 0; i < map->width * map->height; i++) {
+		map->terrain[i] = (uint8_t)next_random(seed, RANDOM_TERRAINS);
+	}
+	random_searches searches;
+	for (int32_t i = 0; i < SEARCHES_PER_MAP; i++) {
+		searches.from[i] = random_tile(map, seed);
+		searches.to[i] = random_tile(map, seed);
+		map->terrain[(searches.from[i].y * map->width) + searches.from[i].x] = RANDOM_TERRAINS - 1;
+	}
+	return searches;
+}
+
+static int test_a_star_costs_what_dijkstra_costs_on_random_maps(void)
+{
+	static sim_state state;
+	static sim_map map;
+	static sim_terrain terrain = { .count = RANDOM_TERRAINS };
+	for (uint32_t i = RANDOM_WALLS; i < RANDOM_TERRAINS; i++) {
+		terrain.cost[FOOT][i] = (uint8_t)(i + 1 - RANDOM_WALLS);
+	}
+	uint32_t seed = k_lcg_seed;
+	for (int32_t m = 0; m < RANDOM_MAPS; m++) {
+		const random_searches searches = random_map(&map, &seed);
+		init(&state, &map, &terrain);
+		for (int32_t i = 0; i < SEARCHES_PER_MAP; i++) {
+			OT_EXPECT(matches_dijkstra(&state, FOOT, searches.from[i], searches.to[i]));
+		}
+	}
+	return 0;
+}
+
+static void random_costly_terrain(sim_terrain *terrain, uint32_t *seed)
+{
+	for (int32_t m = 0; m < SIM_MOVEMENT_COUNT; m++) {
+		for (uint32_t i = RANDOM_WALLS; i < RANDOM_TERRAINS; i++) {
+			terrain->cost[m][i] = (uint8_t)(COSTLY_MIN + next_random(seed, UINT8_MAX + 1 - COSTLY_MIN));
+		}
+	}
+}
+
+static bool costly_map_matches_dijkstra_for_every_class(sim_state *state, const random_searches *searches)
+{
+	for (int32_t c = 0; c < SIM_MOVEMENT_COUNT; c++) {
+		if (state->min_cost[c] < COSTLY_MIN) {
+			return false;
+		}
+		for (int32_t i = 0; i < SEARCHES_PER_MAP; i++) {
+			if (!matches_dijkstra(state, (sim_movement)c, searches->from[i], searches->to[i])) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+static int test_a_star_costs_what_dijkstra_costs_when_min_cost_is_above_1(void)
+{
+	static sim_state state;
+	static sim_map map;
+	static sim_terrain terrain = { .count = RANDOM_TERRAINS };
+	uint32_t seed = k_lcg_seed;
+	for (int32_t m = 0; m < RANDOM_MAPS; m++) {
+		random_costly_terrain(&terrain, &seed);
+		const random_searches searches = random_map(&map, &seed);
+		init(&state, &map, &terrain);
+		OT_EXPECT(costly_map_matches_dijkstra_for_every_class(&state, &searches));
+	}
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_each_hand_built_map_gives_its_exact_path),
 	OT_TEST_CASE(test_a_path_past_the_capacity_keeps_its_first_waypoints_and_is_cut_off),
@@ -293,6 +586,9 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_the_first_search_past_16_bits_starts_clean),
 	OT_TEST_CASE(test_the_largest_f_h_and_tile_round_trip_through_a_key),
 	OT_TEST_CASE(test_keys_order_as_f_then_h_then_tile),
+	OT_TEST_CASE(test_the_path_around_the_pond_is_legal_and_as_cheap_as_dijkstras),
+	OT_TEST_CASE(test_a_star_costs_what_dijkstra_costs_on_random_maps),
+	OT_TEST_CASE(test_a_star_costs_what_dijkstra_costs_when_min_cost_is_above_1),
 };
 
 int main(void)
