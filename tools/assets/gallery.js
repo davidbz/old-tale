@@ -1,6 +1,5 @@
 "use strict";
 
-const DIRECTIONS = 32;
 const TICK_MS = 16;
 const ZOOMS = ["1", "2", "4"];
 const DEFAULT_ZOOM = "2";
@@ -30,8 +29,16 @@ const BACKGROUNDS = {
 const MARKERS = { mount: ["grey", 7], muzzle: ["fire", 7], fire: ["fire", 4], smoke: ["snow", 7] };
 const ALT_SUFFIX = "_alt";
 const ANIMATION_SUFFIX = "_animation";
+const PATCH_SIDE = 4;
+const HALF_TILE_WIDTH = 32;
+const HALF_TILE_HEIGHT = 16;
+const PATCH_ROW_STEP = 7;
+const PATCH_COLUMN_STEP = 13;
+const PATCH_CROSS_STEP = 3;
 
 const item = JSON.parse(document.getElementById("item").textContent);
+const DIRECTIONS = Object.values(item.sheets)[0].directions;
+const DRAWS_SHADOWS = DIRECTIONS > 1;
 const palette = item.palette;
 const layers = new Map(item.layers.map((layer) => [layer.name, layer]));
 const images = new Map();
@@ -194,21 +201,47 @@ function drawMarkers(context, placed) {
   }
 }
 
-function drawUnit(canvas, hullDirection, turretDirection) {
+function sizeCanvas(canvas, width, height) {
   const zoom = Number(ui.zoom.value);
-  canvas.width = box.width;
-  canvas.height = box.height;
-  canvas.style.width = box.width * zoom + "px";
-  canvas.style.height = box.height * zoom + "px";
+  canvas.width = width;
+  canvas.height = height;
+  canvas.style.width = width * zoom + "px";
+  canvas.style.height = height * zoom + "px";
+}
+
+function drawUnit(canvas, hullDirection, turretDirection) {
+  sizeCanvas(canvas, box.width, box.height);
   const context = canvas.getContext("2d");
   const placed = placements(hullDirection, turretDirection);
   drawBackground(context);
-  if (ui.shadows.checked) {
+  if (DRAWS_SHADOWS && ui.shadows.checked) {
     drawShadows(context, placed);
   }
   placed.forEach((p) => blit(context, colorImage(sheetName(p.name)), p));
   if (ui.points.checked) {
     drawMarkers(context, placed);
+  }
+}
+
+function patchFrame(row, column, count) {
+  const scrambled = row * PATCH_ROW_STEP + column * PATCH_COLUMN_STEP;
+  return (scrambled + row * column * PATCH_CROSS_STEP) % count;
+}
+
+function drawPatch(canvas) {
+  const span = PATCH_SIDE - 1;
+  const [width, height] = [2 * span * HALF_TILE_WIDTH, 2 * span * HALF_TILE_HEIGHT];
+  sizeCanvas(canvas, box.width + width, box.height + height);
+  const context = canvas.getContext("2d");
+  for (let row = 0; row < PATCH_SIDE; row++) {
+    for (let column = 0; column < PATCH_SIDE; column++) {
+      const x = (span + row - column) * HALF_TILE_WIDTH;
+      const y = (row + column) * HALF_TILE_HEIGHT;
+      for (const p of placements(0, 0)) {
+        const frame = patchFrame(row, column, animationOf(p.name).frame_ms.length);
+        blit(context, colorImage(sheetName(p.name)), { ...p, x: p.x + x, y: p.y + y, frame });
+      }
+    }
   }
 }
 
@@ -218,6 +251,9 @@ function render() {
   const turretFor = (direction) => (direction + turnedBy + DIRECTIONS) % DIRECTIONS;
   drawUnit(ui.view, hull, turretFor(hull));
   grid.forEach((canvas, direction) => drawUnit(canvas, direction, turretFor(direction)));
+  if (ui.patch !== undefined) {
+    drawPatch(ui.patch);
+  }
   const frames = drawn().map((layer) => {
     const count = animationOf(layer).frame_ms.length;
     return `${layer} ${animationSelects.get(layer).value} ${clocks.get(layer).frame + 1}/${count}`;
@@ -377,10 +413,17 @@ function buildControls(root) {
   ui.faction = select(bar, "faction", "faction", factions, factions.map(factionName));
   ui.faction.value = palette.faction;
   ui.shadows = input(bar, "shadows", "shadows", { type: "checkbox", checked: true });
+  ui.shadows.parentElement.hidden = !DRAWS_SHADOWS;
   ui.points = input(bar, "points", "points", { type: "checkbox", checked: true });
   ui.status = root.appendChild(document.createElement("p"));
   ui.status.id = "status";
   ui.view = root.appendChild(document.createElement("canvas"));
+  if (DIRECTIONS === 1) {
+    const patch = root.appendChild(document.createElement("figure"));
+    ui.patch = patch.appendChild(document.createElement("canvas"));
+    patch.appendChild(document.createElement("figcaption")).textContent =
+      `${PATCH_SIDE} × ${PATCH_SIDE} tiles, each frame an alternate`;
+  }
   const directions = root.appendChild(document.createElement("div"));
   directions.className = "grid";
   for (let direction = 0; direction < DIRECTIONS; direction++) {

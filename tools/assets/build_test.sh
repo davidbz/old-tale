@@ -20,7 +20,7 @@ build() {
 }
 
 build "$stand_in" "$work/first"
-for item in calibration light_tank; do
+for item in calibration light_tank terrain; do
   grep -q "<a href=\"$item.html\">" "$work/first/gallery/index.html" || fail "index lacks $item"
   [[ -f "$work/first/gallery/$item.html" ]] || fail "no page for $item"
 done
