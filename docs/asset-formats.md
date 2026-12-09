@@ -193,7 +193,7 @@ The master palette is index 0, `000000`, then the 8 shades of each ramp in the o
 
 ## Command stream: `NAME.cmds`
 
-The commands of a match, tick by tick, behind a header that says what they were recorded on. The game writes one for every E2E run, M9's replays extend it, and `tests/determinism/` replays one in CI. `sim_stream_header_parse` in `src/sim/stream.c` reads the header alone, so a caller can load the map and tables it names first.
+The commands of a match, tick by tick, behind a header that says what they were recorded on. The game writes one for every E2E run, M9's replays extend it, and `tests/determinism/` replays one in CI. `sim_stream_parse` in `src/sim/stream.c` reads it. `sim_stream_header_parse` reads the header alone, so a caller can load the map and tables it names first.
 
 ```
 [stream]
@@ -205,6 +205,22 @@ seed = 000000000000beef
 players = 2
 cheats = 1
 start = 2026-12-09T00:00:00.000Z
+
+[tick 0]
+c0_player = 0
+c0_kind = spawn
+c0_unit = light_tank
+c0_target = 1 9
+c1_player = 1
+c1_kind = spawn
+c1_unit = rifleman
+c1_target = 15 11
+
+[tick 5]
+c0_player = 0
+c0_kind = move
+c0_units = 0:1 1:1
+c0_target = 12 5
 ```
 
 | Section | Key | Type | Meaning |
@@ -217,6 +233,15 @@ start = 2026-12-09T00:00:00.000Z
 | | `players` | integer | 1 to 4. |
 | | `cheats` | integer | `1` when the match has cheats on, `0` when it has them off. |
 | | `start` | time | When the match started, in UTC, as `core_time_format` writes it: `YYYY-MM-DDTHH:MM:SS.mmmZ`, with the month from 01 to 12, the day from 01 to 31, the hour from 00 to 23, and the minute and second from 00 to 59. |
+| `[tick N]` | `cI_player` | integer | The player who gives command `I`, from 0 to 255. |
+| | `cI_kind` | name | `spawn`, `stop`, `destroy`, or `move`. |
+| | `cI_unit` | name | Spawn only. A unit type of the unit table. |
+| | `cI_units` | list of handles | Stop, destroy, and move. 1 to 64 handles, each `INDEX:GENERATION`, with the index from 0 to 4095 and the generation from 1 to 65535. |
+| | `cI_target` | 2 integers | Spawn and move. A tile, x then y, from 0 to 255. |
 
 - `[stream]` comes first and takes no name. Its keys come in the order of the table.
+- Each `[tick N]` section follows in increasing order of `N`, an integer from 0 to 4294967295. Its commands apply in the step that starts at tick `N`. A tick without commands has no section.
+- A tick section holds 1 to 64 commands, numbered from `c0` in order. Each command's keys come in the order of the table, and a command has only the keys of its kind.
 - A key out of its place is an unknown key.
+- `sim_stream_parse` takes the map, the terrain table, and the unit table to replay the stream on. A `tables` that isn't their `sim_tables_hash` fails at its line.
+- Every command passes `sim_command_check` against the map, the unit table, and `players`. A command that fails the check fails at its first line.

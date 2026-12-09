@@ -14,6 +14,7 @@
 
 enum {
 	SIM_MAX_ENTITIES = 4096,
+	SIM_ENTITY_GENERATION_SHIFT = 16,
 	SIM_MAX_PLAYERS = 4,
 	SIM_MAX_COMMANDS = 64,
 	SIM_COMMAND_MAX_ENTITIES = 64,
@@ -108,6 +109,7 @@ typedef enum sim_command_kind {
 	SIM_CMD_STOP,
 	SIM_CMD_DESTROY,
 	SIM_CMD_MOVE,
+	SIM_CMD_COUNT,
 } sim_command_kind;
 
 typedef struct sim_command {
@@ -135,6 +137,25 @@ typedef struct sim_stream_header {
 	bool cheats;
 	core_str start;
 } sim_stream_header;
+
+/* commands[first] to commands[first + count - 1] apply in the step that starts at tick. */
+typedef struct sim_stream_tick {
+	uint32_t tick;
+	uint32_t first;
+	uint32_t count;
+} sim_stream_tick;
+
+/* The caller sets the arrays and their capacities. Ticks increase, and each has 1 to SIM_MAX_COMMANDS commands,
+ * stored in tick order. */
+typedef struct sim_stream {
+	sim_stream_header header;
+	sim_stream_tick *ticks;
+	int32_t tick_capacity;
+	int32_t tick_count;
+	sim_command *commands;
+	int32_t command_capacity;
+	int32_t command_count;
+} sim_stream;
 
 typedef struct sim_position {
 	core_fx x;
@@ -263,6 +284,13 @@ OT_MUST_USE ot_err sim_command_list_check(const sim_command_list *commands, cons
  * success, *error_line is untouched. */
 OT_MUST_USE ot_err sim_stream_header_parse(
 	const char *text, int32_t len, core_tbl *tbl, sim_stream_header *out, int32_t *error_line);
+/* Reads a command stream recorded on map, terrain, and units. A header whose tables isn't sim_tables_hash(terrain,
+ * units) fails at its tables line with OT_ERR_SIM_STREAM_TABLES. Each command is checked with sim_command_check
+ * against the same match, and one that fails the check fails at its first line. tbl is scratch, as for
+ * sim_stream_header_parse. On failure, out holds no ticks or commands and *error_line is the 1-based line at fault.
+ * On success, *error_line is untouched. */
+OT_MUST_USE ot_err sim_stream_parse(const char *text, int32_t len, const sim_map *map, const sim_terrain *terrain,
+	const sim_units *units, core_tbl *tbl, sim_stream *out, int32_t *error_line);
 
 void sim_init(sim_state *state, const sim_match *match);
 /* The commands must pass sim_command_list_check for the match the state was made from. Applies them in list
@@ -280,7 +308,9 @@ void sim_snapshot_take(const sim_state *state, sim_snapshot *out);
 uint32_t sim_tick(const sim_state *state);
 uint32_t sim_live_count(const sim_state *state);
 
+sim_entity sim_entity_make(uint32_t index, uint16_t generation);
 uint32_t sim_entity_index(sim_entity entity);
+uint16_t sim_entity_generation(sim_entity entity);
 bool sim_entity_alive(const sim_state *state, sim_entity entity);
 /* The entity must be alive. */
 uint8_t sim_entity_owner(const sim_state *state, sim_entity entity);

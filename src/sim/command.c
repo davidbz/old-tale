@@ -56,6 +56,8 @@ static ot_err check_kind(const sim_command *command, const sim_match *match)
 		return check_order(command);
 	case SIM_CMD_MOVE:
 		return check_move(command, match);
+	case SIM_CMD_COUNT:
+		break;
 	}
 	return OT_ERR_SIM_COMMAND_KIND;
 }
