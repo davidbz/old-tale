@@ -52,15 +52,20 @@ static core_fx narrow(int64_t value)
 	return (core_fx)value;
 }
 
+core_fx core_fx_mul_div(core_fx a, core_fx b, core_fx c)
+{
+	assert(c != 0);
+	return narrow(round_div((int64_t)a * b, c));
+}
+
 core_fx core_fx_mul(core_fx a, core_fx b)
 {
-	return narrow(round_div((int64_t)a * b, CORE_FX_ONE));
+	return core_fx_mul_div(a, b, CORE_FX_ONE);
 }
 
 core_fx core_fx_div(core_fx a, core_fx b)
 {
-	assert(b != 0);
-	return narrow(round_div((int64_t)a * CORE_FX_ONE, b));
+	return core_fx_mul_div(a, CORE_FX_ONE, b);
 }
 
 /* The table must not decrease. */

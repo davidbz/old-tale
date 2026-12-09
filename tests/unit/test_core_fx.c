@@ -102,6 +102,27 @@ static const fx_case k_div_halves[] = {
 	{ 5, 2 * CORE_FX_ONE, 2 },
 };
 
+typedef struct mul_div_case {
+	core_fx a;
+	core_fx b;
+	core_fx c;
+	core_fx want;
+} mul_div_case;
+
+static const mul_div_case k_mul_div_cases[] = {
+	{ 36062, 4915, 36062, 4915 },
+	{ 7, 1, 3, 2 },
+	{ 7, 1, -3, -2 },
+	{ -7, -1, -3, -2 },
+	{ 1, 1, 2, 0 },
+	{ 3, 1, 2, 2 },
+	{ -3, 1, 2, -2 },
+	{ 5, -1, 2, -2 },
+	{ INT32_MAX, INT32_MAX, INT32_MAX, INT32_MAX },
+	{ INT32_MIN, INT32_MIN, INT32_MIN, INT32_MIN },
+	{ INT32_MIN, INT32_MAX, INT32_MAX, INT32_MIN },
+};
+
 static const core_fx k_walk_speeds[] = { 6554, CORE_FX_ONE / 2, CORE_FX_ONE / 8 };
 
 typedef struct symmetry {
@@ -342,6 +363,15 @@ static int test_mul_and_div_round_halves_to_even(void)
 	return 0;
 }
 
+static int test_mul_div_rounds_the_whole_product_once(void)
+{
+	for (size_t i = 0; i < OT_TEST_COUNT(k_mul_div_cases); i++) {
+		const mul_div_case *c = &k_mul_div_cases[i];
+		OT_EXPECT_EQ_I64(core_fx_mul_div(c->a, c->b, c->c), c->want);
+	}
+	return 0;
+}
+
 static void walk(core_fx speed, core_angle heading, int64_t *x, int64_t *y)
 {
 	for (int32_t tick = 0; tick < WALK_TICKS; tick++) {
@@ -447,6 +477,7 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_angle_of_is_symmetric_on_random_vectors),
 	OT_TEST_CASE(test_mul_and_div_round_to_nearest),
 	OT_TEST_CASE(test_mul_and_div_round_halves_to_even),
+	OT_TEST_CASE(test_mul_div_rounds_the_whole_product_once),
 	OT_TEST_CASE(test_walking_out_and_back_returns_home),
 	OT_TEST_CASE(test_isqrt64_is_the_exact_floor),
 	OT_TEST_CASE(test_length_rounds_to_nearest),
