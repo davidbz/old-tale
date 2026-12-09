@@ -8,12 +8,15 @@
 
 #include "core/fx.h"
 #include "core/rng.h"
+#include "core/str.h"
 
 enum {
 	FIRST_GENERATION = 1,
 	DRIVE_ARCS_PER_TURN = 16,
 	DRIVE_ARC = CORE_ANGLE_FULL_TURN / DRIVE_ARCS_PER_TURN,
 	RING_OCTANTS = 8,
+	HASHED_UNIT_TYPE_SIZE = 8,
+	HASHED_TERRAIN_SIZE = 616,
 };
 
 static_assert(SIM_MAX_ENTITIES <= UINT16_MAX + 1, "an entity index fits in the handle's 16 index bits");
@@ -701,4 +704,34 @@ uint64_t sim_hash(const sim_state *state)
 	hash = hash_le(hash, state->rejected_commands, sizeof state->rejected_commands);
 	hash = hash_entities(hash, &state->entities);
 	return hash_world(hash, state);
+}
+
+static_assert(sizeof(sim_unit_type) == HASHED_UNIT_TYPE_SIZE, "a new unit type field needs a line in sim_tables_hash");
+static_assert(sizeof(sim_terrain) == HASHED_TERRAIN_SIZE, "a new terrain field needs a line in sim_tables_hash");
+
+static uint64_t hash_name(uint64_t hash, core_str name)
+{
+	hash = hash_le(hash, (uint32_t)name.len, sizeof(uint32_t));
+	return hash_bytes(hash, (const uint8_t *)name.ptr, (size_t)name.len);
+}
+
+uint64_t sim_tables_hash(const sim_terrain *terrain, const sim_units *units)
+{
+	uint64_t hash = k_fnv_offset_basis;
+	hash = hash_le(hash, terrain->count, sizeof terrain->count);
+	for (uint32_t t = 0; t < terrain->count; t++) {
+		hash = hash_name(hash, terrain->name[t]);
+		for (int32_t m = 0; m < SIM_MOVEMENT_COUNT; m++) {
+			hash = hash_le(hash, terrain->cost[m][t], sizeof terrain->cost[m][t]);
+		}
+	}
+	hash = hash_le(hash, units->count, sizeof units->count);
+	for (uint32_t i = 0; i < units->count; i++) {
+		const sim_unit_type *type = &units->type[i];
+		hash = hash_name(hash, units->name[i]);
+		hash = hash_le(hash, (uint32_t)type->tiles_per_tick, sizeof type->tiles_per_tick);
+		hash = hash_le(hash, type->turn_per_tick, sizeof type->turn_per_tick);
+		hash = hash_le(hash, type->movement, sizeof type->movement);
+	}
+	return hash;
 }
