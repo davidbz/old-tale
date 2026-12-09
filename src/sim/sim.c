@@ -11,6 +11,8 @@
 
 enum {
 	FIRST_GENERATION = 1,
+	DRIVE_ARCS_PER_TURN = 16,
+	DRIVE_ARC = CORE_ANGLE_FULL_TURN / DRIVE_ARCS_PER_TURN,
 };
 
 static_assert(SIM_MAX_ENTITIES <= UINT16_MAX + 1, "an entity index fits in the handle's 16 index bits");
@@ -393,6 +395,59 @@ static void plan(sim_state *state, uint32_t index)
 	entities->path_cut_off[index] = found.cut_off;
 }
 
+static int32_t magnitude(int32_t value)
+{
+	return value < 0 ? -value : value;
+}
+
+static int32_t at_most(int32_t turn, int32_t limit)
+{
+	if (turn > limit) {
+		return limit;
+	}
+	if (turn < -limit) {
+		return -limit;
+	}
+	return turn;
+}
+
+static void arrive(sim_entities *entities, uint32_t index, core_fx x, core_fx y)
+{
+	entities->x[index] = x;
+	entities->y[index] = y;
+	entities->path_next[index]++;
+	if (entities->path_next[index] == entities->path_len[index] && !entities->path_cut_off[index]) {
+		clear_order(entities, index);
+	}
+}
+
+static void drive(sim_state *state, uint32_t index)
+{
+	sim_entities *entities = &state->entities;
+	const sim_unit_type *type = &state->unit_type[entities->unit_type[index]];
+	const uint16_t next = entities->path_next[index];
+	assert(next < entities->path_len[index]);
+	const core_fx to_x = tile_center(entities->path_x[index][next]);
+	const core_fx to_y = tile_center(entities->path_y[index][next]);
+	const core_fx dx = to_x - entities->x[index];
+	const core_fx dy = to_y - entities->y[index];
+	const int32_t off = core_angle_delta(entities->heading[index], core_fx_angle_of(dx, dy));
+	const int32_t turn = at_most(off, type->turn_per_tick);
+	entities->heading[index] = (core_angle)(entities->heading[index] + turn);
+	if (magnitude(off - turn) > DRIVE_ARC) {
+		entities->move_state[index] = SIM_MOVE_TURNING;
+		return;
+	}
+	entities->move_state[index] = SIM_MOVE_MOVING;
+	const core_fx distance = core_fx_length(dx, dy);
+	if (distance <= type->tiles_per_tick) {
+		arrive(entities, index, to_x, to_y);
+		return;
+	}
+	entities->x[index] += core_fx_mul_div(dx, type->tiles_per_tick, distance);
+	entities->y[index] += core_fx_mul_div(dy, type->tiles_per_tick, distance);
+}
+
 static void update_units(sim_state *state)
 {
 	const sim_entities *entities = &state->entities;
@@ -402,6 +457,9 @@ static void update_units(sim_state *state)
 		}
 		if (entities->path_next[i] == entities->path_len[i]) {
 			plan(state, i);
+		}
+		if (entities->move_state[i] != SIM_MOVE_IDLE) {
+			drive(state, i);
 		}
 	}
 }

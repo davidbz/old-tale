@@ -48,10 +48,14 @@ enum {
 	SMALL_HEIGHT = 2,
 	SMALL_TILES = SMALL_WIDTH * SMALL_HEIGHT,
 	SMALL_REGIONS = 2,
+	STAIR_TOP_X = 8,
+	STAIR_TOP_Y = 10,
+	DRIVE_TICKS = 9,
+	COAST_TICKS = 10,
 };
 
 static const uint64_t k_seed = 0x0123456789ABCDEFULL;
-static const uint64_t k_script_hash = 0x9313e62645072c7eULL;
+static const uint64_t k_script_hash = 0x9a7b29e5d251d266ULL;
 
 static const sim_terrain k_terrain = {
 	.count = TERRAINS,
@@ -131,6 +135,14 @@ static void step(sim_state *state, const sim_command *commands, size_t count)
 static void step_one(sim_state *state, sim_command command)
 {
 	step(state, &command, 1);
+}
+
+static void idle_steps(sim_state *state, uint32_t ticks)
+{
+	static const sim_command_list k_none = { .count = 0 };
+	for (uint32_t i = 0; i < ticks; i++) {
+		sim_step(state, &k_none);
+	}
 }
 
 static void spawn_many(sim_state *state, uint8_t player, uint32_t count)
@@ -453,6 +465,21 @@ static void run_script(sim_state *state)
 		order(SIM_CMD_STOP, EAST, &east, 1),
 	};
 	step(state, later, OT_TEST_COUNT(later));
+	const sim_entity third = by_serial(state, THIRD_SPAWN);
+	const sim_entity respawned = by_serial(state, RESPAWN);
+	const sim_command moves[] = {
+		move_to(EAST, east, STAIR_TOP_X, STAIR_TOP_Y),
+		move_to(EAST, respawned, STAIR_TOP_X, STAIR_TOP_Y),
+		move_to(WEST, third, STAIR_TOP_X, STAIR_TOP_Y),
+	};
+	step(state, moves, OT_TEST_COUNT(moves));
+	idle_steps(state, DRIVE_TICKS);
+	const sim_command halts[] = {
+		order(SIM_CMD_STOP, EAST, &east, 1),
+		order(SIM_CMD_DESTROY, EAST, &respawned, 1),
+	};
+	step(state, halts, OT_TEST_COUNT(halts));
+	idle_steps(state, COAST_TICKS);
 }
 
 static bool has_the_maps_costs(const sim_state *state, const sim_map *map)

@@ -21,9 +21,11 @@ enum {
 	CORE_FX_DIRECTIONS = 32,
 };
 
-/* Both round to nearest, and a half to even. The result must fit in core_fx, and b != 0 for div. */
+/* Each rounds once, to nearest and a half to even. The result must fit in core_fx, and the divisor must not be 0. */
 core_fx core_fx_mul(core_fx a, core_fx b);
 core_fx core_fx_div(core_fx a, core_fx b);
+/* a × b / c */
+core_fx core_fx_mul_div(core_fx a, core_fx b, core_fx c);
 
 core_fx core_fx_sin(core_angle a);
 core_fx core_fx_cos(core_angle a);
