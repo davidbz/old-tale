@@ -122,7 +122,7 @@ The tracer sees one layer at a time, so Python checks the rules that span layers
 - In a variant, every frame of every sheet of a child layer's parent has the child's `mount` point, of kind `mount`. Rounded to 4 fraction digits, the point's `at` is the same in all of those frames, in x, y, and z.
 - A child layer's `ground` equals minus the z of that point.
 
-Python writes each decimal rounded half away from zero to 4 fraction digits, so `0.03125` is written `0.0313` and `-0.03125` is written `-0.0313`. Python also rejects a number that the tracer would read as out of range, and a model with more parts, materials, or points than the tracer holds.
+Python writes `directions`, `outline`, and `light_scale` only when they differ from their defaults, with one value for every model of an item. It writes each decimal rounded half away from zero to 4 fraction digits, so `0.03125` is written `0.0313` and `-0.03125` is written `-0.0313`. Python also rejects a number that the tracer would read as out of range, and a model with more parts, materials, or points than the tracer holds.
 
 ## Running the tracer
 
@@ -159,7 +159,7 @@ d01 = 4 -14
 | Section | Key | Type | Meaning |
 |---|---|---|---|
 | `[sheet]` | `version` | integer | `1` |
-| | `directions` | integer | `32`, or `1` for a sheet of direction 0 alone. |
+| | `directions` | integer | `32`, or `1` for a sheet of direction 0 alone. Every sheet of an item has the same count. |
 | | `frames` | integer | The number of rows, from 1 to 32. |
 | | `cell` | 2 integers | A cell's width and height in pixels. |
 | | `anchor` | 2 integers | A pixel, counted from the cell's top-left corner with `+y` down. The tracer shifts the projection so that the model's origin falls on this pixel's top-left corner, in every cell. |

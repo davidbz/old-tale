@@ -10,6 +10,7 @@ from model import (
     MAX_SHADE,
     Axis,
     Glow,
+    Look,
     Model,
     ModelError,
     Paint,
@@ -25,6 +26,7 @@ from model import (
     translate,
     write_model,
 )
+from sprites import DIRECTIONS
 
 MOUNT_Z = 1.15
 HULL_SIZE = (4.6, 2.4, 1.1)
@@ -36,6 +38,7 @@ QUARTER_TURN = 90
 HALF = 0.5
 TINY = 0.00004
 TOO_BIG = 1.5
+TILE_LIGHT = 0.62
 BINARY_TIE = 1 / 32
 LARGEST_WHOLE = int(LARGEST_DECIMAL)
 
@@ -126,6 +129,18 @@ class WriteTest(unittest.TestCase):
         tie = Point("tie", PointKind.FIRE, (BINARY_TIE, -BINARY_TIE, 0))
         self.assertIn("at = 0.0313 -0.0313 0\n", write_model(Model((box(),), points=(tie,))))
 
+    def test_writes_each_look_key_only_when_it_differs_from_the_default(self) -> None:
+        header = "[model]\nversion = 1\nground = -1.15\n"
+        tile = Look(directions=1, outline=False, light_scale=TILE_LIGHT)
+        looks = [
+            (Look(), ""),
+            (Look(outline=False), "outline = 0\n"),
+            (tile, "directions = 1\noutline = 0\nlight_scale = 0.62\n"),
+        ]
+        for look, keys in looks:
+            with self.subTest(look=look):
+                self.assertTrue(write_model(lamp_on_hull(), look).startswith(header + keys + "\n"))
+
     def test_writes_the_largest_decimals(self) -> None:
         for ground in (LARGEST_WHOLE, -LARGEST_WHOLE):
             self.assertIn(f"ground = {ground}\n", write_model(Model((box(),), ground=ground)))
@@ -160,6 +175,10 @@ INVALID: list[tuple[Rule, Callable[[], object]]] = [
     (Rule.FULL, lambda: crowded(parts=MAX_PARTS + 1)),
     (Rule.FULL, lambda: crowded(parts=MAX_MATERIALS + 1, materials=MAX_MATERIALS + 1)),
     (Rule.FULL, lambda: crowded(points=MAX_POINTS + 1)),
+    (Rule.LOOK, lambda: Look(directions=0)),
+    (Rule.LOOK, lambda: Look(directions=DIRECTIONS // 2)),
+    (Rule.LOOK, lambda: Look(light_scale=TOO_BIG)),
+    (Rule.LOOK, lambda: Look(light_scale=-TINY)),
 ]
 
 
@@ -179,6 +198,8 @@ class ValidationTest(unittest.TestCase):
         Glow("lamp", MAX_SHADE, MAX_SEED)
         weathering(1)
         crowded(MAX_PARTS, MAX_MATERIALS, MAX_POINTS)
+        Look(directions=1, light_scale=0)
+        Look(light_scale=1)
         rotate(Axis.Y, QUARTER_TURN) @ rotate(Axis.X, -QUARTER_TURN)
 
 

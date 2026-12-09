@@ -63,24 +63,32 @@ SHEETS = {
 }
 
 
-def sheet_text(frames: int, points: dict[str, str]) -> str:
-    lines = ["[sheet]", "version = 1", f"directions = {DIRECTIONS}", f"frames = {frames}"]
+def sheet_text(frames: int, points: dict[str, str], directions: int = DIRECTIONS) -> str:
+    lines = ["[sheet]", "version = 1", f"directions = {directions}", f"frames = {frames}"]
     lines += [f"cell = {CELL[0]} {CELL[1]}", f"anchor = {ANCHOR[0]} {ANCHOR[1]}"]
     for name, kind in points.items():
         lines += ["", f"[point {name}]", f"kind = {kind}"]
-        lines += [f"d{d:02d} = {d} {-d}" for d in range(DIRECTIONS)]
+        lines += [f"d{d:02d} = {d} {-d}" for d in range(directions)]
     return "\n".join(lines) + "\n"
 
 
-def write_item(folder: Path, name: str) -> Path:
-    folder.mkdir(parents=True)
+type SheetSpec = tuple[int, dict[str, str]]
+
+
+def write_sheet(folder: Path, stem: str, spec: SheetSpec, directions: int) -> None:
+    frames, points = spec
     master = read_palette(PALETTE).master()
-    for sheet, (frames, points) in SHEETS.items():
-        stem = f"{name}.{sheet}"
-        size = (CELL[0] * DIRECTIONS, CELL[1] * frames)
-        (folder / f"{stem}.sheet").write_text(sheet_text(frames, points), encoding="utf-8")
-        (folder / f"{stem}.png").write_bytes(png(size, WEST_INDEX, master))
-        (folder / f"{stem}.shadow.png").write_bytes(png(size, SHADOW_INDEX, master))
+    size = (CELL[0] * directions, CELL[1] * frames)
+    text = sheet_text(frames, points, directions)
+    (folder / f"{stem}.sheet").write_text(text, encoding="utf-8")
+    (folder / f"{stem}.png").write_bytes(png(size, WEST_INDEX, master))
+    (folder / f"{stem}.shadow.png").write_bytes(png(size, SHADOW_INDEX, master))
+
+
+def write_item(folder: Path, name: str, directions: int = DIRECTIONS) -> Path:
+    folder.mkdir(parents=True)
+    for sheet, frames_and_points in SHEETS.items():
+        write_sheet(folder, f"{name}.{sheet}", frames_and_points, directions)
     manifest = folder / f"{name}.item"
     manifest.write_text(MANIFEST, encoding="utf-8")
     return manifest
@@ -147,6 +155,25 @@ class SpriteTest(unittest.TestCase):
         self.assertEqual((move.frames, move.cell, move.anchor), (2, list(CELL), list(ANCHOR)))
         self.assertEqual(move.points["exhaust"].kind, "smoke")
         self.assertEqual(move.points["exhaust"].offsets[FIFTH], [FIFTH, -FIFTH])
+
+    def test_reads_an_item_drawn_in_one_direction(self) -> None:
+        item = read_item(write_item(self.root / "one", "tank", directions=1), self.palette)
+        self.assertEqual({sheet.directions for sheet in item.sheets.values()}, {1})
+        exhaust = item.sheets["tank.pristine.hull.move"].points["exhaust"]
+        self.assertEqual(exhaust.offsets, [[0, 0]])
+
+    def test_fails_on_an_item_whose_sheets_differ_in_directions(self) -> None:
+        write_sheet(self.tank.parent, "tank.wreck.wreck.idle", SHEETS["wreck.wreck.idle"], 1)
+        with self.assertRaises(SpriteError) as caught:
+            read_item(self.tank, self.palette)
+        self.assertEqual(caught.exception.problem, Problem.MIXED_DIRECTIONS)
+
+    def test_fails_on_a_point_offset_past_the_sheet_s_directions(self) -> None:
+        manifest = write_item(self.root / "one", "tank", directions=1)
+        edit(manifest.parent / "tank.wreck.wreck.idle.sheet", "d00 = 0 0", "d00 = 0 0\nd01 = 1 -1")
+        with self.assertRaises(TblError) as caught:
+            read_item(manifest, self.palette)
+        self.assertEqual(caught.exception.fault, Fault.UNKNOWN_KEY)
 
     def test_embeds_each_png_as_a_data_uri(self) -> None:
         item = read_item(self.tank, self.palette)

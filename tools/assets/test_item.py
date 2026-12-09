@@ -15,7 +15,19 @@ from item import (
     write_item,
     write_manifest,
 )
-from model import Model, ModelError, Paint, Part, Point, PointKind, Ramp, Shape, Vec3, Weathering
+from model import (
+    Look,
+    Model,
+    ModelError,
+    Paint,
+    Part,
+    Point,
+    PointKind,
+    Ramp,
+    Shape,
+    Vec3,
+    Weathering,
+)
 from model import Rule as ModelRule
 
 MOUNT_Z = 1.15
@@ -145,6 +157,14 @@ class WriteTest(unittest.TestCase):
                 ],
             )
             self.assertTrue(all(path.is_file() for paths in models.values() for path in paths))
+
+    def test_writes_the_item_s_look_into_every_model(self) -> None:
+        look = Look(directions=1, outline=False)
+        item = Item("tank", contract_example().variants, look)
+        with tempfile.TemporaryDirectory() as tmp:
+            models = write_item(item, Path(tmp))
+            texts = [path.read_text() for paths in models.values() for path in paths]
+            self.assertTrue(all("\ndirections = 1\noutline = 0\n\n" in text for text in texts))
 
     def test_writes_the_same_bytes_twice(self) -> None:
         with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
