@@ -1,0 +1,33 @@
+[stream]
+version = 1
+game = 0.1.0
+tables = 1ef4f2618dcff100
+map = field
+seed = 000000000000002a
+players = 2
+cheats = 1
+start = 2026-12-09T10:00:00.000Z
+
+[tick 0]
+c0_player = 0
+c0_kind = spawn
+c0_unit = light_tank
+c0_target = 1 2
+c1_player = 2
+c1_kind = spawn
+c1_unit = rifleman
+c1_target = 6 4
+
+[tick 40]
+c0_player = 0
+c0_kind = move
+c0_units = 0:1 2:3
+c0_target = 7 5
+c1_player = 1
+c1_kind = stop
+c1_units = 1:1
+
+[tick 41]
+c0_player = 1
+c0_kind = destroy
+c0_units = 1:1
