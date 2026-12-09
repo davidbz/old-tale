@@ -1,0 +1,11 @@
+[sheet]
+version = 1
+directions = 1
+frames = 1
+cell = 4 3
+anchor = 2 1
+
+[point turret_mount]
+kind = mount
+d00 = 1 2
+d01 = 3 4

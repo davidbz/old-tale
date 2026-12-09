@@ -161,10 +161,10 @@ d01 = 4 -14
 | `[sheet]` | `version` | integer | `1` |
 | | `directions` | integer | `32`, or `1` for a sheet of direction 0 alone. Every sheet of an item has the same count. |
 | | `frames` | integer | The number of rows, from 1 to 32. |
-| | `cell` | 2 integers | A cell's width and height in pixels. |
-| | `anchor` | 2 integers | A pixel, counted from the cell's top-left corner with `+y` down. The tracer shifts the projection so that the model's origin falls on this pixel's top-left corner, in every cell. |
+| | `cell` | 2 integers | A cell's width and height in pixels, each from 1 to 512, the tracer's largest cell. |
+| | `anchor` | 2 integers | A pixel, counted from the cell's top-left corner with `+y` down, each from -512 to 512. The tracer shifts the projection so that the model's origin falls on this pixel's top-left corner, in every cell. |
 | `[point NAME]` | `kind` | name | As in the model file. |
-| | `d00` to `d31` | 2 integers | One key per direction of the sheet, `d00` alone when it has 1: the point's offset in whole pixels from the anchor in that direction, with `+y` down. It is taken from the first frame and rounded half away from zero. |
+| | `d00` to `d31` | 2 integers | One key per direction of the sheet, `d00` alone when it has 1: the point's offset in whole pixels from the anchor in that direction, with `+y` down. It is taken from the first frame and rounded half away from zero. Each is from -512 to 512. |
 
 A child layer is drawn with its anchor on the parent's projected `mount` point, which the manifest names. For example, the turret's anchor goes on the hull's `turret_mount`.
 

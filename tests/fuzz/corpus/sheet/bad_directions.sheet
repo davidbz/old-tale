@@ -1,0 +1,6 @@
+[sheet]
+version = 1
+directions = 8
+frames = 1
+cell = 4 3
+anchor = 2 1
