@@ -10,9 +10,17 @@ add_library(ot_platform_args STATIC platform/args.c)
 ot_configure_target(ot_platform_args)
 target_link_libraries(ot_platform_args PUBLIC ot_core)
 
+add_library(ot_platform_clock STATIC platform/clock.c)
+ot_configure_target(ot_platform_clock)
+target_include_directories(ot_platform_clock PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+add_library(ot_platform_input STATIC platform/input_sdl.c)
+ot_configure_target(ot_platform_input)
+target_link_libraries(ot_platform_input PUBLIC ot_core ot_platform_clock SDL3::SDL3)
+
 add_executable(old-tale-sandbox platform/main.c)
 ot_configure_target(old-tale-sandbox)
-target_link_libraries(old-tale-sandbox PRIVATE ot_platform_args SDL3::SDL3)
+target_link_libraries(old-tale-sandbox PRIVATE ot_platform_args ot_platform_input SDL3::SDL3)
 
 set(OT_NOTICES ${CMAKE_CURRENT_BINARY_DIR}/THIRD_PARTY_NOTICES.txt)
 file(GLOB OT_LICENSE_TEXTS CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/third_party/licenses/*.txt)
