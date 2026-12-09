@@ -1,0 +1,98 @@
+[stream]
+version = 1
+game = 0.1.0
+tables = 7ebeb9ae8b464cfa
+map = pond
+seed = 000000000000beef
+players = 2
+cheats = 1
+start = 2026-12-09T00:00:00.000Z
+
+[tick 0]
+c0_player = 0
+c0_kind = spawn
+c0_unit = light_tank
+c0_target = 1 9
+c1_player = 0
+c1_kind = spawn
+c1_unit = light_tank
+c1_target = 2 9
+c2_player = 0
+c2_kind = spawn
+c2_unit = light_tank
+c2_target = 3 9
+c3_player = 0
+c3_kind = spawn
+c3_unit = rifleman
+c3_target = 2 10
+c4_player = 1
+c4_kind = spawn
+c4_unit = light_tank
+c4_target = 14 1
+c5_player = 1
+c5_kind = spawn
+c5_unit = light_tank
+c5_target = 14 10
+c6_player = 1
+c6_kind = spawn
+c6_unit = rifleman
+c6_target = 15 11
+
+[tick 5]
+c0_player = 0
+c0_kind = move
+c0_units = 0:1 1:1 2:1 3:1
+c0_target = 12 5
+
+[tick 10]
+c0_player = 1
+c0_kind = move
+c0_units = 4:1
+c0_target = 2 2
+c1_player = 1
+c1_kind = move
+c1_units = 5:1 6:1
+c1_target = 10 4
+
+[tick 60]
+c0_player = 1
+c0_kind = stop
+c0_units = 4:1
+
+[tick 80]
+c0_player = 0
+c0_kind = destroy
+c0_units = 1:1
+
+[tick 90]
+c0_player = 1
+c0_kind = move
+c0_units = 0:1
+c0_target = 0 0
+
+[tick 100]
+c0_player = 0
+c0_kind = spawn
+c0_unit = light_tank
+c0_target = 1 9
+
+[tick 120]
+c0_player = 0
+c0_kind = move
+c0_units = 1:1
+c0_target = 5 1
+c1_player = 0
+c1_kind = move
+c1_units = 1:2
+c1_target = 5 1
+
+[tick 130]
+c0_player = 1
+c0_kind = move
+c0_units = 4:1
+c0_target = 0 11
+
+[tick 200]
+c0_player = 0
+c0_kind = stop
+c0_units = 0:1 2:1

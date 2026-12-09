@@ -174,9 +174,9 @@ The test map, `data/maps/crossroads_small.map`, is 32 × 24: two roads that cros
 
 **Determinism golden, `tests/golden/determinism/NAME.hash`.** One line per tick: the tick and its state hash in hex. Its inputs are fixtures under `tests/determinism/`: a map, unit and terrain tables, and a recorded stream. A balance change to `data/*.tbl` then never touches it.
 
-The golden still changes whenever the hashed state gains a field, which M3 will do. The policy, recorded in ADR 0013:
+The golden still changes whenever the hashed state gains a field, which M3 will do. The policy, proposed in ADR 0013:
 - The determinism test has a `--write DIR` mode, as the tracer goldens do.
-- A changed hash golden goes in its own PR, like any golden. The PR shows that the run-twice check and all four builds agree on the new hashes before the file is replaced.
+- A changed hash golden goes in the PR that changes the hashed state, an exception to the own-PR rule for golden images. The PR quotes the first tick that differed and says why the state changed, and the run-twice check and all four builds pass with the new hashes.
 - The main checks never need a golden: two runs in one process match, and all four CI builds produce the same hashes. The golden is what ties the four builds together.
 
 ## Renderer
@@ -306,7 +306,7 @@ Branches are `m2/NN-name`, managed with `gh stack`. Sizes are estimates of chang
 | 7 | `feat(sim): map file and the terrain and unit tables` | the parsers, `data/*.tbl`, the test map, `map_fuzz`, `tables_fuzz`, error tests | ~400 |
 | 8 | `feat(sim): A* pathfinding` | search, simplification, nearest reachable tile, tests | ~350 |
 | 9 | `feat(sim): move orders and movement` | `SIM_CMD_MOVE`, group destinations, turning, moving, headless scenario tests, ADR 0014 | ~350 |
-| 10 | `test(sim): command stream file and determinism test` | the `.cmds` parser and writer, `cmds_fuzz`, fixtures, golden hashes, ADR 0013 | ~350 |
+| 10 | `test(sim): command stream file and determinism test` | the `.cmds` parser and writer, `cmds_fuzz`, fixtures, golden hashes, ADR 0013 | ~2,200 of code in five stacked PRs, 10 to 10e |
 | 11 | `chore(ci): one nightly fuzz job per target` | `nightly.yml` | ~60 |
 | 12 | `feat(assets): terrain tiles` | `directions = 1`, `terrain.py`, gallery support, after the prototype | ~300 |
 | 13 | `feat(render): sprite sheets and the faction palette` | `ren_sheet`, the loader errors, `sheet_fuzz` | ~350 |

@@ -1,0 +1,29 @@
+[map]
+version = 1
+size = 16 12
+
+[terrain g]
+name = grass
+
+[terrain m]
+name = mud
+
+[terrain r]
+name = road
+
+[terrain w]
+name = water
+
+[rows]
+r00 = gggggggrrggggggg
+r01 = gmmmgggrrggggggg
+r02 = gmmmmggrrggggggg
+r03 = gmmmmggrrgwwwwgg
+r04 = ggmmgggrrwwwwwwg
+r05 = rrrrrrrrrwwggwwg
+r06 = rrrrrrrrrwwggwwg
+r07 = gggggggrrwwwwwwg
+r08 = gggggggrrgwwwwgg
+r09 = gggggggrrggggggg
+r10 = gggggggrrggggggg
+r11 = gggggggrrggggggg
