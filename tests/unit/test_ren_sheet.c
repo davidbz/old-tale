@@ -156,7 +156,7 @@ static const bad_case k_bad[] = {
 	{ "[sheet]\nversion = 2\n", OT_ERR_SHEET_VERSION, VERSION_LINE },
 	{ "[sheet]\nversion = 1.0\n", OT_ERR_TBL_VALUE, VERSION_LINE },
 	{ SHEET_HEAD "directions = 8\n" GRID_KEYS, OT_ERR_SHEET_DIRECTIONS, DIRECTIONS_LINE },
-	{ SHEET_HEAD "directions = 99999999999\n" GRID_KEYS, OT_ERR_SHEET_RANGE, DIRECTIONS_LINE },
+	{ SHEET_HEAD "directions = 99999999999\n" GRID_KEYS, OT_ERR_SHEET_DIRECTIONS, DIRECTIONS_LINE },
 	{ WITH_FRAMES("0"), OT_ERR_SHEET_RANGE, FRAMES_LINE },
 	{ WITH_FRAMES("33"), OT_ERR_SHEET_RANGE, FRAMES_LINE },
 	{ SHEET_HEAD "directions = 1\nframes = 2\ncell = 0 3\nanchor = 2 1\n", OT_ERR_SHEET_RANGE, CELL_LINE },

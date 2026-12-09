@@ -95,14 +95,16 @@ static OT_MUST_USE ot_err read_sheet_section(parser *p, const core_tbl_section *
 	if (version != SHEET_VERSION) {
 		return OT_ERR_SHEET_VERSION;
 	}
-	ren_grid *grid = p->grid;
-	err = read_bounded(p, section, "directions", INT32_MIN, INT32_MAX, &grid->directions, 1);
+	int64_t directions = 0;
+	err = read_ints(p, section, "directions", &directions, 1);
 	if (err != OT_OK) {
 		return err;
 	}
-	if (grid->directions != ONE_DIRECTION && grid->directions != REN_MAX_DIRECTIONS) {
+	if (directions != ONE_DIRECTION && directions != REN_MAX_DIRECTIONS) {
 		return OT_ERR_SHEET_DIRECTIONS;
 	}
+	ren_grid *grid = p->grid;
+	grid->directions = (int32_t)directions;
 	err = read_bounded(p, section, "frames", 1, REN_MAX_FRAMES, &grid->frames, 1);
 	if (err != OT_OK) {
 		return err;

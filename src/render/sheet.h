@@ -21,17 +21,12 @@ typedef enum ren_point_kind {
 	REN_POINT_SMOKE,
 } ren_point_kind;
 
-/* offset[d] is the point's pixel offset from the anchor in direction d, x
- * then y, with +y down. */
 typedef struct ren_point {
 	core_str name;
 	ren_point_kind kind;
 	int16_t offset[REN_MAX_DIRECTIONS][REN_AXES];
 } ren_point;
 
-/* One sheet's grid, from its .sheet file (docs/asset-formats.md). Columns are
- * directions and rows are frames, so the image is directions × cell[0] pixels
- * wide and frames × cell[1] tall. */
 typedef struct ren_grid {
 	int32_t directions;
 	int32_t frames;
