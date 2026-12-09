@@ -15,6 +15,9 @@ add_custom_target(assets
     $<TARGET_FILE:old-tale-spritetracer>
     ${PROJECT_SOURCE_DIR}/data/palette.tbl
     ${CMAKE_BINARY_DIR}/assets
+  COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/assets/seams.py
+    ${PROJECT_SOURCE_DIR}/data/palette.tbl
+    ${CMAKE_BINARY_DIR}/assets/sprites/terrain/terrain.item
   VERBATIM
   USES_TERMINAL
 )
