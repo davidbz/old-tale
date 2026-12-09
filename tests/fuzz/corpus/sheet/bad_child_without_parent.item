@@ -1,0 +1,17 @@
+[item]
+version = 1
+variants = whole
+
+[layer hull]
+parent = none
+
+[layer turret]
+parent = hull
+mount = turret_mount
+
+[variant whole]
+turret = idle
+
+[animation idle]
+frame_ms = 1000
+loop = 1

@@ -1,0 +1,16 @@
+[item]
+version = 1
+variants = grass mud
+
+[layer tile]
+parent = none
+
+[variant grass]
+tile = alternates
+
+[variant mud]
+tile = alternates
+
+[animation alternates]
+frame_ms = 1000 1000 1000 1000
+loop = 1

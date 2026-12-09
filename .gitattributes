@@ -1,6 +1,7 @@
 *.tbl text eol=lf
 *.model text eol=lf
 *.sheet text eol=lf
+*.item text eol=lf
 *.map text eol=lf
 *.cmds text eol=lf
 *.hash text eol=lf

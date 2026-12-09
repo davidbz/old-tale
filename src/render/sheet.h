@@ -1,6 +1,7 @@
 #ifndef REN_SHEET_H
 #define REN_SHEET_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "core/ot_err.h"
@@ -12,6 +13,11 @@ enum {
 	REN_MAX_POINTS = 32,
 	REN_MAX_CELL_SIDE = 512,
 	REN_AXES = 2,
+	REN_MAX_VARIANTS = 32,
+	REN_MAX_LAYERS = 8,
+	REN_MAX_ANIMATIONS = 16,
+	REN_MAX_SHEETS = 64,
+	REN_NO_PARENT = -1,
 };
 
 typedef enum ren_point_kind {
@@ -40,5 +46,44 @@ typedef struct ren_grid {
  * untouched and *error_line is the 1-based line at fault, or 1 when the file
  * lacks its [sheet] section. On success, *error_line is untouched. */
 OT_MUST_USE ot_err ren_grid_parse(const char *text, int32_t len, ren_grid *out, int32_t *error_line);
+
+/* A child layer draws its anchor on its parent's point named mount. */
+typedef struct ren_layer {
+	core_str name;
+	int32_t parent;
+	core_str mount;
+} ren_layer;
+
+typedef struct ren_animation {
+	core_str name;
+	bool loop;
+	int32_t frames;
+	int32_t frame_ms[REN_MAX_FRAMES];
+} ren_animation;
+
+/* The sheet ITEM.VARIANT.LAYER.ANIMATION, by index into the manifest. */
+typedef struct ren_sheet_key {
+	int32_t variant;
+	int32_t layer;
+	int32_t animation;
+} ren_sheet_key;
+
+/* An item manifest (docs/asset-formats.md). Variants are in display order and
+ * layers and animations in file order. The sheets go by variant, then layer,
+ * then the order the variant lists the layer's animations in. */
+typedef struct ren_manifest {
+	int32_t variant_count;
+	core_str variant[REN_MAX_VARIANTS];
+	int32_t layer_count;
+	ren_layer layer[REN_MAX_LAYERS];
+	int32_t animation_count;
+	ren_animation animation[REN_MAX_ANIMATIONS];
+	int32_t sheet_count;
+	ren_sheet_key sheet[REN_MAX_SHEETS];
+} ren_manifest;
+
+/* As ren_grid_parse, for an ITEM.item file, with 1 for a file that lacks its
+ * [item] section or a [variant] section that its variants list names. */
+OT_MUST_USE ot_err ren_manifest_parse(const char *text, int32_t len, ren_manifest *out, int32_t *error_line);
 
 #endif
