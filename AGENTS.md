@@ -21,7 +21,7 @@ Old Tale is a skirmish-only, real-time tactics game: WW2 feel, ruined rural Euro
 
 - **Never weaken a check to make CI pass.** Don't add `NOLINT` or suppressions, delete or skip tests, regenerate golden images, loosen warnings, or lower thresholds. If a check seems wrong, stop and explain why in the PR. Only the project owner can approve an exception, with the `approved-exception` label.
 - **The agent never merges, approves, or labels PRs.** The owner's merge is the approval, and `approved-exception` is the owner's label alone.
-- **Golden images change only in their own PR**, with the old and new images side by side.
+- **Golden images change only in their own PR**, with the old and new images side by side. Hash goldens in `tests/golden/determinism/` are the one exception (ADR 0013, `.claude/rules/testing.md`).
 - **Fail fast.** When an error happens, return it immediately. No best-effort fallbacks, no "log it and carry on", no default values on failure.
 - **Return early.** Avoid `else`, and never write an `else` after a `return`, `break`, or `continue`.
 - **UTC only** for every wall-clock time. The simulation never reads the clock; it counts ticks.

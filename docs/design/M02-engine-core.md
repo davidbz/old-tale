@@ -174,7 +174,7 @@ The test map, `data/maps/crossroads_small.map`, is 32 × 24: two roads that cros
 
 **Determinism golden, `tests/golden/determinism/NAME.hash`.** One line per tick: the tick and its state hash in hex. Its inputs are fixtures under `tests/determinism/`: a map, unit and terrain tables, and a recorded stream. A balance change to `data/*.tbl` then never touches it.
 
-The golden still changes whenever the hashed state gains a field, which M3 will do. The policy, proposed in ADR 0013:
+The golden still changes whenever the hashed state gains a field, which M3 will do. The policy, accepted in ADR 0013:
 - The determinism test has a `--write DIR` mode, as the tracer goldens do.
 - A changed hash golden goes in the PR that changes the hashed state, an exception to the own-PR rule for golden images. The PR quotes the first tick that differed and says why the state changed, and the run-twice check and all four builds pass with the new hashes.
 - The main checks never need a golden: two runs in one process match, and all four CI builds produce the same hashes. The golden is what ties the four builds together.
