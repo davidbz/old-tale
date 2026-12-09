@@ -99,6 +99,9 @@ static const named_err k_names[] = {
 	{ OT_ERR_SHEET_FULL, "OT_ERR_SHEET_FULL" },
 	{ OT_ERR_SHEET_RANGE, "OT_ERR_SHEET_RANGE" },
 	{ OT_ERR_SHEET_UNKNOWN_POINT_KIND, "OT_ERR_SHEET_UNKNOWN_POINT_KIND" },
+	{ OT_ERR_SHEET_LAYER, "OT_ERR_SHEET_LAYER" },
+	{ OT_ERR_SHEET_ANIMATION, "OT_ERR_SHEET_ANIMATION" },
+	{ OT_ERR_SHEET_VARIANT, "OT_ERR_SHEET_VARIANT" },
 };
 
 static int test_names_match_the_enumerators(void)

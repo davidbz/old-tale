@@ -1,0 +1,29 @@
+[item]
+version = 1
+variants = whole wreck
+
+[layer hull]
+parent = none
+
+[layer turret]
+parent = hull
+mount = turret_mount
+
+[variant whole]
+hull = idle move
+turret = idle fire
+
+[variant wreck]
+hull = idle
+
+[animation idle]
+frame_ms = 1000
+loop = 1
+
+[animation move]
+frame_ms = 100 100 100 100
+loop = 1
+
+[animation fire]
+frame_ms = 40 60
+loop = 0

@@ -63,6 +63,8 @@ The game advances `move` by the distance a unit travels, not by time. `frame_ms`
 
 Python writes each list of the manifest with 1 to 32 values: `variants`, a layer's animations in a variant, and `frame_ms`.
 
+The game reads an item of at most 8 layers, 16 animations, and 64 sheets, counting one sheet per animation of each layer in each variant.
+
 ## Model file: `*.model`
 
 One file is one frame of one layer of one variant. Python writes it, and the tracer reads it.

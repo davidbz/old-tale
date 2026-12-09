@@ -86,6 +86,43 @@ static void check_grid(const ren_grid *grid, const uint8_t *data, size_t size)
 	}
 }
 
+static bool in_range(int32_t value, int32_t count)
+{
+	return (bool)(value >= 0 && value < count);
+}
+
+static bool ends_at_none(const ren_manifest *manifest, int32_t layer)
+{
+	for (int32_t step = 0; in_range(layer, manifest->layer_count) && step < manifest->layer_count; step++) {
+		layer = manifest->layer[layer].parent;
+	}
+	return (bool)(layer == REN_NO_PARENT);
+}
+
+static void check_manifest(const ren_manifest *manifest)
+{
+	if (manifest->variant_count < 1 || manifest->layer_count < 1 || manifest->sheet_count < manifest->variant_count) {
+		fail("an item has a variant, a layer, and a sheet for each variant", OT_OK);
+	}
+	for (int32_t i = 0; i < manifest->layer_count; i++) {
+		if (!ends_at_none(manifest, i)) {
+			fail("following the parents from any layer ends at none", OT_OK);
+		}
+	}
+	for (int32_t i = 0; i < manifest->animation_count; i++) {
+		if (manifest->animation[i].frames < 1 || manifest->animation[i].frames > REN_MAX_FRAMES) {
+			fail("an animation has 1 to REN_MAX_FRAMES frames", OT_OK);
+		}
+	}
+	for (int32_t i = 0; i < manifest->sheet_count; i++) {
+		const ren_sheet_key key = manifest->sheet[i];
+		if (!in_range(key.variant, manifest->variant_count) || !in_range(key.layer, manifest->layer_count) ||
+			!in_range(key.animation, manifest->animation_count)) {
+			fail("a sheet names a variant, a layer, and an animation of the item", OT_OK);
+		}
+	}
+}
+
 static void check_error(ot_err err, int32_t line, const uint8_t *data, size_t size, bool untouched)
 {
 	const char *name = ot_err_str(err);
@@ -116,11 +153,28 @@ static void fuzz_grid(const uint8_t *data, size_t size)
 	check_grid(&grid, data, size);
 }
 
+static void fuzz_manifest(const uint8_t *data, size_t size)
+{
+	static ren_manifest manifest;
+	memset(&manifest, UNTOUCHED_BYTE, sizeof manifest);
+	int32_t line = SENTINEL_LINE;
+	const ot_err err = ren_manifest_parse((const char *)data, (int32_t)size, &manifest, &line);
+	if (err != OT_OK) {
+		check_error(err, line, data, size, is_untouched(&manifest, sizeof manifest));
+		return;
+	}
+	if (line != SENTINEL_LINE) {
+		fail("OT_OK leaves error_line untouched", err);
+	}
+	check_manifest(&manifest);
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
 	if (size > INT32_MAX) {
 		return 0;
 	}
 	fuzz_grid(data, size);
+	fuzz_manifest(data, size);
 	return 0;
 }

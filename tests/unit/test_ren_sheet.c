@@ -18,6 +18,19 @@
 #define WITH_FRAMES(frames) SHEET_HEAD "directions = 1\nframes = " frames "\ncell = 4 3\nanchor = 2 1\n"
 #define MOUNT(body) ONE_DIRECTION "[point turret_mount]\n" body
 
+#define ITEM(variants) "[item]\nversion = 1\nvariants = " variants "\n"
+#define HULL "[layer hull]\nparent = none\n"
+#define TURRET "[layer turret]\nparent = hull\nmount = turret_mount\n"
+#define WHOLE "[variant whole]\nhull = idle\nturret = idle fire\n"
+#define WRECK(body) "[variant wreck]\n" body
+#define IDLE "[animation idle]\nframe_ms = 1000\nloop = 1\n"
+#define FIRE "[animation fire]\nframe_ms = 40 60\nloop = 0\n"
+#define ANIMATIONS IDLE FIRE
+#define AFTER_LAYERS() WHOLE WRECK("hull = idle\n") ANIMATIONS
+#define GOOD_ITEM ITEM("whole wreck") HULL TURRET AFTER_LAYERS()
+#define WITH_WRECK(body) ITEM("whole wreck") HULL TURRET WHOLE WRECK(body) ANIMATIONS
+#define WITH_IDLE(idle) ITEM("whole wreck") HULL TURRET WHOLE WRECK("hull = idle\n") idle FIRE
+
 enum {
 	UNTOUCHED_LINE = -7,
 	UNTOUCHED_BYTE = 0xa5,
@@ -49,6 +62,22 @@ enum {
 	TILE_CELL_HEIGHT = 18,
 	TILE_ANCHOR_X = 17,
 	TILE_ANCHOR_Y = 9,
+	ITEM_VARIANTS_LINE = 3,
+	ITEM_FOURTH_LINE = 4,
+	TURRET_LINE = 6,
+	HULL_MOUNT_LINE = 6,
+	TURRET_PARENT_LINE = 7,
+	WRECK_LINE = 12,
+	WRECK_KEY_LINE = 13,
+	IDLE_LINE = 14,
+	IDLE_FRAME_MS_LINE = 15,
+	IDLE_LOOP_LINE = 16,
+	AFTER_ITEM_LINE = 20,
+	GOOD_SHEETS = 4,
+	IDLE_MS = 1000,
+	FIRE_FRAMES = 2,
+	FIRE_LAST_MS = 60,
+	ITEM_TEXT = 4096,
 };
 
 static ren_grid g_grid;
@@ -210,6 +239,88 @@ static int test_a_failed_parse_leaves_its_output_untouched(void)
 	return 0;
 }
 
+static ren_manifest g_manifest;
+
+static int test_reads_each_animation_s_frame_times(void)
+{
+	int32_t line = UNTOUCHED_LINE;
+	OT_EXPECT_EQ_I64(ren_manifest_parse(GOOD_ITEM, (int32_t)strlen(GOOD_ITEM), &g_manifest, &line), OT_OK);
+	const ren_animation *idle = &g_manifest.animation[0];
+	const ren_animation *fire = &g_manifest.animation[1];
+	OT_EXPECT(idle->frames == 1 && idle->frame_ms[0] == IDLE_MS && idle->loop);
+	OT_EXPECT(fire->frames == FIRE_FRAMES && fire->frame_ms[FIRE_FRAMES - 1] == FIRE_LAST_MS && !fire->loop);
+	return 0;
+}
+
+static int test_lists_sheets_by_variant_then_layer(void)
+{
+	int32_t line = UNTOUCHED_LINE;
+	OT_EXPECT_EQ_I64(ren_manifest_parse(GOOD_ITEM, (int32_t)strlen(GOOD_ITEM), &g_manifest, &line), OT_OK);
+	static const ren_sheet_key k_sheets[GOOD_SHEETS] = { { 0, 0, 0 }, { 0, 1, 0 }, { 0, 1, 1 }, { 1, 0, 0 } };
+	OT_EXPECT_EQ_I64(g_manifest.sheet_count, GOOD_SHEETS);
+	OT_EXPECT(memcmp(g_manifest.sheet, k_sheets, sizeof k_sheets) == 0);
+	OT_EXPECT(g_manifest.layer[1].mount.len == (int32_t)strlen("turret_mount"));
+	return 0;
+}
+
+static const bad_case k_bad_items[] = {
+	{ "", OT_ERR_SHEET_MISSING_SECTION, FIRST_LINE },
+	{ HULL IDLE, OT_ERR_SHEET_MISSING_SECTION, FIRST_LINE },
+	{ GOOD_ITEM "[sound boom]\n", OT_ERR_SHEET_UNKNOWN_SECTION, AFTER_ITEM_LINE },
+	{ "[item main]\nversion = 1\n", OT_ERR_SHEET_SECTION_NAME, FIRST_LINE },
+	{ ITEM("whole") "[layer]\nparent = none\n", OT_ERR_SHEET_SECTION_NAME, ITEM_FOURTH_LINE },
+	{ ITEM("whole") "seed = 1\n", OT_ERR_SHEET_UNKNOWN_KEY, ITEM_FOURTH_LINE },
+	{ "[item]\nversion = 1\n" HULL, OT_ERR_SHEET_MISSING_KEY, FIRST_LINE },
+	{ "[item]\nversion = 2\nvariants = whole\n", OT_ERR_SHEET_VERSION, VERSION_LINE },
+	{ ITEM("whole Wreck"), OT_ERR_TBL_VALUE, ITEM_VARIANTS_LINE },
+	{ ITEM("whole") "[layer none]\nparent = none\n", OT_ERR_SHEET_LAYER, ITEM_FOURTH_LINE },
+	{ ITEM("whole") "[layer hull]\nmount = m\n", OT_ERR_SHEET_MISSING_KEY, ITEM_FOURTH_LINE },
+	{ ITEM("whole") HULL "[layer turret]\nparent = body\nmount = m\n", OT_ERR_SHEET_LAYER, TURRET_PARENT_LINE },
+	{ ITEM("whole") HULL "[layer turret]\nparent = Hull\nmount = m\n", OT_ERR_TBL_VALUE, TURRET_PARENT_LINE },
+	{ ITEM("whole") HULL "[layer turret]\nparent = hull\n", OT_ERR_SHEET_MISSING_KEY, TURRET_LINE },
+	{ ITEM("whole") "[layer hull]\nparent = none\nmount = m\n", OT_ERR_SHEET_LAYER, HULL_MOUNT_LINE },
+	{ ITEM("whole") "[layer hull]\nparent = hull\nmount = m\n", OT_ERR_SHEET_LAYER, ITEM_FOURTH_LINE },
+	{ ITEM("whole") "[layer hull]\nparent = turret\nmount = m\n" TURRET, OT_ERR_SHEET_LAYER, ITEM_FOURTH_LINE },
+	{ WITH_IDLE("[animation idle]\nframe_ms = 0\nloop = 1\n"), OT_ERR_SHEET_RANGE, IDLE_FRAME_MS_LINE },
+	{ WITH_IDLE("[animation idle]\nframe_ms = 1000\nloop = 2\n"), OT_ERR_SHEET_RANGE, IDLE_LOOP_LINE },
+	{ WITH_IDLE("[animation idle]\nframe_ms = 1000\n"), OT_ERR_SHEET_MISSING_KEY, IDLE_LINE },
+	{ ITEM("whole whole") HULL TURRET AFTER_LAYERS(), OT_ERR_SHEET_VARIANT, ITEM_VARIANTS_LINE },
+	{ ITEM("whole") HULL TURRET AFTER_LAYERS(), OT_ERR_SHEET_VARIANT, WRECK_LINE },
+	{ ITEM("whole wreck") HULL TURRET WHOLE ANIMATIONS, OT_ERR_SHEET_VARIANT, ITEM_VARIANTS_LINE },
+	{ WITH_WRECK(""), OT_ERR_SHEET_VARIANT, WRECK_LINE },
+	{ WITH_WRECK("body = idle\n"), OT_ERR_SHEET_UNKNOWN_KEY, WRECK_KEY_LINE },
+	{ WITH_WRECK("hull = drive\n"), OT_ERR_SHEET_ANIMATION, WRECK_KEY_LINE },
+	{ WITH_WRECK("hull = idle idle\n"), OT_ERR_SHEET_ANIMATION, WRECK_KEY_LINE },
+	{ WITH_WRECK("turret = idle\n"), OT_ERR_SHEET_LAYER, WRECK_KEY_LINE },
+};
+
+static int test_each_bad_item_names_its_error_and_line(void)
+{
+	for (size_t i = 0; i < OT_TEST_COUNT(k_bad_items); i++) {
+		int32_t line = UNTOUCHED_LINE;
+		const char *text = k_bad_items[i].text;
+		const ot_err got = ren_manifest_parse(text, (int32_t)strlen(text), &g_manifest, &line);
+		if (got != k_bad_items[i].err || line != k_bad_items[i].line) {
+			(void)fprintf(stderr, "item case %zu: got %s at line %d, expected %s at line %d\n", i, ot_err_str(got),
+				line, ot_err_str(k_bad_items[i].err), k_bad_items[i].line);
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static int test_rejects_a_ninth_layer(void)
+{
+	char text[ITEM_TEXT] = ITEM("whole");
+	size_t len = strlen(text);
+	for (int32_t i = 0; i <= REN_MAX_LAYERS; i++) {
+		len += (size_t)snprintf(text + len, sizeof text - len, "[layer l%d]\nparent = none\n", (int)i);
+	}
+	int32_t line = UNTOUCHED_LINE;
+	OT_EXPECT_EQ_I64(ren_manifest_parse(text, (int32_t)len, &g_manifest, &line), OT_ERR_SHEET_FULL);
+	return 0;
+}
+
 static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_reads_a_tracer_sheet_in_32_directions),
 	OT_TEST_CASE(test_reads_a_terrain_tile_in_one_direction),
@@ -217,6 +328,10 @@ static const ot_test_case k_tests[] = {
 	OT_TEST_CASE(test_each_bad_sheet_names_its_error_and_line),
 	OT_TEST_CASE(test_rejects_a_33rd_point),
 	OT_TEST_CASE(test_a_failed_parse_leaves_its_output_untouched),
+	OT_TEST_CASE(test_lists_sheets_by_variant_then_layer),
+	OT_TEST_CASE(test_reads_each_animation_s_frame_times),
+	OT_TEST_CASE(test_each_bad_item_names_its_error_and_line),
+	OT_TEST_CASE(test_rejects_a_ninth_layer),
 };
 
 int main(void)
