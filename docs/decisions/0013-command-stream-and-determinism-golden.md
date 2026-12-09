@@ -1,6 +1,6 @@
 # 0013: The command stream file and the determinism golden
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date (UTC):** 2026-12-09
 - **Source:** `docs/BRIEF.md` §2.13, §9.3, §11 (M2), §13 (Data tables), and §14, `docs/design/M02-engine-core.md` (Files and Test plan), #114
 

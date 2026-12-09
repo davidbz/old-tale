@@ -15,5 +15,6 @@ Test levels: unit → scenario (headless map + scripted commands) → determinis
 - Every gameplay or UI feature adds or updates a scenario. Link its CI video in the PR.
 - **Error paths are tested:** corrupt maps, truncated replays, bad data tables, and invalid packets each expect their specific `ot_err`.
 - **Golden images:** never regenerate them to make a test pass. A change to golden images goes in its own PR, with the old and new images side by side and the reason for the change.
+- **Hash goldens** (`tests/golden/determinism/`) are the one exception to the own-PR rule (ADR 0013). The PR that changes the hashed state re-records them with `test_determinism --write DIR`, quotes the first tick that differed, and says why the state changed. Never re-record one when the state wasn't meant to change.
 - **Fuzzing:** every parser of outside input has a `libFuzzer` target in `tests/fuzz/` with a seed corpus. Every crash found becomes a regression test.
 - Never delete or skip a test, lower a timeout, or shrink a corpus without the owner's `approved-exception` label.
