@@ -17,6 +17,7 @@ enum {
 	SENTINEL_B = 0x5a5a5a5a,
 	U32_MAX_DIGITS = 10,
 	U32_TEXT_SIZE = U32_MAX_DIGITS + 1,
+	FLAG_AND_VALUE = 2,
 };
 
 static void fail(const char *check, ot_err err, uint32_t max_frames)
@@ -25,19 +26,22 @@ static void fail(const char *check, ot_err err, uint32_t max_frames)
 	abort();
 }
 
-static const char *max_frames_text(int argc, const char *const *argv)
+static const char k_sentinel_text[] = "sentinel";
+static const char k_flag_prefix[] = "--";
+
+/* A parse that succeeds read argv as flag and value pairs. */
+static const char *value_of(int argc, const char *const *argv, const char *flag)
 {
-	for (int i = 1; i + 1 < argc; i++) {
-		if (strcmp(argv[i], "--max-frames") == 0) {
+	for (int i = 1; i + 1 < argc; i += FLAG_AND_VALUE) {
+		if (strcmp(argv[i], flag) == 0) {
 			return argv[i + 1];
 		}
 	}
 	return NULL;
 }
 
-static void check_success(int argc, const char *const *argv, uint32_t max_frames)
+static void check_max_frames(const char *text, uint32_t max_frames)
 {
-	const char *text = max_frames_text(argc, argv);
 	if (text == NULL) {
 		if (max_frames != 0) {
 			fail("OT_OK without --max-frames must leave max_frames 0", OT_OK, max_frames);
@@ -51,18 +55,39 @@ static void check_success(int argc, const char *const *argv, uint32_t max_frames
 	}
 }
 
+static void check_success(int argc, const char *const *argv, const plat_args *args)
+{
+	check_max_frames(value_of(argc, argv, "--max-frames"), args->max_frames);
+	if (args->map != value_of(argc, argv, "--map") || args->assets != value_of(argc, argv, "--assets") ||
+		args->data != value_of(argc, argv, "--data")) {
+		fail("OT_OK must point map, assets, and data at their values", OT_OK, args->max_frames);
+	}
+	const char *const texts[] = { args->map, args->assets, args->data };
+	for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
+		if (texts[i] != NULL && strncmp(texts[i], k_flag_prefix, sizeof(k_flag_prefix) - 1) == 0) {
+			fail("OT_OK must reject a flag as a map, assets, or data value", OT_OK, args->max_frames);
+		}
+	}
+	if (args->map != NULL && (args->assets == NULL || args->data == NULL)) {
+		fail("OT_OK with --map must give assets and data", OT_OK, args->max_frames);
+	}
+	if (args->map == NULL && (args->assets != NULL || args->data != NULL)) {
+		fail("OT_OK without --map must give no assets or data", OT_OK, args->max_frames);
+	}
+}
+
 static void check_parse(int argc, const char *const *argv, uint32_t sentinel)
 {
-	plat_args args = { .max_frames = sentinel };
+	plat_args args = { .max_frames = sentinel, .map = k_sentinel_text };
 	const ot_err err = plat_args_parse(argc, argv, &args);
 	if (err == OT_OK) {
-		check_success(argc, argv, args.max_frames);
+		check_success(argc, argv, &args);
 		return;
 	}
 	if (err != OT_ERR_ARGS) {
 		fail("the parser returns only OT_OK or OT_ERR_ARGS", err, args.max_frames);
 	}
-	if (args.max_frames != sentinel) {
+	if (args.max_frames != sentinel || args.map != k_sentinel_text) {
 		fail("OT_ERR_ARGS must leave *out untouched", err, args.max_frames);
 	}
 }
