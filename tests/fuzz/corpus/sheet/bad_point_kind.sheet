@@ -1,0 +1,10 @@
+[sheet]
+version = 1
+directions = 1
+frames = 1
+cell = 4 3
+anchor = 2 1
+
+[point hatch]
+kind = hatch
+d00 = 1 2
